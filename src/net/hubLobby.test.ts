@@ -54,4 +54,28 @@ describe('HubLobby over the hub-sdk mock realtime server', () => {
     b.cancel();
     await expect(search).rejects.toThrow('cancelled');
   });
+
+  it('a cancel before the matchmaker ticket arrives still leaves the queue', async () => {
+    const server = createMockRealtimeServer();
+    let pairs = 0;
+    server.onMatchmakerMatched(() => {
+      pairs++;
+      return server.createMatch();
+    });
+    const a = new HubLobby(server.connect({ userId: 'ua' }));
+    const b = new HubLobby(server.connect({ userId: 'ub' }));
+    await a.connect();
+    await b.connect();
+    // Cancel at once: addMatchmaker has not answered yet, so there is no ticket to remove.
+    const search = a.quickMatch();
+    a.cancel();
+    await expect(search).rejects.toThrow('cancelled');
+    await server.flush();
+    // Someone else searching now must not be paired with the cancelled search.
+    void b.quickMatch().catch(() => {});
+    await server.flush();
+    expect(pairs).toBe(0);
+    b.cancel();
+  });
 });
+
