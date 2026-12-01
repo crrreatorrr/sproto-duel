@@ -113,6 +113,29 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
     });
   });
 
+  qa.add('menu.result_while_a_sheet_is_open', (c) => {
+    try {
+      for (const mode of ['quick', 'online'] as const) {
+        app.startMatch();
+        app.mode = mode;
+        app.pause();
+        button(app, 'settings')!.click();
+        app.match.phase = 'matchEnd';
+        events.emit('matchEnd', { winner: game.enemy });
+        game.advance(2.3);
+        if (mode === 'quick') {
+          c.expect(app.menus.current === 'settings', 'a frozen local fight dismissed Settings');
+          app.resume();
+          game.advance(2.3);
+        }
+        c.expect(app.menus.current === 'results', `${mode} failed to display the result after the duel ended`);
+        app.toMenu();
+      }
+    } finally {
+      app.toMenu();
+    }
+  });
+
   qa.add('results.god_toggle_after_match_end_matches_save', (c) => {
     // God mode toggled (F9 / 99) in the ~2 s between the fight's end and the results changes nothing:
     // the result was settled (and saved) when the fight ended, and the screen says what was saved.

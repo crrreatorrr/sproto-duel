@@ -1190,7 +1190,9 @@ export class Menus {
       const paint = () => {
         if (input.type !== 'range') return;
         input.style.setProperty('--progress', `${100 * (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min))}%`);
-        input.parentElement!.querySelector('output')!.textContent = format(input.dataset.key!, Number(input.value));
+        const value = format(input.dataset.key!, Number(input.value));
+        input.setAttribute('aria-valuetext', value);
+        input.parentElement!.querySelector('output')!.textContent = value;
       };
       paint();
       input.addEventListener('input', () => {
