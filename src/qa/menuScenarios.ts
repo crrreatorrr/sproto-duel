@@ -405,4 +405,30 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       app.toMenu();
     }
   });
+
+  qa.add('menu.slow_boss_load_does_not_jump_screens', async (c) => {
+    // Continue while the boss models are still loading, then open another screen: the boss card
+    // must not replace it when the load finishes.
+    const assets = game.assets as unknown as { modelsReady(k: unknown): boolean; ensureModels(k: unknown): Promise<unknown> };
+    const ready = assets.modelsReady, ensure = assets.ensureModels;
+    let finish = () => {};
+    assets.modelsReady = () => false;
+    assets.ensureModels = () => new Promise<void>((r) => { finish = r; });
+    try {
+      app.toMenu();
+      app.showBossCard();
+      c.expect(app.menus.current === 'main', `the card did not wait for the models: ${app.menus.current}`);
+      app.showVersusJoin();
+      const opened = app.menus.current;
+      assets.modelsReady = ready;
+      assets.ensureModels = ensure;
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+      c.expect(app.menus.current === opened, `the boss card replaced ${opened}: now ${app.menus.current}`);
+    } finally {
+      assets.modelsReady = ready;
+      assets.ensureModels = ensure;
+      app.toMenu();
+    }
+  });
 }

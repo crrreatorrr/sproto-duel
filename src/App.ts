@@ -1109,9 +1109,12 @@ export class App {
     // Boss stage models load on demand (AssetLoader.loadAll skips them): wait for this boss's.
     const keys = bossModelKeys(boss);
     if (!this.game.assets.modelsReady(keys)) {
+      // Show the card only if the player is still on the screen they asked from: a slow load must
+      // not jump over a screen opened since (it would also end an online search or Local Versus).
+      const from = this.menus.current;
       this.menus.toast('Summoning…', bossDisplayName(boss));
       void this.game.assets.ensureModels(keys).then(() => {
-        if (this.state !== 'playing' && this.state !== 'paused' && this.campaign.boss === boss) this.showBossCard(freshRun);
+        if (this.state !== 'playing' && this.state !== 'paused' && this.campaign.boss === boss && this.menus.current === from) this.showBossCard(freshRun);
       });
       return;
     }
