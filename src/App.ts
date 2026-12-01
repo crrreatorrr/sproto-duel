@@ -464,6 +464,9 @@ export class App {
     window.addEventListener('keydown', (e) => {
       // God mode: F9, or "99" (two presses of 9 in quick succession). 9 is not bound to anything.
       if (e.repeat) return;
+      // Typing in a text field (the room code has 9s) is not the cheat.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       const cheat = this.godCheat.press(e.code, e.timeStamp);
       if (cheat || e.code === CONFIG.debug.godHotkey) {
         e.preventDefault();

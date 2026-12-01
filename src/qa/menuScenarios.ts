@@ -383,4 +383,26 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       app.requireLock = lock;
     }
   });
+
+  qa.add('keys.god_cheat_ignored_in_text_fields', (c) => {
+    // "99" typed into Online Duel's room code is a code, not the god-mode cheat (and keeps both 9s).
+    const prev = CONFIG.debug.godMode;
+    try {
+      app.setGodMode(false);
+      app.openOnline();
+      const input = app.menus.root.querySelector<HTMLInputElement>('input.room-code');
+      c.expect(!!input, 'no room code field');
+      if (!input) return;
+      input.focus();
+      for (let i = 0; i < 2; i++) {
+        const e = new KeyboardEvent('keydown', { code: 'Digit9', key: '9', bubbles: true, cancelable: true });
+        input.dispatchEvent(e);
+        c.expect(!e.defaultPrevented, 'a 9 typed into the room code was swallowed');
+      }
+      c.expect(!CONFIG.debug.godMode, '"99" typed into the room code turned god mode on');
+    } finally {
+      app.setGodMode(prev);
+      app.toMenu();
+    }
+  });
 }
