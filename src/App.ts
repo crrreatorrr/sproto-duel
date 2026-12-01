@@ -174,7 +174,7 @@ export class App {
   feedbackOpen = false;
   /** Online only: the mouse was captured when the window opened, so capture it again on close. */
   private feedbackRelock = false;
-  /** Opens the feedback window (the pause menu's button). Set once the window is installed. */
+  /** Opens the feedback window from More, loading the feedback adapter on first use. */
   onFeedback: (() => void) | null = null;
   /** Hub idempotency id for the fight in progress. One per start, reused if the win handler runs again. */
   private reportMatchId: string | null = null;
