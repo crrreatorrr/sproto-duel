@@ -370,6 +370,9 @@ export class SimWorld {
     m.lastReason = reason;
     m.roundWinners.push(side);
     if (side >= 0) m.wins[side]++;
+    // The round is decided: a Blast, Stun or Ultimate still charging is dropped, not released into
+    // the round-end pause (an Ultimate keeps its charge for the next round: ultCarriesOver).
+    for (const w of this.wizards) w.cast = null;
     this.events.push('roundEnd', side, reason, m.round);
   }
 
