@@ -323,16 +323,29 @@ export class HubLink {
   }
 }
 
+/**
+ * How long boot waits for the hub's init (portal ticket or cached session). The SDK's requests have
+ * no timeout of their own, and a hub that accepts the connection but never answers would leave the
+ * game on its loading screen for good.
+ */
+export const HUB_INIT_TIMEOUT_MS = 15_000;
+
 /** Redeem a portal ticket when the fragment has one, or resume a cached session. Never throws. */
-export async function connectHub(api?: HubSdk): Promise<HubLink> {
+export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS): Promise<HubLink> {
   const sdk = api ?? createBrowserSdk();
   const link = new HubLink(sdk);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const profile = await sdk.init(HUB_GAME_ID);
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('hub init timeout')), timeoutMs);
+    });
+    const profile = await Promise.race([sdk.init(HUB_GAME_ID), late]);
     // A standalone profile is not a hub visit. Only a saved session is.
     link.attach(hubSessionPresent() ? profile : null);
   } catch (err) {
     link.fail(err);
+  } finally {
+    clearTimeout(timer);
   }
   return link;
 }

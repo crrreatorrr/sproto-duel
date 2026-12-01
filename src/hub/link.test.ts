@@ -81,6 +81,22 @@ describe('HubLink', () => {
     expect(link.playerId).toBeNull();
   });
 
+  it('a hub that never answers init does not hold boot for ever: standalone after the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = fakeApi();
+      api.init = vi.fn(() => new Promise<InitResult>(() => {}));
+      let done: HubLink | null = null;
+      void connectHub(api).then((l) => { done = l; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(done).not.toBeNull();
+      expect(done!.connected).toBe(false);
+      expect(done!.error).toMatch(/timeout/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the player id only while the hub session is live', () => {
     const link = new HubLink(fakeApi());
     link.attach({ playerId: 'p-7', ranked: false, relics: [], effects: {}, ticketsCapLeft: 0, serverTime: 0 });
