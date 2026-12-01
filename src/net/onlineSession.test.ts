@@ -422,6 +422,22 @@ describe('rematch', () => {
     expect([...matchIds(server)].filter((id) => !before.has(id))).toEqual(created);
   });
 
+  it('a second rematch in a row starts too', async () => {
+    const env = await playing();
+    const { clock, a, b } = env;
+    for (let n = 0; n < 2; n++) {
+      b.forfeit();
+      await settle(clock, 400, [a, b]);
+      expect(a.state).toBe('rematch');
+      expect(b.state).toBe('rematch');
+      a.rematch(true);
+      b.rematch(true);
+      await settle(clock, 1_000, [a, b]);
+      expect([n, a.state]).toEqual([n, 'playing']);
+      expect([n, b.state]).toEqual([n, 'playing']);
+    }
+  });
+
   it('a double yes from the local seat sends REMATCH once or is idempotent, and never starts two matches', async () => {
     const env = await playing();
     const { clock, server, a, b } = env;
@@ -478,6 +494,49 @@ describe('rematch', () => {
     expect(b.endReason).toBe('rematch_timeout');
     expect(a.rematchState).toMatchObject({ phase: 'closed', reason: 'rematch_timeout', next: 'lobby' });
     expect([...matchIds(server)].filter((id) => !before.has(id))).toEqual([]);
+  });
+});
+
+describe('rematch window ends another way', () => {
+  it('a link lost during the rematch window closes the rematch (the results do not keep a dead offer)', async () => {
+    const env = await playing();
+    const { clock, server, a, b } = env;
+    b.forfeit();
+    await settle(clock, 400, [a, b]);
+    expect(a.state).toBe('rematch');
+    const seen: string[] = [];
+    a.on('rematch', (m) => seen.push(m.phase));
+    ends(server, 'alice').clientEnd.close('disconnected');
+    await settle(clock, 200, [a, b]);
+    expect(a.state).toBe('ended');
+    expect(seen).toEqual(['closed']);
+    expect(a.rematchState).toMatchObject({ phase: 'closed', next: 'lobby' });
+  });
+
+  it('leaving the rematch window on purpose does not report a closed rematch', async () => {
+    const env = await playing();
+    const { clock, a, b } = env;
+    b.forfeit();
+    await settle(clock, 400, [a, b]);
+    expect(a.state).toBe('rematch');
+    const seen: string[] = [];
+    a.on('rematch', (m) => seen.push(m.phase));
+    a.leave();
+    expect(a.state).toBe('ended');
+    expect(seen).toEqual([]);
+  });
+
+  it('an unsubscribe called twice removes only its own listener', () => {
+    const { a } = setup();
+    const got: string[] = [];
+    const off = a.on('state', () => got.push('first'));
+    a.on('state', () => got.push('second'));
+    off();
+    off();
+    a.leave();
+    void a.quickMatch();
+    expect(got).toContain('second');
+    expect(got).not.toContain('first');
   });
 });
 

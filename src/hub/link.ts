@@ -26,6 +26,21 @@ const HUB_SESSION_KEY = `hub:${HUB_GAME_ID}:session`;
 const NAKAMA_SERVER_KEY = pageServerKey();
 
 /**
+ * A v4 UUID. crypto.randomUUID exists only in secure contexts (https, localhost): opened over plain
+ * http from a LAN address, it is undefined and Quick Duel / the Gauntlet would not start.
+ */
+export function randomId(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === 'function') return c.randomUUID();
+  const b = new Uint8Array(16);
+  c.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/**
  * The game's view of one hub visit.
  * `init` returns a profile even for standalone play. This visit is hub-connected only when
  * sessionStorage holds `hub:sproto:session`. Otherwise the game plays on its own and does not
@@ -163,7 +178,7 @@ export class HubLink {
   lastReplay: { matchId: string; log: object } | null = null;
 
   beginFight(): string {
-    this.fightMatchId = crypto.randomUUID();
+    this.fightMatchId = randomId();
     this.fightOpen = true;
     this.fightSignature = null;
     this.reportedMatchId = null;
@@ -265,7 +280,7 @@ export class HubLink {
       return this.fightMatchId;
     }
     if (this.fightMatchId && this.fightSignature === signature) return this.fightMatchId;
-    this.fightMatchId = crypto.randomUUID();
+    this.fightMatchId = randomId();
     this.fightSignature = signature;
     this.fightOpen = false;
     return this.fightMatchId;
@@ -284,7 +299,7 @@ export class HubLink {
       return { ok: false, message: `Exchange ${TICKETS_PER_VERSE} Tickets at a time (that is 1 Verse).` };
     }
     // One operation id for this attempt. A queued error is flushed on the next init, not retried here.
-    const operationId = `sproto:exchange:${crypto.randomUUID()}`;
+    const operationId = `sproto:exchange:${randomId()}`;
     try {
       const result = await this.api.exchange(tickets, operationId);
       this.balance = result.ticketsLeft;
@@ -308,16 +323,29 @@ export class HubLink {
   }
 }
 
+/**
+ * How long boot waits for the hub's init (portal ticket or cached session). The SDK's requests have
+ * no timeout of their own, and a hub that accepts the connection but never answers would leave the
+ * game on its loading screen for good.
+ */
+export const HUB_INIT_TIMEOUT_MS = 15_000;
+
 /** Redeem a portal ticket when the fragment has one, or resume a cached session. Never throws. */
-export async function connectHub(api?: HubSdk): Promise<HubLink> {
+export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS): Promise<HubLink> {
   const sdk = api ?? createBrowserSdk();
   const link = new HubLink(sdk);
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const profile = await sdk.init(HUB_GAME_ID);
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('hub init timeout')), timeoutMs);
+    });
+    const profile = await Promise.race([sdk.init(HUB_GAME_ID), late]);
     // A standalone profile is not a hub visit. Only a saved session is.
     link.attach(hubSessionPresent() ? profile : null);
   } catch (err) {
     link.fail(err);
+  } finally {
+    clearTimeout(timer);
   }
   return link;
 }

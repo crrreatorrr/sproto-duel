@@ -382,4 +382,79 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       c.expect(intent.move.lengthSq() > 0.5 && intent.move.distanceTo(want) < 1e-6, `${code} did not move like ${wasd}`);
     }
   });
+
+  qa.add('results.pause_during_ko_beat_still_shows_results', (c) => {
+    // Esc (or a lost mouse, or an unplugged pad) in the ~2 s between the final KO and the results:
+    // the beat waits for the pause menu, and the results come up once the fight resumes.
+    const frame = (dt: number) => (app as unknown as { frame(dt: number): void }).frame(dt);
+    const lock = app.requireLock;
+    app.requireLock = false;
+    try {
+      app.startMatch();
+      c.expect(app.state === 'playing', `the match did not start: ${app.state}`);
+      const m = app.match;
+      m.wins[0] = m.roundsToWin;
+      m.roundWinners = [game.player];
+      m.phase = 'matchEnd';
+      events.emit('matchEnd', { winner: game.player });
+      app.pause();
+      c.expect(app.state === 'paused', `pause() during the KO beat did not pause: ${app.state}`);
+      for (let i = 0; i < 20; i++) frame(0.25);
+      c.expect(app.state === 'paused' && app.menus.current === 'pause', `the results replaced the pause menu: ${app.state} / ${app.menus.current}`);
+      app.resume();
+      for (let i = 0; i < 20 && app.state !== 'results'; i++) frame(0.25);
+      c.expect(app.state === 'results' && app.menus.current === 'results', `no results after resuming: ${app.state} / ${app.menus.current}`);
+    } finally {
+      app.toMenu();
+      app.requireLock = lock;
+    }
+  });
+
+  qa.add('keys.god_cheat_ignored_in_text_fields', (c) => {
+    // "99" typed into Online Duel's room code is a code, not the god-mode cheat (and keeps both 9s).
+    const prev = CONFIG.debug.godMode;
+    try {
+      app.setGodMode(false);
+      app.openOnline();
+      const input = app.menus.root.querySelector<HTMLInputElement>('input.room-code');
+      c.expect(!!input, 'no room code field');
+      if (!input) return;
+      input.focus();
+      for (let i = 0; i < 2; i++) {
+        const e = new KeyboardEvent('keydown', { code: 'Digit9', key: '9', bubbles: true, cancelable: true });
+        input.dispatchEvent(e);
+        c.expect(!e.defaultPrevented, 'a 9 typed into the room code was swallowed');
+      }
+      c.expect(!CONFIG.debug.godMode, '"99" typed into the room code turned god mode on');
+    } finally {
+      app.setGodMode(prev);
+      app.toMenu();
+    }
+  });
+
+  qa.add('menu.slow_boss_load_does_not_jump_screens', async (c) => {
+    // Continue while the boss models are still loading, then open another screen: the boss card
+    // must not replace it when the load finishes.
+    const assets = game.assets as unknown as { modelsReady(k: unknown): boolean; ensureModels(k: unknown): Promise<unknown> };
+    const ready = assets.modelsReady, ensure = assets.ensureModels;
+    let finish = () => {};
+    assets.modelsReady = () => false;
+    assets.ensureModels = () => new Promise<void>((r) => { finish = r; });
+    try {
+      app.toMenu();
+      app.showBossCard();
+      c.expect(app.menus.current === 'main', `the card did not wait for the models: ${app.menus.current}`);
+      app.showVersusJoin();
+      const opened = app.menus.current;
+      assets.modelsReady = ready;
+      assets.ensureModels = ensure;
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+      c.expect(app.menus.current === opened, `the boss card replaced ${opened}: now ${app.menus.current}`);
+    } finally {
+      assets.modelsReady = ready;
+      assets.ensureModels = ensure;
+      app.toMenu();
+    }
+  });
 }

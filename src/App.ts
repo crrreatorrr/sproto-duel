@@ -465,6 +465,9 @@ export class App {
     window.addEventListener('keydown', (e) => {
       // God mode: F9, or "99" (two presses of 9 in quick succession). 9 is not bound to anything.
       if (e.repeat) return;
+      // Typing in a text field (the room code has 9s) is not the cheat.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       const cheat = this.godCheat.press(e.code, e.timeStamp);
       if (cheat || e.code === CONFIG.debug.godHotkey) {
         e.preventDefault();
@@ -1107,9 +1110,12 @@ export class App {
     // Boss stage models load on demand (AssetLoader.loadAll skips them): wait for this boss's.
     const keys = bossModelKeys(boss);
     if (!this.game.assets.modelsReady(keys)) {
+      // Show the card only if the player is still on the screen they asked from: a slow load must
+      // not jump over a screen opened since (it would also end an online search or Local Versus).
+      const from = this.menus.current;
       this.menus.toast('Summoning…', bossDisplayName(boss));
       void this.game.assets.ensureModels(keys).then(() => {
-        if (this.state !== 'playing' && this.state !== 'paused' && this.campaign.boss === boss) this.showBossCard(freshRun);
+        if (this.state !== 'playing' && this.state !== 'paused' && this.campaign.boss === boss && this.menus.current === from) this.showBossCard(freshRun);
       });
       return;
     }
@@ -1627,7 +1633,9 @@ export class App {
     this.hud.setPing(this.onlineCtl?.active ? session?.rttMs ?? -1 : null);
     if (this.onlineMenuOpen() && performance.now() - this.onlineCountAt >= 10_000) void this.refreshCounts();
     this.tickOnlineScreens();
-    // Local pause preserves the KO delay. Online fights end even with the duel menu open.
+    // A frozen fight's results wait for the feedback window to close, and for a local pause menu
+    // (Esc, a lost mouse, a pad unplugged during the KO beat) to be resumed: the KO delay is kept.
+    // Online fights run on, so their results come up even with the duel menu open.
     const liveFight = this.state === 'playing' || (this.state === 'paused' && this.mode === 'online');
     if (this.resultsTimer > 0 && liveFight && !(this.feedbackOpen && !g.simulating)) {
       this.resultsTimer -= dt;

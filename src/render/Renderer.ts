@@ -139,6 +139,14 @@ export class Renderer {
   resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    // Browser zoom and a move to another screen change devicePixelRatio: follow it (capped), or the
+    // game stays at the boot-time resolution (blurry after zooming in).
+    const want = Math.min(window.devicePixelRatio, CONFIG.render.maxPixelRatio);
+    if (want !== this.renderer.getPixelRatio()) {
+      this.renderer.setPixelRatio(want);
+      this.composer.setPixelRatio(want);
+      this.composer2?.setPixelRatio(want);
+    }
     this.renderer.setSize(w, h);
     const pr = this.renderer.getPixelRatio();
     if (this.split) {

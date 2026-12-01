@@ -151,6 +151,8 @@ export interface SpellWorld {
   readonly events: SimEvents;
   readonly rewards: SimRewards;
   readonly powers: SimPowers;
+  /** The round's phase: damage lands only while it is 'fight'. */
+  readonly match: { readonly phase: string };
   /** A wizard was knocked out (the round may end this tick: Match.onKO). */
   handleKo(): void;
 }
@@ -996,6 +998,10 @@ export class SimSpells {
    */
   dealDamage(target: SimWizard, source: SimWizard | null, amount: number, point: V3, kind: string, knockDir: V3 | null, knockback: number): number {
     if (!target.alive) return 0;
+    // Only a live round hurts: once it is decided (round end, match end) or before it starts, the
+    // fire ring, hazards and spells still in flight do nothing (no KO of the winner on the victory
+    // pose, no Ultimate charge from it).
+    if (this.world.match.phase !== 'fight') return 0;
     if (source && source !== target && source.side === target.side) return 0;
     if (source && source !== target) {
       amount = mul(amount, source.damageMultiplier);

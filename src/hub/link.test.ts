@@ -81,6 +81,22 @@ describe('HubLink', () => {
     expect(link.playerId).toBeNull();
   });
 
+  it('a hub that never answers init does not hold boot for ever: standalone after the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = fakeApi();
+      api.init = vi.fn(() => new Promise<InitResult>(() => {}));
+      let done: HubLink | null = null;
+      void connectHub(api).then((l) => { done = l; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(done).not.toBeNull();
+      expect(done!.connected).toBe(false);
+      expect(done!.error).toMatch(/timeout/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the player id only while the hub session is live', () => {
     const link = new HubLink(fakeApi());
     link.attach({ playerId: 'p-7', ranked: false, relics: [], effects: {}, ticketsCapLeft: 0, serverTime: 0 });
@@ -355,5 +371,20 @@ describe('story boss payout', () => {
     );
     expect(api.earnTickets).not.toHaveBeenCalled();
     expect(link.balance).toBe(40);
+  });
+});
+
+describe('match ids off a secure origin', () => {
+  it('beginFight works where crypto.randomUUID is missing (plain http from a LAN address)', () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array<ArrayBuffer>) => real.getRandomValues(a) });
+    try {
+      const link = new HubLink(fakeApi());
+      const id = link.beginFight();
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(link.beginFight()).not.toBe(id);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
