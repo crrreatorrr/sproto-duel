@@ -50,6 +50,17 @@
   padding: 8px clamp(8px, 1.3cqw, 20px);
   font-size: clamp(16px, 1.6cqw, 21px);
 }
+#ui .spell-head button.story-act {
+  max-width: 16em;
+  text-align: left;
+}
+#ui .spell-head button.story-act small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72em;
+  font-weight: 500;
+  color: var(--ink-dim);
+}
 .spell-hero {
   margin-block: auto;
   padding-block: 8px;

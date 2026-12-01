@@ -152,6 +152,11 @@ export class HUD {
   private views = 1;
   private healFlash = 0;
   private hurt = 0;
+  /** A boss or Remote line. It never takes input. */
+  private readonly quip: HTMLElement;
+  private readonly quipWho: HTMLElement;
+  private readonly quipText: HTMLElement;
+  private quipLeft = 0;
 
   constructor(parent: HTMLElement, private readonly game: Game, private readonly match: Match) {
     this.root = document.createElement('div');
@@ -179,6 +184,7 @@ export class HUD {
       <div class="ping-chip"></div>
       <div class="god-badge" title="God mode: no damage, unlimited mana, no cooldowns, ${CONFIG.debug.godPowerMultiplier}× damage (99 or ${CONFIG.debug.godHotkey} toggles)">God Mode</div>
       <div class="banner"><img class="banner-art" alt="" draggable="false"><div class="banner-main"></div><div class="banner-sub"></div></div>
+      <div class="quip" aria-live="polite"><b></b><span></span></div>
       <div class="lock-reticle"><i></i><i></i><i></i><i></i><b>LOCK</b></div>
       <div class="hud-bottom">
         <div class="reward-slots"></div>
@@ -217,6 +223,9 @@ export class HUD {
     this.banner = q('.banner-main');
     this.bannerSub = q('.banner-sub');
     this.bannerArt = q('.banner-art');
+    this.quip = q('.quip');
+    this.quipWho = q('.quip b');
+    this.quipText = q('.quip span');
     for (const i of [1, 2]) {
       const plate = this.plates[i].root;
       const row = q('.stage-pips', plate);
@@ -312,6 +321,20 @@ export class HUD {
 
   show(visible: boolean): void {
     this.root.classList.toggle('hidden', !visible);
+    if (!visible) this.clearQuip();
+  }
+
+  /** One spoken line under the fight. It fades on its own and ignores the pointer. */
+  showQuip(who: string, text: string, seconds = 3.2): void {
+    this.quipWho.textContent = who;
+    this.quipText.textContent = text;
+    this.quip.classList.add('on');
+    this.quipLeft = seconds;
+  }
+
+  clearQuip(): void {
+    this.quipLeft = 0;
+    this.quip.classList.remove('on');
   }
 
   /** Big centered text with a pop-in animation, optionally over an image (`art`: a resolved URL). */
@@ -545,6 +568,10 @@ export class HUD {
       this.packIcons.forEach((el, i) => this.set(`pack${i}`, el, 'class', i < gone ? 'used' : i < lp.spawned ? 'live' : ''));
     }
     this.healFlash = Math.max(0, this.healFlash - dt);
+    if (this.quipLeft > 0) {
+      this.quipLeft = Math.max(0, this.quipLeft - dt);
+      if (this.quipLeft === 0) this.quip.classList.remove('on');
+    }
     // Not where the rules switch god mode off (Local Versus, online): it does nothing there.
     this.set('god', this.godBadge, 'class', CONFIG.debug.godMode && this.match.rules.godModeAllowed ? 'god-badge on' : 'god-badge');
     for (const side of [0, 1]) {

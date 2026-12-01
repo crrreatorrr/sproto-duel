@@ -4,6 +4,7 @@ import { Debris } from '../arena/Debris';
 import { resolveImage } from '../assets/AssetLoader';
 import { bossStagePortrait, MODELS } from '../assets/manifest';
 import { events } from '../core/events';
+import { SPEAKER_NAME, stageEntryLine } from './story';
 import { feel } from '../core/feel';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import type { Game } from '../core/Game';
@@ -302,6 +303,7 @@ export class BossCinematic {
   private readonly cardArt: HTMLImageElement;
   private readonly cardEyebrow: HTMLElement;
   private readonly cardTitle: HTMLElement;
+  private readonly cardLine: HTMLElement;
   private readonly cardFill: HTMLElement;
   private readonly count: HTMLElement;
   private readonly skipHint: HTMLElement;
@@ -342,7 +344,7 @@ export class BossCinematic {
     this.overlay.innerHTML = `
       <div class="cine-bar top"></div><div class="cine-bar bottom"></div>
       <div class="cine-card"><img class="cine-art" alt="" draggable="false">
-        <div class="cine-text"><p class="cine-eyebrow"></p><h2 class="cine-title"></h2><div class="cine-hp"><i></i></div></div>
+        <div class="cine-text"><p class="cine-eyebrow"></p><h2 class="cine-title"></h2><p class="cine-line"></p><div class="cine-hp"><i></i></div></div>
       </div>
       <div class="cine-count"></div>
       <div class="cine-skip">Space · A · faster</div>`;
@@ -354,6 +356,7 @@ export class BossCinematic {
     this.cardArt = q('.cine-art');
     this.cardEyebrow = q('.cine-eyebrow');
     this.cardTitle = q('.cine-title');
+    this.cardLine = q('.cine-line');
     this.cardFill = q('.cine-hp i');
     this.count = q('.cine-count');
     this.skipHint = q('.cine-skip');
@@ -559,6 +562,9 @@ export class BossCinematic {
     const who = g.partnerActive ? `${w.name} · ` : '';
     this.cardEyebrow.textContent = who + (stage === 2 ? 'Final Form · Stage 3' : `Stage ${stage + 1} of 3`);
     this.cardTitle.textContent = st.name;
+    const spoken = g.qaMode ? null : stageEntryLine(boss.id, stage);
+    this.cardLine.textContent = spoken ? `${SPEAKER_NAME[spoken.speaker]}: ${spoken.text}` : '';
+    this.card.classList.toggle('has-line', !!spoken);
     const art = resolveImage(bossStagePortrait(boss.id, stage));
     this.cardArt.style.display = art ? '' : 'none';
     if (art) this.cardArt.src = art;
