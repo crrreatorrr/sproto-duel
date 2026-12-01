@@ -282,6 +282,7 @@ export class App {
     this.syncLearned();
     this.applySkin();
     if (this.menus.current === 'main') this.menus.showMain();
+    if (this.menus.current === 'loadout') this.menus.showLoadout();
   }
 
   /**
@@ -1312,8 +1313,8 @@ export class App {
         if (st?.current) stages.push({ index: st.stage, name: st.current.name, who: boss.partner ? w.name : '', down: !w.alive });
       }
     }
-    const sub = boss ? `Fight ${this.match.bossIndex + 1} of ${BOSSES.length} · ${bossDisplayName(boss)}, ${boss.title}` : this.mode === 'practice' ? 'Practice' : '';
-    this.menus.showPause(sub, stages, boss ? 'Restart Fight' : this.mode === 'practice' ? 'Restart Practice' : 'Restart Match');
+    const sub = boss ? `Fight ${this.match.bossIndex + 1} of ${BOSSES.length} · ${bossDisplayName(boss)}, ${boss.title}` : this.mode === 'practice' ? 'Training arena' : `Round ${this.match.round}`;
+    this.menus.showPause(sub, stages, boss ? 'Restart Fight' : this.mode === 'practice' ? 'Restart Practice' : 'Restart Match', this.mode);
     this.audio.setPaused(true);
   }
 

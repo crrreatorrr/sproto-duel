@@ -277,6 +277,14 @@ export class MenuNav {
       return;
     }
     const items = this.items(screen);
+    // Mode sigils form an ordered strip even if their touch layout or selected size differs.
+    if (cur.hasAttribute('data-mode') && (dir === 'left' || dir === 'right')) {
+      const modes = items.filter((el) => el.hasAttribute('data-mode'));
+      const index = modes.indexOf(cur);
+      this.focus(modes[(index + (dir === 'right' ? 1 : -1) + modes.length) % modes.length]);
+      this.onMove();
+      return;
+    }
     let next = this.nearest(cur, items, dir);
     if (!next && (dir === 'up' || dir === 'down') && items.length > 1) {
       next = dir === 'down' ? items[0] : items[items.length - 1];
