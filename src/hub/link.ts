@@ -13,7 +13,8 @@ export interface HubStatus {
 }
 
 export type ExchangeView =
-  | { ok: true; verse: number; ticketsLeft: number; receiptId: string }
+  /** `verse`: what this exchange bought. `walletVerse`: the Verse wallet after it (the hub's `verse`). */
+  | { ok: true; verse: number; walletVerse: number; ticketsLeft: number; receiptId: string }
   | { ok: false; message: string };
 
 type Notify = (title: string, sub: string) => void;
@@ -303,7 +304,9 @@ export class HubLink {
     try {
       const result = await this.api.exchange(tickets, operationId);
       this.balance = result.ticketsLeft;
-      return { ok: true, verse: result.verse, ticketsLeft: result.ticketsLeft, receiptId: result.receiptId };
+      // The hub answers `verse` as the wallet after the exchange. `tickets` is a whole number of
+      // Verse (checked above) and the hub debits exactly that, so this is what it bought.
+      return { ok: true, verse: tickets / TICKETS_PER_VERSE, walletVerse: result.verse, ticketsLeft: result.ticketsLeft, receiptId: result.receiptId };
     } catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : String(err) };
     }

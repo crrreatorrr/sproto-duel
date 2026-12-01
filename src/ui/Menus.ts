@@ -1090,7 +1090,7 @@ export class Menus {
         paintStatus();
         if (view.ok) {
           result.className = 'exchange-result ok';
-          result.textContent = `Received ${view.verse} Verse. Tickets left: ${view.ticketsLeft}. Receipt ${view.receiptId}.`;
+          result.textContent = `Received ${view.verse} Verse (Verse wallet: ${view.walletVerse}). Tickets left: ${view.ticketsLeft}. Receipt ${view.receiptId}.`;
         } else {
           result.className = 'exchange-result err';
           result.textContent = view.message;

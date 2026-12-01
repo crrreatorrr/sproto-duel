@@ -169,9 +169,19 @@ describe('HubLink', () => {
     const link = new HubLink(api);
     link.attach({ playerId: 'p', ranked: true, relics: [], effects: {}, ticketsCapLeft: 80, serverTime: 0 });
     const result = await link.exchangeTickets(10);
-    expect(result).toEqual({ ok: true, verse: 1, ticketsLeft: 10, receiptId: 'rcpt' });
+    expect(result).toEqual({ ok: true, verse: 1, walletVerse: 1, ticketsLeft: 10, receiptId: 'rcpt' });
     expect(link.balance).toBe(10);
     expect(api.exchange).toHaveBeenCalledWith(10, expect.stringMatching(/^sproto:exchange:/));
+  });
+
+  // The hub's exchange answers `verse` as the Verse wallet after the exchange (SDK ExchangeResult),
+  // not the Verse this exchange bought.
+  it('reports the Verse this exchange bought, not the Verse wallet', async () => {
+    const api = fakeApi();
+    api.exchange = vi.fn(async () => ({ verse: 33, ticketsLeft: 40, balance: 40, receiptId: 'rcpt' }));
+    const link = connected(api);
+    const result = await link.exchangeTickets(30);
+    expect(result).toEqual({ ok: true, verse: 3, walletVerse: 33, ticketsLeft: 40, receiptId: 'rcpt' });
   });
 });
 
