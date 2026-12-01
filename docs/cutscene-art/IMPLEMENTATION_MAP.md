@@ -6,6 +6,8 @@ Asset masters: `public/assets/cutscenes/<file>.png` (inbox, `.gitkeep` only). La
 
 Presentation for all of them, unless a row says otherwise: a 16:9 still behind the story card. On PR #59 the card is `Menus.showStory` (one line, Next, Skip, not timed). On `main` there is no card, so the still has nowhere to go until that panel exists. Faces stay out of the left 480 pixels and the bottom 140 pixels. Once vs replay is the flag in the last column. God-mode and other unsaved wins play none of the connectives or the shop (`StoryState.beginConnect` returns false when the win is not saved).
 
+CS-01 is the only picture with Wizard Sproto in it. It plays before Sahil, the first fight. Every other row is an enemy, a non-player NPC, or an object. The camera may sit where the player would stand. His hand, staff, shadow, silhouette, and reflection are not in those frames. Lead names match [CUTSCENE_INDEX.md](CUTSCENE_INDEX.md). A boss leads more than one still only where the plan ties the pitch, the look-closer, and the connective of the same fight.
+
 | ID | Today (main) | When the dialogue lands | Quest next to it | Flag | New |
 | --- | --- | --- | --- | --- | --- |
 | CS-01 | `App.newGauntlet` → `showBossCard` (`src/App.ts`) | `App.playOpening` → `Menus.showStory`, title “Channel Changed”. Skip still sets the flag and toasts the Remote line, then Sahil’s card. | OPEN, then Sahil’s card | `channelChangedSeen` via `StoryState.markChannel` | NEW |
