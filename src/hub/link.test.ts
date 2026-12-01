@@ -431,6 +431,30 @@ describe('story boss payout', () => {
   });
 });
 
+describe('boss win toast when the hub did not pay', () => {
+  const beatWith = async (err: unknown): Promise<string[]> => {
+    const api = fakeApi();
+    (api.reportEvent as ReturnType<typeof vi.fn>).mockRejectedValue(err);
+    const link = connected(api);
+    const notes: string[] = [];
+    await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'sahil', godMode: false, elapsed: 9 }, (t, sub) => notes.push(`${t}|${sub}`));
+    return notes;
+  };
+
+  // game.take_ticket_credit answers { error: 'session_ticket_cap' | 'daily_ticket_cap' } with no message,
+  // so the SDK error's message is the bare code.
+  it('names the visit and daily Ticket caps instead of their codes', async () => {
+    expect(await beatWith(new HubSdkError('session_ticket_cap', 'session_ticket_cap', undefined, 0, 0))).toEqual(['No Tickets|Ticket limit for this visit reached: this win paid none']);
+    expect(await beatWith(new HubSdkError('daily_ticket_cap', 'daily_ticket_cap', undefined, 0, undefined, 0))).toEqual(['No Tickets|Daily Ticket limit reached: this win paid none']);
+  });
+
+  it('says an unanswered report is sent again, not that it failed', async () => {
+    const [note] = await beatWith(new TypeError('Failed to fetch'));
+    expect(note).toMatch(/^Tickets\|Not confirmed yet/);
+    expect(note).not.toMatch(/^\+/);
+  });
+});
+
 describe('match ids off a secure origin', () => {
   it('beginFight works where crypto.randomUUID is missing (plain http from a LAN address)', () => {
     const real = globalThis.crypto;
