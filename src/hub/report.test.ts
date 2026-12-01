@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TICKETS_PER_WIN, WINS_BOARD } from './config';
 import { planDuelWin, type DuelWin } from './report';
@@ -64,5 +65,28 @@ describe('planDuelWin replay logs', () => {
     const calls = planDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'tinubu', godMode: false, ranked: false, elapsed: 600, matchId: 'm', replay });
     const ev = calls.find((c) => c.kind === 'event');
     expect(ev && ev.kind === 'event' && ev.data.replay).toBe(replay);
+  });
+
+  // metaverse-hub's session.event parses its payload with a limit of 8192 characters
+  // (server/modules/src/rpcs.ts parse) and answers anything longer with bad_json, a final refusal:
+  // the boss's Tickets, Tinubu's Crown and Obama's pet are lost and the outbox drops the row.
+  // A boss fight of a few minutes already logs more than that (the goldens: 4.8 to 27.6 KB).
+  it("keeps a long boss fight's event under the hub's session.event limit, without the log", () => {
+    const golden = JSON.parse(readFileSync(new URL('../../tests/golden/gauntlet-sahil-loss.json', import.meta.url), 'utf8')) as { log: object };
+    expect(JSON.stringify(golden.log).length).toBeGreaterThan(8192);
+    const calls = planDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'sahil', godMode: false, ranked: false, elapsed: 1338.6, matchId: '0b6f2a52-6d1e-4c43-9a57-3f1c0b7e6a10', replay: golden.log });
+    const ev = calls.find((c) => c.kind === 'event');
+    expect(ev && ev.kind === 'event').toBe(true);
+    if (!ev || ev.kind !== 'event') return;
+    expect(ev.data).toEqual({ boss: 'sahil', elapsed: 1339 });
+    // What the SDK sends: the row body plus its key.
+    expect(JSON.stringify({ eventId: ev.eventId, data: ev.data, key: ev.key }).length).toBeLessThanOrEqual(8192);
+  });
+
+  it('keeps a short fight\'s log when the event still fits', () => {
+    const golden = JSON.parse(readFileSync(new URL('../../tests/golden/gauntlet-tinubu-loss.json', import.meta.url), 'utf8')) as { log: object };
+    const calls = planDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'tinubu', godMode: false, ranked: false, elapsed: 192, matchId: '0b6f2a52-6d1e-4c43-9a57-3f1c0b7e6a10', replay: golden.log });
+    const ev = calls.find((c) => c.kind === 'event');
+    expect(ev && ev.kind === 'event' && ev.data.replay).toBe(golden.log);
   });
 });

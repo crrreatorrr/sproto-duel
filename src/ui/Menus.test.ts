@@ -265,3 +265,27 @@ describe('Practice on the menus', () => {
     expect(picked).toEqual(['duel', 'again', 'menu']);
   });
 });
+
+describe('Exchange screen', () => {
+  it('says how much Verse the exchange bought, apart from the Verse wallet', async () => {
+    document.body.innerHTML = '';
+    const parent = document.createElement('div');
+    document.body.appendChild(parent);
+    const menus = new Menus(parent, loadSettings(), {
+      ...handlers,
+      hubStatus: () => ({ connected: true, balance: 70, ticketsCapLeft: 100, error: null }),
+      exchangeTickets: async () => ({ ok: true, verse: 3, walletVerse: 33, ticketsLeft: 40, receiptId: 'r1' }),
+    });
+    menus.showExchange();
+    const slider = parent.querySelector<HTMLInputElement>('[data-verse]')!;
+    slider.value = '3';
+    slider.dispatchEvent(new Event('input'));
+    parent.querySelector<HTMLButtonElement>('[data-act="confirm"]')!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    const text = parent.querySelector('.exchange-result')!.textContent ?? '';
+    expect(text).toContain('Received 3 Verse');
+    expect(text).toContain('Verse wallet: 33');
+    expect(text).toContain('Tickets left: 40');
+  });
+});

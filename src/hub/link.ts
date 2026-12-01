@@ -13,7 +13,8 @@ export interface HubStatus {
 }
 
 export type ExchangeView =
-  | { ok: true; verse: number; ticketsLeft: number; receiptId: string }
+  /** `verse`: what this exchange bought. `walletVerse`: the Verse wallet after it (the hub's `verse`). */
+  | { ok: true; verse: number; walletVerse: number; ticketsLeft: number; receiptId: string }
   | { ok: false; message: string };
 
 type Notify = (title: string, sub: string) => void;
@@ -221,12 +222,16 @@ export class HubLink {
           await this.api.submitScore(call.boardId, call.value, call.meta);
         }
       } catch (err) {
-        const message = err instanceof HubSdkError && err.code === 'queued'
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err);
-        if (!title) title = 'Tickets';
+        const cap = err instanceof HubSdkError ? TICKET_CAP_TEXT[err.code] : undefined;
+        const message = cap
+          // The SDK's outbox keeps the event and sends it again on the next init, on the same key.
+          // (A score goes straight to the hub and is not kept.)
+          ?? (call.kind === 'event' && stillQueued(err)
+            ? 'Not confirmed yet: it is sent again next time you open Sproto Duel from the hub'
+            : err instanceof Error
+              ? err.message
+              : String(err));
+        if (!title) title = cap ? 'No Tickets' : 'Tickets';
         sub = sub ? `${sub} · ${message}` : message;
       }
     }
@@ -298,16 +303,33 @@ export class HubLink {
     if (!Number.isInteger(tickets) || tickets <= 0 || tickets % TICKETS_PER_VERSE !== 0) {
       return { ok: false, message: `Exchange ${TICKETS_PER_VERSE} Tickets at a time (that is 1 Verse).` };
     }
-    // One operation id for this attempt. A queued error is flushed on the next init, not retried here.
-    const operationId = `sproto:exchange:${randomId()}`;
+    // One operation id per exchange. One the hub never answered stays in the SDK's outbox, which
+    // sends it again on the next init, so a retry reuses its id: a fresh one would spend twice.
+    const pending = this.pendingExchange;
+    if (pending && pending.tickets !== tickets) {
+      return { ok: false, message: `Your exchange of ${pending.tickets} Tickets is not confirmed yet. Exchange ${pending.tickets} Tickets to try it again.` };
+    }
+    const operationId = pending?.operationId ?? `sproto:exchange:${randomId()}`;
+    this.pendingExchange = { tickets, operationId };
     try {
       const result = await this.api.exchange(tickets, operationId);
+      this.pendingExchange = null;
       this.balance = result.ticketsLeft;
-      return { ok: true, verse: result.verse, ticketsLeft: result.ticketsLeft, receiptId: result.receiptId };
+      // The hub answers `verse` as the wallet after the exchange. `tickets` is a whole number of
+      // Verse (checked above) and the hub debits exactly that, so this is what it bought.
+      return { ok: true, verse: tickets / TICKETS_PER_VERSE, walletVerse: result.verse, ticketsLeft: result.ticketsLeft, receiptId: result.receiptId };
     } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : String(err) };
+      const message = err instanceof Error ? err.message : String(err);
+      if (!stillQueued(err)) {
+        this.pendingExchange = null;
+        return { ok: false, message };
+      }
+      return { ok: false, message: `Not confirmed (${message}). It may still go through: try again to finish it.` };
     }
   }
+
+  /** An exchange sent but not answered for good (see stillQueued). Cleared by its answer or a final refusal. */
+  private pendingExchange: { tickets: number; operationId: string } | null = null;
 
   /**
    * Close the hub session, then leave for the portal.
@@ -321,6 +343,23 @@ export class HubLink {
     this.api.exit('return');
     if (!sdkNavigates) redirectToHub();
   }
+}
+
+/** The hub's Ticket caps (game.take_ticket_credit): the whole award is refused, with no message of its own. */
+const TICKET_CAP_TEXT: Readonly<Record<string, string>> = {
+  session_ticket_cap: 'Ticket limit for this visit reached: this win paid none',
+  daily_ticket_cap: 'Daily Ticket limit reached: this win paid none',
+};
+
+/**
+ * The SDK keeps this write in its outbox and sends it again on the next init (vendor/hub-sdk live.js
+ * `finalRefusal`): a network failure, an HTTP error, `rpc_failed`, a retry code, or a dead session
+ * (it waits for the player's next one). Any other HubSdkError is a final refusal and is dropped.
+ */
+function stillQueued(err: unknown): boolean {
+  if (!(err instanceof HubSdkError)) return true;
+  if (err.status !== undefined || err.code === 'rpc_failed') return true;
+  return ['rate_limited', 'missing_ticket_key', 'missing_recovery_pepper', 'session_closed', 'unauthorized', 'not_game_session'].includes(err.code);
 }
 
 /**
