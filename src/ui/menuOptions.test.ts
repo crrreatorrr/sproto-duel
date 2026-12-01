@@ -101,6 +101,7 @@ describe('every menu offers Main Menu, Hub, Controller Settings and Full Screen'
     const { m, root } = setup();
     for (const [name, show, isMain] of screens(m)) {
       show();
+      root.querySelector<HTMLButtonElement>('[data-act="more"]')?.click();
       const has = (sel: string) => root.querySelectorAll(sel).length;
       expect(has('[data-sys="main"], [data-sys-main]'), `${name}: Main Menu`).toBe(isMain ? 0 : 1);
       expect(has('[data-sys="hub"], [data-sys-hub]'), `${name}: Hub`).toBe(1);
@@ -116,6 +117,7 @@ describe('every menu offers Main Menu, Hub, Controller Settings and Full Screen'
     fsEnabled = false;
     const { m, root } = setup();
     m.showMain();
+    root.querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
     expect(root.querySelector('[data-sys="fullscreen"]')).toBeNull();
     expect(root.querySelector('[data-sys="controls"]')).not.toBeNull();
   });
@@ -123,6 +125,7 @@ describe('every menu offers Main Menu, Hub, Controller Settings and Full Screen'
   it('Full Screen requests and exits from the click, and its label follows the page', async () => {
     const { m, root } = setup();
     m.showPause();
+    root.querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
     const btn = () => root.querySelector<HTMLButtonElement>('[data-sys="fullscreen"]')!;
     expect(btn().textContent).toContain('Off');
     btn().click();
@@ -159,6 +162,7 @@ describe('every menu offers Main Menu, Hub, Controller Settings and Full Screen'
     expect(m.current).toBe('pause');
     // From a pause sub-screen's bar too.
     root.querySelector<HTMLButtonElement>('.menu-panel [data-act="settings"]')!.click();
+    root.querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
     root.querySelector<HTMLButtonElement>('[data-sys="hub"]')!.click();
     expect(root.textContent).toContain('Return to Hub?');
     root.querySelector<HTMLButtonElement>('[data-act="leave"]')!.click();
@@ -172,6 +176,39 @@ describe('every menu offers Main Menu, Hub, Controller Settings and Full Screen'
     expect(root.textContent).toContain('forfeit');
     root.querySelector<HTMLButtonElement>('[data-act="leave"]')!.click();
     expect(h.calls).toEqual(['quit']);
+  });
+});
+
+describe('Spell menu', () => {
+  it('each sigil selects its own setup, keeps one tab stop, and retains the selection on return', () => {
+    const { m, root } = setup({ practice: noop, versus: noop, online: () => ({ enabled: false, why: 'Connect to the Hub' }) });
+    m.showMain();
+    const mode = (name: string) => root.querySelector<HTMLButtonElement>(`[data-mode="${name}"]`)!;
+    for (const [name, action] of [['quick', 'start'], ['gauntlet', 'gauntlet'], ['versus', 'versus'], ['online', 'online'], ['practice', 'practice']]) {
+      mode(name).focus();
+      expect(root.querySelector('.spell-setup .rune-launch')?.getAttribute('data-act')).toBe(action);
+      expect([...root.querySelectorAll<HTMLButtonElement>('[data-mode]')].filter((b) => b.tabIndex === 0)).toEqual([mode(name)]);
+      if (name === 'online') expect(root.querySelector<HTMLButtonElement>('[data-act="online"]')!.disabled).toBe(true);
+    }
+    root.querySelector<HTMLButtonElement>('[data-act="settings"]')!.click();
+    m.back();
+    expect(mode('practice').getAttribute('aria-pressed')).toBe('true');
+    expect((document.activeElement as HTMLElement).dataset.act).toBe('settings');
+  });
+
+  it('online forfeit waits for confirmation and Cancel restores the original button', () => {
+    const { m, root } = setup({ inFight: () => 'online' });
+    let forfeits = 0;
+    m.showOnlinePause({ resume: noop, forfeit: () => forfeits++ });
+    const press = (act: string) => root.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.click();
+    press('forfeit');
+    expect((document.activeElement as HTMLElement).dataset.act).toBe('stay');
+    m.back();
+    expect(forfeits).toBe(0);
+    expect((document.activeElement as HTMLElement).dataset.act).toBe('forfeit');
+    press('forfeit');
+    press('confirm');
+    expect(forfeits).toBe(1);
   });
 });
 
@@ -267,6 +304,7 @@ describe('Controller Settings', () => {
   it('Back (Esc / B) returns to the screen it was opened from; leaving the screen ends a bind', () => {
     const { m, root } = setup();
     m.showPause();
+    root.querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
     root.querySelector<HTMLButtonElement>('[data-sys="controls"]')!.click();
     expect(m.current).toBe('controller');
     slot(root, 'key', 'jump').click();
@@ -279,11 +317,14 @@ describe('Controller Settings', () => {
   it('Keep Fighting on its Main Menu check comes back to Controller Settings', () => {
     const { m, root } = setup({ inFight: () => 'local' });
     m.showPause();
+    root.querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
     root.querySelector<HTMLButtonElement>('[data-sys="controls"]')!.click();
     root.querySelector<HTMLButtonElement>('[data-sys="main"]')!.click();
     expect(m.current).toBe('exit-confirm');
     root.querySelector<HTMLButtonElement>('[data-act="stay"]')!.click();
     expect(m.current).toBe('controller');
+    expect(m.back()).toBe(true);
+    expect(m.current).toBe('more');
     expect(m.back()).toBe(true);
     expect(m.current).toBe('pause');
   });

@@ -174,7 +174,7 @@ export class App {
   feedbackOpen = false;
   /** Online only: the mouse was captured when the window opened, so capture it again on close. */
   private feedbackRelock = false;
-  /** Opens the feedback window (the pause menu's button). Set once the window is installed. */
+  /** Opens the feedback window from More, loading the feedback adapter on first use. */
   onFeedback: (() => void) | null = null;
   /** Hub idempotency id for the fight in progress. One per start, reused if the win handler runs again. */
   private reportMatchId: string | null = null;
@@ -282,6 +282,7 @@ export class App {
     this.syncLearned();
     this.applySkin();
     if (this.menus.current === 'main') this.menus.showMain();
+    if (this.menus.current === 'loadout') this.menus.showLoadout();
   }
 
   /**
@@ -1312,8 +1313,8 @@ export class App {
         if (st?.current) stages.push({ index: st.stage, name: st.current.name, who: boss.partner ? w.name : '', down: !w.alive });
       }
     }
-    const sub = boss ? `Fight ${this.match.bossIndex + 1} of ${BOSSES.length} · ${bossDisplayName(boss)}, ${boss.title}` : this.mode === 'practice' ? 'Practice' : '';
-    this.menus.showPause(sub, stages, boss ? 'Restart Fight' : this.mode === 'practice' ? 'Restart Practice' : 'Restart Match');
+    const sub = boss ? `Fight ${this.match.bossIndex + 1} of ${BOSSES.length} · ${bossDisplayName(boss)}, ${boss.title}` : this.mode === 'practice' ? 'Training arena' : `Round ${this.match.round}`;
+    this.menus.showPause(sub, stages, boss ? 'Restart Fight' : this.mode === 'practice' ? 'Restart Practice' : 'Restart Match', this.mode);
     this.audio.setPaused(true);
   }
 
@@ -1626,10 +1627,11 @@ export class App {
     this.hud.setPing(this.onlineCtl?.active ? session?.rttMs ?? -1 : null);
     if (this.onlineMenuOpen() && performance.now() - this.onlineCountAt >= 10_000) void this.refreshCounts();
     this.tickOnlineScreens();
-    // A frozen fight's results wait for the feedback window to close (online runs on).
-    if (this.resultsTimer > 0 && !(this.feedbackOpen && !g.simulating)) {
+    // Local pause preserves the KO delay. Online fights end even with the duel menu open.
+    const liveFight = this.state === 'playing' || (this.state === 'paused' && this.mode === 'online');
+    if (this.resultsTimer > 0 && liveFight && !(this.feedbackOpen && !g.simulating)) {
       this.resultsTimer -= dt;
-      if (this.resultsTimer <= 0 && this.state === 'playing') this.showResults();
+      if (this.resultsTimer <= 0) this.showResults();
     }
     const cam = g.renderer.camera;
     tmpRight.setFromMatrixColumn(cam.matrixWorld, 0);

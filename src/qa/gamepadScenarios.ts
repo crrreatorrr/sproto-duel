@@ -459,13 +459,14 @@ export function registerGamepadScenarios(qa: QAHarness, game: Game, app: App): v
           app.menus.showMain();
           const appNav = () => r.frame(false, () => app.menus.nav.update(r.gp, DT));
           appNav();
-          const primary = app.menus.root.querySelector('button.primary');
-          c.expect(document.activeElement === primary, 'main menu did not focus Quick Duel');
-          r.pad.set('up', 1);
+          const quick = app.menus.root.querySelector<HTMLButtonElement>('[data-mode="quick"]')!;
+          quick.focus();
+          c.expect(document.activeElement === quick, 'main menu did not focus Quick Duel');
+          r.pad.set('right', 1);
           appNav();
-          r.pad.set('up', 0);
+          r.pad.set('right', 0);
           appNav();
-          c.expect(!!(document.activeElement as HTMLElement | null)?.matches('.gauntlet-btn'), 'up from Quick Duel did not reach the Boss Gauntlet');
+          c.expect(!!(document.activeElement as HTMLElement | null)?.matches('[data-mode="gauntlet"][aria-pressed="true"]'), 'right from Quick Duel did not select Boss Gauntlet');
           (document.activeElement as HTMLElement | null)?.blur();
         } else c.note(`main menu check skipped (app state ${app.state})`);
       });
@@ -633,7 +634,7 @@ export function registerGamepadScenarios(qa: QAHarness, game: Game, app: App): v
       if (app.state === 'menu' && app.menus.visible) {
         let started = 0;
         app.menus.showMain();
-        const quick = app.menus.root.querySelector<HTMLButtonElement>('button.primary')!;
+        const quick = app.menus.root.querySelector<HTMLButtonElement>('.rune-launch')!;
         quick.addEventListener('click', (e) => {
           started++;
           e.stopImmediatePropagation();

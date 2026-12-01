@@ -1,3 +1,5 @@
+import type { GameMode } from '../App';
+import { BRAND, MODES, MODE_ORDER, seal, sheet } from './spellMenu';
 import { CONFIG, type Difficulty } from '../config';
 import type { ExchangeView, HubStatus } from '../hub/link';
 import { padGlyph, type InputDevice, type PadButton, type PadStyle } from '../core/Gamepad';
@@ -255,7 +257,7 @@ export interface MenuHandlers {
   characterRack?(): { skins: { id: string; name: string; line: string; accent: string; locked: boolean }[]; selected: string };
   /** Wear a character skin. No-op mid-fight; a locked one says how to unlock it. */
   selectCharacter?(id: string): void;
-  /** The main menu's slot for the title screen's live Wizard Sproto (App fills it). */
+  /** The loadout preview slot (App fills it). */
   titleStage?(slot: HTMLElement): void;
   /**
    * A fight is going on behind the menu: 'local' (paused), 'online' (a live match that never
@@ -349,6 +351,8 @@ export class Menus {
   padDevice: InputDevice = 'kbm';
   private readonly toastEl: HTMLElement;
   private settings: Settings;
+  private selection: GameMode = 'quick';
+  private sessionMode: GameMode = 'quick';
   private screen: HTMLElement | null = null;
   /** The boss card on screen (its reward line follows god mode: setBossRewardNote). */
   private bossIntro: BossIntro | null = null;
@@ -378,6 +382,12 @@ export class Menus {
     // Staff Rack: arrows move between staffs, [ ] equips the neighbour. Then the menu keys
     // (arrows / W / S move, Enter / Space press; MenuNav.key). Esc is App's.
     document.addEventListener('keydown', (e) => {
+      // Tab belongs to native focus traversal while a menu is open. The gameplay Input
+      // listener normally cancels its browser action at window and treats it as a spell key.
+      if (this.visible && e.code === 'Tab') {
+        e.stopPropagation();
+        return;
+      }
       this.onStaffKey(e);
       this.nav.key(e);
     });
@@ -821,62 +831,116 @@ export class Menus {
   }
 
   showMain(): void {
-    const g = this.h.gauntletStatus();
-    const practiceDone = this.h.practiceDone?.() ?? false;
-    const cont = g.canContinue && g.next
-      ? `<button class="gauntlet-btn continue" data-act="continue" style="${bossStyleVars(g.next)}">
-           <b>Continue</b><small>Fight ${g.nextIndex + 1} of ${BOSSES.length} · ${bossDisplayName(g.next)}</small>
-         </button>`
-      : '';
-    // A heading only labels the Continue / New Gauntlet pair: it never repeats a button's own title.
-    const s = this.mount(`
-      <div class="menu-panel main">
-        <h1 class="title">Sproto<span>Duel</span></h1>
-        <p class="tagline">Staffs up. One life against each boss.</p>
-        <div class="mode-block gauntlet-block">
-          ${g.canContinue ? '<h3>Boss Gauntlet</h3>' : ''}
-          <div class="row">
-            ${cont}
-            <button class="gauntlet-btn" data-act="gauntlet">
-              <b>${g.canContinue ? 'New Gauntlet' : 'Boss Gauntlet'}</b><small>${g.canContinue ? 'Start again at fight 1' : `${BOSSES.length} bosses, one life each${g.clears ? ` · cleared ×${g.clears}` : ''}`}</small>
-            </button>
-          </div>
-        </div>
-        <div class="mode-block">
-          <button class="primary quick-duel" data-act="start">Quick Duel<small data-quick-line></small></button>
-          ${this.difficultyHtml()}
-          ${this.h.versus ? '<button class="ghost versus-btn" data-act="versus">Local Versus<small>Two players, one screen</small></button>' : ''}
-          ${this.onlineButtonHtml()}
-        </div>
-        <div class="row help-row">
-          ${this.h.practice ? `<button class="ghost practice-btn${practiceDone ? '' : ' suggest'}" data-act="practice">Practice${practiceDone ? '' : '<small>New here? Start with this</small>'}</button>` : ''}
-          <button class="ghost" data-act="howto">How to Play</button>
-          <button class="ghost" data-act="settings">Settings</button>
-        </div>
-        ${this.characterRackHtml()}
-        ${this.staffRackHtml(false)}
-        <div class="row">
-          <button class="ghost" data-act="exchange">Exchange<small>${CONFIG.hub.ticketsPerVerse} Tickets = 1 Verse</small></button>
-        </div>
-        <p class="tip">Tip: raise your Shield just as a spell arrives to send it back.</p>
-      </div>
-      <div class="title-slot" data-title-slot></div>`, 'main');
-    // Hub leaves at once from here (nothing to lose); it sits with the other standard options.
-    this.sysBar(s, { hub: true, reopen: () => this.showMain() }, '<div class="ticket-chip" data-ticket-chip role="status"><span>Tickets</span><b></b></div>');
-    this.on(s, '[data-act="start"]', () => this.h.start());
-    this.paintTicketChip(s);
-    this.on(s, '[data-act="practice"]', () => this.h.practice?.());
-    this.on(s, '[data-act="versus"]', () => this.h.versus?.());
-    this.on(s, '[data-act="online"]', () => this.h.openOnline?.());
-    this.on(s, '[data-act="gauntlet"]', () => this.h.gauntlet());
-    this.on(s, '[data-act="continue"]', () => this.h.continueGauntlet());
-    this.on(s, '[data-act="howto"]', () => this.showHowTo(() => this.showMain()));
-    this.on(s, '[data-act="settings"]', () => this.showSettings(() => this.showMain()));
-    this.on(s, '[data-act="exchange"]', () => this.showExchange());
+    const online = this.h.online?.();
+    const available = MODE_ORDER.filter((mode) => {
+      if (mode === 'versus') return !!this.h.versus;
+      if (mode === 'online') return !!online;
+      if (mode === 'practice') return !!this.h.practice;
+      return true;
+    });
+    if (!available.includes(this.selection)) this.selection = 'quick';
+    const buttons = available.map((mode) => `<button type="button" data-mode="${mode}" aria-pressed="${mode === this.selection}"${mode === this.selection ? ' data-autofocus' : ''}>
+      ${seal(mode)}<span class="rune-label">${MODES[mode].name}</span></button>`).join('');
+    const s = this.mount(`<header class="spell-head">${BRAND}<nav aria-label="Game options">
+      <button data-act="loadout">Loadout</button><button data-act="settings">Settings</button>
+      <button data-act="more">More</button><button data-sys="hub">Hub</button></nav></header>
+      <section class="spell-hero"><h1></h1><p></p></section>
+      <section class="spell-deck" aria-label="Choose a duel">
+        <div class="spell-modes" role="group" aria-label="Duel mode">${buttons}</div>
+        <div class="spell-setup" aria-label="Mode setup"></div></section>
+      <div class="spell-hints"><span><kbd>← →</kbd> Choose mode</span><span><kbd>Tab</kbd> Move focus</span><span><kbd>Enter</kbd> Select</span></div>`, 'main spell-screen');
+    const setup = s.querySelector<HTMLElement>('.spell-setup')!;
+    const returnMain = (selector: string) => () => { this.showMain(); this.focus(selector); };
+    this.on(s, '[data-act="loadout"]', () => this.showLoadout());
+    this.on(s, '[data-act="settings"]', () => this.showSettings(returnMain('[data-act="settings"]')));
+    this.on(s, '[data-act="more"]', () => this.showMore(returnMain('[data-act="more"]'), true));
+    this.on(s, '[data-sys="hub"]', () => this.leaveForHub());
+    const select = (mode: GameMode) => {
+      this.selection = mode;
+      s.querySelector('h1')!.textContent = MODES[mode].name;
+      s.querySelector('.spell-hero p')!.textContent = MODES[mode].description;
+      for (const button of s.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
+        const selected = button.dataset.mode === mode;
+        button.setAttribute('aria-pressed', String(selected));
+        button.tabIndex = selected ? 0 : -1;
+        button.toggleAttribute('data-autofocus', selected);
+      }
+      setup.innerHTML = this.setupHtml(mode, online);
+      this.bindDifficulty(setup);
+      this.on(setup, '[data-act="start"]', () => this.h.start());
+      this.on(setup, '[data-act="continue"]', () => this.h.continueGauntlet());
+      this.on(setup, '[data-act="gauntlet"]', () => this.h.gauntlet());
+      this.on(setup, '[data-act="versus"]', () => this.h.versus?.());
+      this.on(setup, '[data-act="online"]', () => this.h.openOnline?.());
+      this.on(setup, '[data-act="practice"]', () => this.h.practice?.());
+    };
+    for (const button of s.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
+      const choose = () => {
+        const mode = button.dataset.mode as GameMode;
+        if (mode !== this.selection) select(mode);
+      };
+      button.addEventListener('focus', choose);
+      button.addEventListener('click', (event) => {
+        choose();
+        // Enter or pad A on a sigil moves to the explicit launch action.
+        if (!event.detail) setup.querySelector<HTMLElement>('.rune-launch:not(:disabled)')?.focus({ preventScroll: true });
+      });
+    }
+    select(this.selection);
+    this.focus('[data-mode][aria-pressed="true"]');
+  }
+
+  private focus(selector: string): void {
+    this.screen?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }
+
+  private setupHtml(mode: GameMode, online: { enabled: boolean; why: string } | null | undefined): string {
+    const launch = (action: string, title: string, disabled = false) => `<button class="rune-launch" data-act="${action}"${disabled ? ' disabled' : ''}>${title}<span aria-hidden="true"> ›</span></button>`;
+    if (mode === 'quick') return `<div><div class="rune-context">Rival difficulty</div>${this.difficultyHtml()}</div>
+      <p data-quick-line></p>${launch('start', 'Start duel')}`;
+    if (mode === 'gauntlet') {
+      const g = this.h.gauntletStatus();
+      const continuing = g.canContinue && g.next !== null;
+      const index = continuing ? g.nextIndex : 0;
+      const opponent = bossDisplayName(continuing ? g.next! : BOSSES[0]);
+      const pips = BOSSES.map((_, i) => `<i class="${i < index ? 'cleared' : i === index ? 'current' : ''}"></i>`).join('');
+      return `<div><div class="rune-context">Fight ${index + 1} of ${BOSSES.length}</div>
+        <div class="rune-progress" aria-hidden="true">${pips}</div></div><p>${escapeHtml(opponent)}${g.clears ? ` · Cleared ×${g.clears}` : ''}</p>
+        ${continuing ? `<button class="new-run" data-act="gauntlet">New gauntlet</button>${launch('continue', 'Continue')}` : launch('gauntlet', 'Begin gauntlet')}`;
+    }
+    if (mode === 'versus') return `<p>Connect a controller for the second player.</p>${launch('versus', 'Set up players')}`;
+    if (mode === 'online') return `<p>${escapeHtml(online?.why ?? 'Unavailable')}</p>${launch('online', 'Online lobby', !online?.enabled)}`;
+    return `<p>${this.h.practiceDone?.() ? 'Replay the training lessons.' : 'New here? Start with guided lessons.'}</p>${launch('practice', 'Start practice')}`;
+  }
+
+  showLoadout(): void {
+    const s = this.mount(`<div class="menu-panel loadout-panel"><h2>Loadout</h2>${this.characterRackHtml()}
+      ${this.staffRackHtml(false)}<button class="primary" data-act="back">Back</button></div>
+      <div class="title-slot" data-title-slot></div>`, 'loadout');
     this.bindCharacter(s);
     this.bindStaff(s);
-    this.bindDifficulty(s);
     this.h.titleStage?.(s.querySelector<HTMLElement>('[data-title-slot]')!);
+    this.sysBar(s, { main: true, hub: true, reopen: () => this.showLoadout() });
+    this.on(s, '[data-act="back"]', () => { this.showMain(); this.focus('[data-act="loadout"]'); });
+  }
+
+  /** The lower-frequency actions remain available without crowding the selection and pause screens. */
+  private showMore(back: () => void, fromMain = false): void {
+    const fight = this.h.inFight?.();
+    const reopen = () => this.showMore(back, fromMain);
+    const s = this.mount(`<div class="menu-panel"><h2>More options</h2>
+      ${fight ? `<p class="note">Staff: ${escapeHtml(this.staffName())} · change it before the next fight</p>` : ''}
+      <button data-act="howto">How to play</button>
+      ${!fight ? '<button data-act="exchange">Exchange Tickets</button>' : ''}
+      ${this.h.feedback ? '<button data-act="feedback">Send feedback</button>' : ''}
+      <button class="primary" data-act="back">Back</button></div>`, 'more');
+    this.sysBar(s, { main: !fromMain, hub: true, reopen }, !fight ? '<div class="ticket-chip" data-ticket-chip role="status"><span>Tickets</span><b></b></div>' : '');
+    this.paintTicketChip(s);
+    this.on(s, '[data-act="howto"]', () => this.showHowTo(reopen));
+    this.on(s, '[data-act="exchange"]', () => this.showExchange(reopen));
+    this.on(s, '[data-act="feedback"]', () => this.h.feedback?.());
+    this.on(s, '[data-act="back"]', back);
+    this.focus('[data-act="back"]');
   }
 
   /** Quick Duel's rival: Apprentice, Adept or Archmage (CONFIG.ai.difficulty), remembered in Settings. */
@@ -897,7 +961,7 @@ export class Menus {
         btn.setAttribute('aria-checked', on ? 'true' : 'false');
       });
       const line = root.querySelector('[data-quick-line]');
-      if (line) line.textContent = `Best of three against the ${CONFIG.ai.difficulty[d].label}: ${DIFFICULTY_BLURB[d]}`;
+      if (line) line.textContent = `${CONFIG.ai.difficulty[d].label}: ${DIFFICULTY_BLURB[d]}.`;
     };
     root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -910,12 +974,6 @@ export class Menus {
       });
     });
     paint();
-  }
-
-  private onlineButtonHtml(): string {
-    const o = this.h.online?.();
-    if (!o) return '';
-    return `<button class="ghost online-btn" data-act="online"${o.enabled ? '' : ' disabled'}>Online Duel<small>${escapeHtml(o.why)}</small></button>`;
   }
 
   /** The always-visible Ticket chip: the balance now, then again once a fresh read lands. */
@@ -977,7 +1035,7 @@ export class Menus {
   }
 
   /** Tickets to Verse. The rate is fixed; the daily cap is enforced by the hub. */
-  showExchange(): void {
+  showExchange(back: () => void = () => this.showMain()): void {
     const rate = CONFIG.hub.ticketsPerVerse;
     const cap = CONFIG.hub.verseDailyCap;
     const s = this.mount(`
@@ -995,7 +1053,7 @@ export class Menus {
           <button data-act="back" data-back>Back</button>
         </div>
       </div>`, 'exchange');
-    this.sysBar(s, { main: true, hub: true, reopen: () => this.showExchange() });
+    this.sysBar(s, { main: true, hub: true, reopen: () => this.showExchange(back) });
     const balance = s.querySelector('.hub-balance')!;
     const cost = s.querySelector('.exchange-cost')!;
     const result = s.querySelector('.exchange-result')!;
@@ -1020,7 +1078,7 @@ export class Menus {
     paintStatus();
     paintCost();
     slider.addEventListener('input', paintCost);
-    this.on(s, '[data-act="back"]', () => this.showMain());
+    this.on(s, '[data-act="back"]', back);
     this.on(s, '[data-act="confirm"]', () => {
       const button = s.querySelector<HTMLButtonElement>('[data-act="confirm"]')!;
       const tickets = Number(slider.value) * rate;
@@ -1082,113 +1140,101 @@ export class Menus {
     }).join('');
   }
 
-  showSettings(back: () => void): void {
+  showSettings(back: () => void, category = 'Audio'): void {
     const st = this.settings;
+    const percent = (key: string) => ['master', 'music', 'sfx'].includes(key);
+    const format = (key: string, value: number) => percent(key) ? `${Math.round(value * 100)}%` : `${Number(value.toFixed(2))}×`;
     const slider = (key: keyof Settings, label: string, min: number, max: number, step: number) => `
-      <label class="setting"><span>${label}</span>
+      <label class="setting rune-slider"><span>${label}</span>
         <input type="range" min="${min}" max="${max}" step="${step}" value="${st[key]}" data-key="${key}">
-        <output>${Number(st[key]).toFixed(step < 1 ? 2 : 0)}</output></label>`;
-    const toggle = (key: keyof Settings, label: string) => `
-      <label class="setting toggle"><span>${label}</span><input type="checkbox" data-key="${key}" ${st[key] ? 'checked' : ''}><i></i></label>`;
+        <output>${format(key, Number(st[key]))}</output></label>`;
+    const toggle = (key: keyof Settings, label: string) => `<label class="setting toggle"><span>${label}</span>
+      <input type="checkbox" data-key="${key}" ${st[key] ? 'checked' : ''}><i></i></label>`;
     const known = this.h.savedSpells().size;
-    // Two columns: mouse, display and sound on the left; controller, progress and testing on the right.
-    const s = this.mount(`
-      <div class="menu-panel settings">
-        <h2>Settings</h2>
-        <div class="settings-cols">
-          <div class="settings-col">
-            <h3>Mouse &amp; Display</h3>
-            ${slider('sensitivity', 'Mouse sensitivity', 0.3, 2.5, 0.05)}
-            ${toggle('invertY', 'Invert Y')}
-            ${toggle('bloom', 'Bloom (glow)')}
-            ${toggle('shadows', 'Shadows')}
-            <h3>Sound</h3>
-            ${slider('master', 'Master volume', 0, 1, 0.05)}
-            ${slider('music', 'Music', 0, 1, 0.05)}
-            ${slider('sfx', 'Effects', 0, 1, 0.05)}
-          </div>
-          <div class="settings-col">
-            <h3>Controller</h3>
-            ${slider('padSensitivity', 'Look sensitivity', 0.3, 2.5, 0.05)}
-            ${toggle('padInvertY', 'Invert Y (controller)')}
-            ${slider('aimAssist', 'Aim assist', 0, 1.5, 0.05)}
-            ${toggle('rumble', 'Vibration')}
-            <h3>Progress &amp; Testing</h3>
-            <div class="setting forget-setting"><span>Boss spells<small>${known ? `${known} of ${REWARD_SPELLS.length} learned` : 'None learned yet'}</small></span>
-              <button class="ghost small" data-act="forget" ${known ? '' : 'disabled'}>Forget learned spells</button></div>
-            <label class="setting toggle god-setting"><span>God mode (testing)<small>No damage, unlimited mana, no cooldowns, all boss spells, ${CONFIG.debug.godPowerMultiplier}× damage · 99 or ${CONFIG.debug.godHotkey} · resets on reload</small></span>
-              <input type="checkbox" data-god ${this.h.godMode() ? 'checked' : ''}><i></i></label>
-          </div>
-        </div>
-        <div class="menu-actions"><button class="primary" data-act="back">Back</button></div>
-      </div>`, 'settings');
-    this.sysBar(s, { main: true, hub: true, reopen: () => this.showSettings(back) });
+    const categories = {
+      Audio: slider('master', 'Master volume', 0, 1, 0.05) + slider('music', 'Music', 0, 1, 0.05) + slider('sfx', 'Effects', 0, 1, 0.05),
+      Controls: slider('sensitivity', 'Mouse sensitivity', 0.3, 2.5, 0.05) + toggle('invertY', 'Invert mouse Y')
+        + slider('padSensitivity', 'Controller sensitivity', 0.3, 2.5, 0.05) + toggle('padInvertY', 'Invert controller Y')
+        + slider('aimAssist', 'Aim assist', 0, 1.5, 0.05) + toggle('rumble', 'Vibration')
+        + '<button class="sheet-action" data-sys="controls">Controller bindings &amp; dead zone</button>',
+      Display: toggle('bloom', 'Bloom') + toggle('shadows', 'Shadows') + (fullscreenSupported()
+        ? `<button class="sheet-action" data-sys="fullscreen" aria-pressed="${isFullscreen()}">Full screen <span data-fs-state>${isFullscreen() ? 'On' : 'Off'}</span></button>` : ''),
+      Progress: `<div class="setting forget-setting"><span>Boss spells<small>${known} of ${REWARD_SPELLS.length} learned</small></span>
+        <button class="ghost small" data-act="forget" ${known ? '' : 'disabled'}>Forget learned spells</button></div>
+        <label class="setting toggle"><span>God mode (testing)<small>Resets on reload. Boss progress is not saved.</small></span>
+        <input type="checkbox" data-god ${this.h.godMode() ? 'checked' : ''}><i></i></label>`,
+    };
+    const tabs = Object.keys(categories).map((name) => `<button data-category="${name}" aria-pressed="${name === category}">${name}</button>`).join('');
+    const panes = Object.entries(categories).map(([name, html]) => `<section data-pane="${name}" aria-label="${name}" ${name === category ? '' : 'hidden'}>${html}</section>`).join('');
+    const fight = this.h.inFight?.();
+    const mode = fight ? this.sessionMode : this.selection;
+    const where = fight ? `${MODES[mode].name} · ${fight === 'online' ? 'Live' : 'Offline'}` : MODES[mode].name;
+    const footer = `<button data-act="back"><kbd>Esc</kbd> ${fight ? 'Back to duel menu' : 'Back'}</button><button data-act="more">More</button>`;
+    const s = this.mount(sheet(mode, where, 'Settings', '', `<div class="rune-tabs" role="group" aria-label="Settings categories">${tabs}</div>${panes}`, footer), 'settings spell-screen');
+    const reopen = () => this.showSettings(back, category);
+    const chooseTab = (name: string) => {
+      category = name;
+      for (const btn of s.querySelectorAll<HTMLButtonElement>('[data-category]')) btn.setAttribute('aria-pressed', String(btn.dataset.category === name));
+      for (const pane of s.querySelectorAll<HTMLElement>('[data-pane]')) pane.hidden = pane.dataset.pane !== name;
+    };
+    for (const btn of s.querySelectorAll<HTMLButtonElement>('[data-category]')) btn.onclick = () => chooseTab(btn.dataset.category!);
+    this.bindSys(s, { main: true, hub: true, reopen: () => { reopen(); this.focus('[data-sys="controls"]'); } });
+    this.on(s, '[data-act="more"]', () => this.showMore(() => { reopen(); this.focus('[data-act="more"]'); }));
+    this.on(s, '[data-act="back"]', back);
     const god = s.querySelector<HTMLInputElement>('input[data-god]')!;
     god.addEventListener('input', () => this.h.setGodMode(god.checked));
-    // Forgetting is permanent: the first press asks, a second within 4 s confirms.
-    const forget = s.querySelector<HTMLButtonElement>('[data-act="forget"]')!;
-    let armed = -1e9;
-    forget.addEventListener('click', () => {
-      if (performance.now() - armed > 4000) {
-        armed = performance.now();
-        forget.textContent = 'Press again to forget';
-        forget.classList.add('armed');
-        return;
-      }
-      this.h.forgetSpells();
-      forget.textContent = 'Forgotten';
-      forget.disabled = true;
-      forget.classList.remove('armed');
-      const note = forget.parentElement!.querySelector('small');
-      if (note) note.textContent = 'None learned yet';
-    });
-    s.querySelectorAll<HTMLInputElement>('input[data-key]').forEach((input) => {
+    this.on(s, '[data-act="forget"]', () => this.confirmSheet('Forget learned spells?', 'This removes all learned boss spells from your saved progress.', 'Forget spells', () => {
+      this.h.forgetSpells(); reopen();
+    }, () => { reopen(); this.focus('[data-act="forget"]'); }, mode));
+    for (const input of s.querySelectorAll<HTMLInputElement>('input[data-key]')) {
+      const paint = () => {
+        if (input.type !== 'range') return;
+        input.style.setProperty('--progress', `${100 * (Number(input.value) - Number(input.min)) / (Number(input.max) - Number(input.min))}%`);
+        const value = format(input.dataset.key!, Number(input.value));
+        input.setAttribute('aria-valuetext', value);
+        input.parentElement!.querySelector('output')!.textContent = value;
+      };
+      paint();
       input.addEventListener('input', () => {
         const key = input.dataset.key as keyof Settings;
-        const value = input.type === 'checkbox' ? input.checked : Number(input.value);
-        (this.settings as unknown as Record<string, unknown>)[key] = value;
-        const out = input.parentElement!.querySelector('output');
-        if (out) out.textContent = Number(value).toFixed(Number(input.step) < 1 ? 2 : 0);
-        this.h.settingsChanged({ ...this.settings });
+        this.updateSettings({ [key]: input.type === 'checkbox' ? input.checked : Number(input.value) });
+        paint();
       });
-    });
-    this.on(s, '[data-act="back"]', back);
+    }
+    this.focus(`[data-category="${category}"]`);
   }
 
-  /**
-   * `subtitle`: e.g. the boss being fought in the gauntlet; `stages`: each boss's current stage (two
-   * in a double fight); `restartLabel`: "Restart Fight" in a boss fight.
-   */
-  showPause(subtitle = '', stages: StageInfo[] = [], restartLabel = 'Restart Match'): void {
+  private confirmSheet(title: string, prompt: string, action: string, confirm: () => void, cancel: () => void, mode = this.sessionMode): void {
+    const s = this.mount(sheet(mode, MODES[mode].name, title, '', `<p class="rune-note">${prompt}</p>
+      <button class="sheet-action primary" data-act="stay" data-back data-autofocus>Cancel</button>
+      <button class="sheet-action" data-act="confirm">${action}</button>`, ''), 'confirm spell-screen');
+    this.on(s, '[data-act="confirm"]', confirm);
+    this.on(s, '[data-act="stay"]', cancel);
+    this.focus('[data-act="stay"]');
+  }
+
+  showPause(subtitle = '', stages: StageInfo[] = [], restartLabel = 'Restart Match', mode: GameMode = 'quick'): void {
+    this.sessionMode = mode;
     const line = (st: StageInfo) => {
       const pips = Array.from({ length: STAGE_COUNT }, (_, i) => `<i class="${i < st.index ? 'done' : i === st.index ? 'on' : ''}"></i>`).join('');
       const who = st.who ? `${escapeHtml(st.who)}: ` : '';
       return `<p class="pause-stage${st.down ? ' down' : ''}"><span class="stage-pips">${pips}</span>${who}Stage ${st.index + 1} of ${STAGE_COUNT} · ${escapeHtml(st.name)}${st.down ? ' (down)' : ''}</p>`;
     };
-    const s = this.mount(`
-      <div class="menu-panel pause">
-        <h2>Paused</h2>
-        ${subtitle ? `<p class="note pause-sub">${escapeHtml(subtitle)}</p>` : ''}
-        ${stages.map(line).join('')}
-        <p class="note staff-lock">Staff: ${escapeHtml(this.staffName())} · change it before the next fight</p>
-        <button class="primary" data-act="resume">Resume</button>
-        <button data-act="restart">${restartLabel}</button>
-        <button data-act="howto">How to Play</button>
-        <button data-act="settings">Settings</button>
-        <button data-act="feedback">Send Feedback</button>
-        <button class="ghost" data-act="quit" data-sys-main>Main Menu</button>
-        <button class="ghost" data-act="exit" data-sys-hub>Return to Hub</button>
-      </div>`, 'pause');
-    const reopen = () => this.showPause(subtitle, stages, restartLabel);
-    this.sysBar(s, { reopen });
-    this.on(s, '[data-act="resume"]', () => this.h.resume());
-    this.on(s, '[data-act="restart"]', () => this.h.restart());
-    this.on(s, '[data-act="howto"]', () => this.showHowTo(reopen));
-    this.on(s, '[data-act="settings"]', () => this.showSettings(reopen));
-    this.on(s, '[data-act="feedback"]', () => this.h.feedback?.());
-    // Leaving mid-fight asks first, like Return to Hub.
-    this.on(s, '[data-act="quit"]', () => this.showExitConfirm(reopen, 'menu'));
-    this.on(s, '[data-act="exit"]', () => this.showExitConfirm(reopen));
+    const actions = `<button class="primary sheet-action" data-act="resume" data-autofocus>Resume duel</button>
+      <button class="sheet-action" data-act="settings">Settings</button><button class="sheet-action" data-act="howto">How to play</button>
+      <button class="sheet-action" data-act="restart">${escapeHtml(restartLabel)}</button>
+      <button class="sheet-action" data-act="quit" data-sys-main>Leave duel</button>`;
+    const footer = '<button data-act="return"><kbd>Esc</kbd> Return to duel</button><button data-act="more">More</button>';
+    const s = this.mount(sheet(mode, `${MODES[mode].name} · Offline`, 'Paused', `<p class="pause-sub">${escapeHtml(subtitle)}</p>`, stages.map(line).join('') + actions, footer), 'pause spell-screen');
+    const reopen = () => this.showPause(subtitle, stages, restartLabel, mode);
+    const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
+    this.on(s, '[data-act="resume"], [data-act="return"]', () => this.h.resume());
+    this.on(s, '[data-act="settings"]', () => this.showSettings(returnTo('settings')));
+    this.on(s, '[data-act="howto"]', () => this.showHowTo(returnTo('howto')));
+    this.on(s, '[data-act="restart"]', () => this.confirmSheet('Restart duel?', 'Current fight progress will be lost.', escapeHtml(restartLabel), () => this.h.restart(), returnTo('restart')));
+    this.on(s, '[data-act="quit"]', () => this.showExitConfirm(returnTo('quit'), 'menu'));
+    this.on(s, '[data-act="more"]', () => this.showMore(returnTo('more')));
+    this.focus('[data-act="resume"]');
   }
 
   /**
@@ -1200,13 +1246,12 @@ export class Menus {
     const note = online
       ? 'Leaving counts as a forfeit: the match is lost. 0 Tickets either way.'
       : 'This fight ends here and counts for nothing. Saved gauntlet progress, learned spells and your staff are kept.';
-    const s = this.mount(`
-      <div class="menu-panel pause exit-confirm">
-        <h2>${to === 'hub' ? 'Return to Hub?' : 'Quit to Main Menu?'}</h2>
-        <p class="note">${note}</p>
-        <button class="primary" data-act="stay" data-back data-autofocus>Keep Fighting</button>
-        <button class="ghost" data-act="leave">${online ? 'Forfeit and Leave' : `Leave for ${where}`}</button>
-      </div>`, 'exit-confirm');
+    const mode = online ? 'online' : this.sessionMode;
+    const title = to === 'hub' ? 'Return to Hub?' : 'Quit to Main Menu?';
+    const s = this.mount(sheet(mode, MODES[mode].name, title, '', `<p class="rune-note">${note}</p>
+      <button class="primary sheet-action" data-act="stay" data-back data-autofocus>Keep Fighting</button>
+      <button class="sheet-action" data-act="leave">${online ? 'Forfeit and Leave' : `Leave for ${where}`}</button>`, ''), 'exit-confirm spell-screen');
+    this.focus('[data-act="stay"]');
     this.on(s, '[data-act="stay"]', back);
     this.on(s, '[data-act="leave"]', () => (to === 'hub' ? this.leaveForHub() : this.h.quit()));
   }
@@ -1611,23 +1656,18 @@ export class Menus {
 
   /** In an online match, Esc / Start: the fight never pauses; you can only resume or forfeit. */
   showOnlinePause(h: { resume(): void; forfeit(): void }): void {
-    const s = this.mount(`
-      <div class="menu-panel pause online-pause">
-        <h2>Online Duel</h2>
-        <p class="note">The fight keeps going while this is open.</p>
-        <button class="primary" data-act="resume" data-autofocus>Resume</button>
-        <button data-act="feedback">Send Feedback</button>
-        <button class="ghost" data-act="forfeit">Forfeit</button>
-        <button class="ghost" data-act="quit" data-sys-main>Main Menu</button>
-        <button class="ghost" data-act="exit" data-sys-hub>Return to Hub</button>
-      </div>`, 'online-pause');
+    this.sessionMode = 'online';
+    const s = this.mount(sheet('online', 'Online Duel · Live', 'Duel menu', '<p>The fight keeps going while this is open.</p>',
+      '<button class="primary sheet-action" data-act="resume" data-autofocus>Return to duel</button><button class="sheet-action" data-act="settings">Settings</button><button class="sheet-action" data-act="forfeit">Forfeit duel</button><button class="sheet-action" data-act="quit" data-sys-main>Main menu</button>',
+      '<button data-act="return"><kbd>Esc</kbd> Return to duel</button><button data-act="more">More</button>'), 'online-pause spell-screen');
     const reopen = () => this.showOnlinePause(h);
-    this.sysBar(s, { reopen });
-    this.on(s, '[data-act="quit"]', () => this.showExitConfirm(reopen, 'menu', true));
-    this.on(s, '[data-act="exit"]', () => this.showExitConfirm(reopen, 'hub', true));
-    this.on(s, '[data-act="resume"]', () => h.resume());
-    this.on(s, '[data-act="feedback"]', () => this.h.feedback?.());
-    this.on(s, '[data-act="forfeit"]', () => h.forfeit());
+    const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
+    this.on(s, '[data-act="resume"], [data-act="return"]', h.resume);
+    this.on(s, '[data-act="settings"]', () => this.showSettings(returnTo('settings')));
+    this.on(s, '[data-act="quit"]', () => this.showExitConfirm(returnTo('quit'), 'menu', true));
+    this.on(s, '[data-act="forfeit"]', () => this.confirmSheet('Forfeit duel?', 'Forfeiting counts as a match loss.', 'Forfeit duel', h.forfeit, returnTo('forfeit')));
+    this.on(s, '[data-act="more"]', () => this.showMore(returnTo('more')));
+    this.focus('[data-act="resume"]');
   }
 
   /** The results screen's line under the title (online: the server's verdict once it arrives). */
