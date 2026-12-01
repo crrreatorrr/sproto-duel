@@ -125,7 +125,11 @@ export class OnlineSession {
   on<K extends keyof SessionEvents>(event: K, fn: (v: SessionEvents[K]) => void): Unsubscribe {
     const list = (this.listeners[event] ??= []) as ((v: SessionEvents[K]) => void)[];
     list.push(fn);
-    return () => list.splice(list.indexOf(fn), 1);
+    return () => {
+      // A second call must not remove someone else's listener (indexOf -1 is the last one).
+      const i = list.indexOf(fn);
+      if (i >= 0) list.splice(i, 1);
+    };
   }
 
   private emit<K extends keyof SessionEvents>(event: K, v: SessionEvents[K]): void {
@@ -354,6 +358,10 @@ export class OnlineSession {
           return;
         }
         this.endReason = o.status;
+        // A new rematch window: forget the match the last one (if any) moved to, or followRematch
+        // would take this window's REMATCH_STATE started for that one and never join.
+        this.rematchMatchId = '';
+        this.rematchClosing = false;
         this.rematchOpenDeadline = now + 3_000;
         this.rematchClockEnd = Infinity;
         this.setState('rematch');
@@ -543,11 +551,21 @@ export class OnlineSession {
 
   private end(reason: string, acceptEnd?: AcceptEndMsg): void {
     if (this.state === 'ended') return;
+    // The rematch window (or the rematch's join, before its START) ends some other way than its own
+    // close: a lost link, a CANCEL, a failed join or START timeout. Close it as update()'s local
+    // timeout does, or the results keep a "Rematch?" offer that can no longer happen. Leaving on
+    // purpose ('left') is the player's own navigation and needs no notice.
+    const inRematch = (this.state === 'rematch' || (this.state === 'starting' && this.rematchMatchId !== '')) && !this.rematchClosing && reason !== 'left';
     this.endReason = reason;
     this.detachTransport();
     this.setState('ended');
     if (acceptEnd) this.emit('acceptEnd', acceptEnd);
     else if (!this.outcome) this.emit('cancel', reason);
+    if (inRematch && this.rematchState?.phase !== 'closed') {
+      const closed: RematchStateMsg = { phase: 'closed', reason: 'rematch_timeout', next: 'lobby', waitS: 0 };
+      this.rematchState = closed;
+      this.emit('rematch', closed);
+    }
   }
 }
 
