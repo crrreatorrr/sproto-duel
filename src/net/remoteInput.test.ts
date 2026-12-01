@@ -163,4 +163,18 @@ describe('RemoteInputBuffer catch-up', () => {
     b.reset();
     expect(b.lastApplied).toBe(-1);
   });
+
+  it('a frame with an absurd tick (a modified guest) does not stall the host on catch-up', () => {
+    const b = buf();
+    b.push([frame(0), frame(1), frame(2)]);
+    for (let i = 0; i < 3; i++) b.next();
+    // An outage: the buffer runs dry long enough to count as one.
+    for (let i = 0; i < 12; i++) b.next();
+    b.push([frame(3, 1), frame(1e12 - 1), frame(1e12)]);
+    const t0 = performance.now();
+    b.next();
+    expect(performance.now() - t0).toBeLessThan(200);
+    expect(b.catchUps).toBe(1);
+  });
 });
+
