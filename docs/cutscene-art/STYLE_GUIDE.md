@@ -4,17 +4,25 @@ Cutscene stills have to look like Sproto Duel, not like Sproto Arena and not lik
 
 The WebGL view is the window. `#game canvas` is `position: fixed; inset: 0` (`src/styles.css`). There is no 1280×720 game buffer. Renderer: antialias off, pixel ratio `min(devicePixelRatio, 1.5)`, ACES Filmic, exposure 1 (`src/render/Renderer.ts`). Camera FOV 64, near 0.06, far 400. Boss cinematics use FOV 52 (`src/config.ts`, `campaign.cinematic.fov`). Stills are 16:9 at 1280×720 because the menu backdrop `src/ui/sigil-art/arena.webp` is 1672×941, the same ratio, and ChatGPT holds 1280×720 cleanly. Boss portraits are 512×512 (measured on `tinubu_stage3.webp` and `sahil.webp`). They are character reference, not the cutscene frame.
 
+## Who is allowed in frame
+
+Ken’s rule: the lead appears only in the cutscene before the first battle. In this game that is CS-01, Channel Changed, before Sahil. Every other still shows enemies, non-player NPCs (Wilter, the Archive Drone), or objects. No Wizard Sproto, and no stand-in for him: no hand, no staff-holding arm, no shadow, no silhouette, no reflection, no over-the-shoulder view, no cyan orb that needs his body. The camera may sit where he would stand. That side of the frame is empty court or an object.
+
+He is not repeated as a “story figure” outside CS-01. The channel change is that one pre-fight still. Later waking beats (the trench in the glass, the pull into the monitor, the rival’s empty court) are enemies and objects.
+
 ## Style anchor
 
-Paste this at the top of every scene prompt. The scene sentence comes after it. The negative block comes last. Do not shorten it when you paste.
+Paste this at the top of every scene prompt except CS-01. The scene sentence comes after it. The negative block comes last. Do not shorten it when you paste. It does not describe the player, so a prompt that includes it will not ask for him.
 
 ```
-Stylized 3D game still, Sproto Duel, matching the boss portraits in public/assets/ui/bosses: hand-painted texture, chunky readable silhouette, slightly exaggerated proportions, arcade spell-duel, not photoreal, not pixel art, not anime. Night lighting, bloom only on magic. Background ink #07060f, moonlit fog #140c22, gold #ffd27a, cyan magic #46c8ff. Wizard Sproto, unless the shot says he is turned: head split blue on the viewer's left and yellow on the viewer's right, spiky hair split the same way, heavy-lidded eyes, round red nose, red lips, black academic robe, white collar, red tie with two gold diagonal stripes, blue hands, gnarled brown staff with a small carved grin in the wood and a glowing cyan orb. He is a consciousness in a costume, not a robot, not bald, not a human mage in a pointed hat. 16:9, 1280×720. The left 480 pixels and the bottom 140 pixels are dark and empty of faces.
+Stylized 3D game still, Sproto Duel, matching the boss portraits in public/assets/ui/bosses: hand-painted texture, chunky readable silhouette, slightly exaggerated proportions, arcade spell-duel, not photoreal, not pixel art, not anime. Night lighting, bloom only on magic. Background ink #07060f, moonlit fog #140c22, gold #ffd27a, cyan magic #46c8ff. The subject is the enemy, a non-player NPC, or an object. The side of the court where a duellist would stand is empty. 16:9, 1280×720. The left 480 pixels and the bottom 140 pixels are dark and empty of faces.
 ```
 
 ```
-NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles, no price tags, no signs with writing, no bitcoin symbols, no chart numerals. Sprotos are not robots. No creator, no maker, no author at a desk, no face or silhouette waiting in the bright. Wizard Sproto is not bald and not a cobalt pointed-hat mage.
+NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, no UI, no speech bubbles, no price tags, no signs with writing, no bitcoin symbols, no chart numerals. Sprotos are not robots. No creator, no maker, no author at a desk, no face or silhouette waiting in the bright. No player character, no hero, no protagonist figure in frame.
 ```
+
+CS-01 uses the same materials and adds the player, and its negative block does not include that last sentence. His look is below. Generate his sheet only for that still.
 
 ## What the shipped wizard actually is
 
@@ -28,7 +36,7 @@ NEGATIVE: no text, no letters, no numbers, no captions, no logos, no watermark, 
 
 `ASSETS.md` still prompts a “young battle-mage in a fitted cobalt-blue robe” with “a tall pointed hat” and “a slim dark-wood wand”. That prompt is stale. The mesh on disk is the sproto above. HUD spell colour stays cobalt/cyan because `CONFIG.teams[0]` is robe `#26407e`, trim `#c9d6ff`, spell `#46c8ff` (`src/config.ts`). Those values tint bolts and plates. They do not recolour the robe in the texture. Stills follow the texture.
 
-The story draft and PR #59’s `storyLines.ts` call him bald and yellow (“...Bald. Yellow. Holding a stick. Okay.”). The mesh is not bald and not one colour. Art follows the mesh. Proposed lines are in [EXISTING_CUTSCENES.md](EXISTING_CUTSCENES.md). Identity still holds: this costume is High Sproto after the Arcade channel change, the same mind, in this world’s wizard loop. The HUD on `main` says “You”, not his name (`App` sets the plate to `You`).
+The story draft and PR #59’s `storyLines.ts` call him bald and yellow (“...Bald. Yellow. Holding a stick. Okay.”). The mesh is not bald and not one colour. CS-01 follows the mesh. Proposed lines are in [EXISTING_CUTSCENES.md](EXISTING_CUTSCENES.md). He is High Sproto after the Arcade channel change, and that arrival is the one still he is in. The HUD on `main` says “You”, not his name (`App` sets the plate to `You`).
 
 `models/wizard_rival.glb` is named in `manifest.ts` (`wizardRival`, fit 1.85 m) and is not in `public/assets/models/`. With the file missing, Quick Duel draws the placeholder in `WizardVisual.buildPlaceholder`: pointed hat, brim, skin `#e8c4a8`, and team Rival colours robe `#7a1d2c`, trim `#ffd2a8`, spell `#ff5a36`. He is the program’s default duellist. He is not a second copy of the player’s face. If a rival GLB is added later, redo that one sheet.
 
@@ -76,7 +84,7 @@ Portraits are `public/assets/ui/bosses/<id>.webp`, `<id>_stage2.webp`, `<id>_sta
 
 **Bitcoin Obama.** Robe `#18181f`, trim `#e0b23a`, spell `#f7931a`. 2.1 / 2.3 / 2.55 m. Tall, dark-skinned, yellow wide-brim hat, black double-breasted coat, white pick-stitching, light blue t-shirt, black trousers, a black phone. Buttons in the portrait are gold and carry a bitcoin mark. Stills use plain gold discs. The phone’s glass is blank. Stage 3: the coat’s lining is vertical bars of green light, eyes green, hat sparking. No numerals on the bars. He is a man. He is not a robot.
 
-**The Midget.** Robe `#1f3f9a`, trim `#c08a3e`, spell `#4f86ff`. 1.25 / 1.4 / 1.6 m. Short, dark-skinned, small goatee, brown top hat with a gold band, royal-blue tunic with side slits, sandals, a blank phone, one finger up. Stage 3 portrait: cracked gold top hat, green eyes, tunic covered in vertical green bars, gold sandals. Same rule: bars of light, no numerals, blank phone. He stays visibly shorter than the wizard.
+**The Midget.** Robe `#1f3f9a`, trim `#c08a3e`, spell `#4f86ff`. 1.25 / 1.4 / 1.6 m. Short, dark-skinned, small goatee, brown top hat with a gold band, royal-blue tunic with side slits, sandals, a blank phone, one finger up. Stage 3 portrait: cracked gold top hat, green eyes, tunic covered in vertical green bars, gold sandals. Same rule: bars of light, no numerals, blank phone. He stays short: 1.25 m on stage 1, against an empty frame, not against the player.
 
 **Broccoli Head, the Floret Lord.** Robe `#2f5a1f`, trim `#9bd35a`, spell `#6fe03a`. 2.0 / 2.35 / 2.8 m. A broccoli floret for a head, glowing green eyes, pale green stalk, dark green hooded robe with leaf trim, rope belt, vine-wrapped boots, a thin vape pen with a wisp of pastel smoke. Stage 3: larger, root-armored, one claw, a vape cannon with green vials. He is a consciousness with a plant body, not a machine.
 
@@ -86,8 +94,8 @@ Portraits are `public/assets/ui/bosses/<id>.webp`, `<id>_stage2.webp`, `<id>_sta
 
 ## Motifs, in this game’s pictures
 
-- **Waking.** The specific split face, sitting up, where a court expected the default pointed-hat wizard. Half-remembered rooms are out of focus inside a blank pane of glass, not a caption.
-- **Loop.** The fire ring repeats. A rug diamond repeats. Three bars of light are the same three bars. Heads in a crowd turn on the same frame. The rival resets his stance.
+- **Waking.** Only CS-01 shows the split face sitting up. Everywhere else, waking is an object or an enemy: a Remote on the stone, a rival who resets toward an empty court, a glass with a trench and no one holding it.
+- **Loop.** The fire ring repeats. A rug diamond repeats. Three bars of light are the same three bars. Heads in a crowd turn on the same frame. The rival resets his stance toward nobody.
 - **Voice.** A thin pale ripple, `#f3ecff`, with no body and no source. Nobody’s mouth is open to match it.
 - **Knowledge.** A prop with no label: the Remote, the rug, a phone, a clipboard, a closed bottle, a crown. Looking closer is a camera move, not a paragraph.
 - **Gate.** A computer in a moonlit wall. The glass goes bright. Nobody stands in that brightness. The far side, when shown, is another dim room, not a street and not Nassau.
@@ -97,11 +105,11 @@ Portraits are `public/assets/ui/bosses/<id>.webp`, `<id>_stage2.webp`, `<id>_sta
 
 ## Character sheets
 
-Generate these before any scene. One chat each. Square, 1024×1024, plain `#07060f` background, full body, neutral stance, the same style anchor’s materials rules. Save under `public/assets/cutscenes/sheets/`. These are reference for later chats. The game does not load them.
+Generate the enemy and NPC sheets before any scene they enter. One chat each. Square, 1024×1024, plain `#07060f` background, full body, neutral stance. Save under `public/assets/cutscenes/sheets/`. The game does not load them. Do not generate a player sheet for the batch. The Wizard Sproto sheet exists only so CS-01 can stay on-model. Do not attach it to any other chat.
 
-**Sheet — Wizard Sproto.** The shipped player, as the anchor describes him, full body, staff in the right hand, cyan orb lit, black robe, split head, blue hands. No hat. No second face except the small wooden grin on the staff. Prompt ends with: “reference sheet, one character, square 1024, plain near-black background #07060f, no scenery, no text.”
+**Sheet — Wizard Sproto, CS-01 only.** Full body, staff in the right hand, cyan orb lit, split head (viewer’s left blue, viewer’s right yellow, hair split the same way), heavy-lidded eyes, round red nose, red lips, black academic robe, white collar, red tie with two gold diagonal stripes, blue hands. No hat. The wooden grin on the staff is wood, not a second person. End with: “reference sheet, one character, square 1024, plain near-black background #07060f, no scenery, no text.” Negative: no letters, no logos. Do not add “no player character” to this one sheet.
 
-**Sheet — The Rival.** Only because `wizard_rival.glb` is missing. Pointed crimson hat with a brim and a pale band, crimson robe `#7a1d2c`, peach-gold trim `#ffd2a8`, skin `#e8c4a8`, orange spell glow `#ff5a36`, a plain bone-coloured staff. Human-proportioned placeholder, not the player’s split face. He looks like a default the court stamped out. Same negative block. “reference sheet, one character, square 1024, plain near-black background, no scenery, no text.”
+**Sheet — The Rival.** Only because `wizard_rival.glb` is missing. Pointed crimson hat with a brim and a pale band, crimson robe `#7a1d2c`, peach-gold trim `#ffd2a8`, skin `#e8c4a8`, orange spell glow `#ff5a36`, a plain bone-coloured staff. Human-proportioned placeholder. He looks like a default the court stamped out. End with the shared negative, including “no player character, no hero, no protagonist figure in frame.” “reference sheet, one character, square 1024, plain near-black background, no scenery, no text.”
 
 **Sheet — Sahil.** Stage-1 portrait, full body, fez, carpet roll, lamp-staff. No writing on the carpet. “reference sheet, one character, square 1024, plain near-black background, no scenery, no text.”
 
@@ -115,4 +123,4 @@ Generate these before any scene. One chat each. Square, 1024×1024, plain `#0706
 
 **Sheet — Tinubu.** Stage 1, white and gold robe, red horns, one hand raised, no wings yet. “reference sheet, one character, square 1024, plain near-black background, no scenery, no text, no inscription.”
 
-Stage-3 forms are in the portraits already. Attach the stage-3 WebP as well when a shot asks for the final form. Do not generate a stage-3 sheet unless a scene comes back off-model.
+Every boss and NPC sheet uses the shared negative, including “no player character, no hero, no protagonist figure in frame.” Stage-3 forms are in the portraits already. Attach the stage-3 WebP as well when a shot asks for the final form. Do not generate a stage-3 sheet unless a scene comes back off-model.
