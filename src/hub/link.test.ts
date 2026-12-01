@@ -357,3 +357,18 @@ describe('story boss payout', () => {
     expect(link.balance).toBe(40);
   });
 });
+
+describe('match ids off a secure origin', () => {
+  it('beginFight works where crypto.randomUUID is missing (plain http from a LAN address)', () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array<ArrayBuffer>) => real.getRandomValues(a) });
+    try {
+      const link = new HubLink(fakeApi());
+      const id = link.beginFight();
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect(link.beginFight()).not.toBe(id);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
