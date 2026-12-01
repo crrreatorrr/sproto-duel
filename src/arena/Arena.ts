@@ -911,12 +911,7 @@ export class Arena {
     if (p.isBox) {
       const key = `fitBox:${s.halfX}:${s.halfZ}:${s.height}`;
       const fit = (template.root.userData[key] ??= boxFitScale(template.root, s.halfX, s.halfZ, s.height)) as [number, number, number, number];
-      // Things you stand on (cubicles, rug piles, cars) match the collider height exactly; the rest
-      // keep near their own proportions (a dumpster's raised lid may rise above its collider).
-      const standable = s.kind === 'cubicle' || s.kind === 'rugs' || s.kind === 'car';
-      const mean = (fit[0] + fit[2]) / 2;
-      const sy = standable ? fit[1] : THREE.MathUtils.clamp(fit[1], mean * 0.85, mean * 1.15);
-      model.root.scale.set(fit[0], sy, fit[2]);
+      model.root.scale.set(fit[0], fit[1], fit[2]);
       model.root.rotation.y = fit[3];
       model.root.position.set(s.cx, 0, s.cz);
     } else {
