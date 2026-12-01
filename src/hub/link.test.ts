@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { EventResult, HubSdk, InitResult } from '@metaverse/hub-sdk';
+import { HubSdkError, type EventResult, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { connectHub, HubLink } from './link';
 
@@ -182,6 +182,53 @@ describe('HubLink', () => {
     const link = connected(api);
     const result = await link.exchangeTickets(30);
     expect(result).toEqual({ ok: true, verse: 3, walletVerse: 33, ticketsLeft: 40, receiptId: 'rcpt' });
+  });
+
+  // A network failure or an HTTP error leaves the exchange in the SDK's outbox, which sends it again
+  // on the next init. A retry on a fresh key would be a second exchange: the Tickets spent twice.
+  it('retries an exchange the hub never answered on the same operation id', async () => {
+    const api = fakeApi();
+    const exchange = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new HubSdkError('rpc_failed', 'Bad Gateway', 502))
+      .mockResolvedValueOnce({ verse: 2, ticketsLeft: 0, balance: 0, receiptId: 'r1' })
+      .mockResolvedValueOnce({ verse: 3, ticketsLeft: 0, balance: 0, receiptId: 'r2' });
+    api.exchange = exchange;
+    const link = connected(api);
+    const first = await link.exchangeTickets(20);
+    expect(first.ok).toBe(false);
+    expect(first.ok === false && first.message).toMatch(/try again/i);
+    expect((await link.exchangeTickets(20)).ok).toBe(false);
+    expect((await link.exchangeTickets(20)).ok).toBe(true);
+    const keys = exchange.mock.calls.map((c) => c[1]);
+    expect(new Set(keys).size).toBe(1);
+    // Confirmed: the next exchange is a new one.
+    await link.exchangeTickets(10);
+    expect(exchange.mock.calls[3][1]).not.toBe(keys[0]);
+  });
+
+  it('does not start a different exchange while one is unanswered', async () => {
+    const api = fakeApi();
+    const exchange = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    api.exchange = exchange;
+    const link = connected(api);
+    await link.exchangeTickets(20);
+    const other = await link.exchangeTickets(50);
+    expect(other.ok).toBe(false);
+    expect(other.ok === false && other.message).toContain('20 Tickets');
+    expect(exchange).toHaveBeenCalledTimes(1);
+  });
+
+  it('a final refusal ends that exchange: the next one gets a new id', async () => {
+    const api = fakeApi();
+    const exchange = vi.fn()
+      .mockRejectedValueOnce(new HubSdkError('insufficient_tickets', 'insufficient_tickets'))
+      .mockResolvedValueOnce({ verse: 1, ticketsLeft: 0, balance: 0, receiptId: 'r1' });
+    api.exchange = exchange;
+    const link = connected(api);
+    expect((await link.exchangeTickets(20)).ok).toBe(false);
+    expect((await link.exchangeTickets(10)).ok).toBe(true);
+    expect(exchange.mock.calls[0][1]).not.toBe(exchange.mock.calls[1][1]);
   });
 });
 
