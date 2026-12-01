@@ -315,7 +315,7 @@ const BUILDERS: Partial<Record<ObstacleKind, Builder>> = {
   },
 
   shelter(def) {
-    const back = def.parts[0], side = def.parts[1], roof = def.parts[2];
+    const [back, side, roof, bench, leftPost, rightPost, legA, legB] = def.parts;
     const metal = 0x3a3e44;
     const g = [
       box(back.halfX! * 2, 0.08, 0.1, 0, back.height - 0.04, back.z!, metal),
@@ -323,13 +323,14 @@ const BUILDERS: Partial<Record<ObstacleKind, Builder>> = {
       box(back.halfX! * 2 - 0.1, back.height - 0.2, 0.03, 0, back.height / 2, back.z! - 0.02, 0x7a98a0),
       box(0.04, side.height - 0.2, side.halfZ! * 2, side.x!, side.height / 2, side.z!, 0x7a98a0),
       box(roof.halfX! * 2, roof.height - roof.y0!, roof.halfZ! * 2, 0, (roof.height + roof.y0!) / 2, 0, metal),
-      box(2.4, 0.07, 0.42, -0.2, 0.46, back.z! + 0.3, 0x8a6a4a),
-      box(0.06, 0.42, 0.06, -1.2, 0.21, back.z! + 0.3, metal),
-      box(0.06, 0.42, 0.06, 0.8, 0.21, back.z! + 0.3, metal),
+      box(bench.halfX! * 2, 0.07, bench.halfZ! * 2, bench.x!, bench.height - 0.035, bench.z!, 0x8a6a4a),
+      ...[legA, legB].map(leg => box(leg.halfX! * 2, leg.height, leg.halfZ! * 2, leg.x!, leg.height / 2, leg.z!, metal)),
     ];
     for (const sx of [-1, 1]) {
       g.push(box(0.08, roof.y0!, 0.08, sx * (back.halfX! - 0.04), roof.y0! / 2, back.z!, metal));
-      g.push(box(0.08, roof.y0!, 0.08, sx * (back.halfX! - 0.04), roof.y0! / 2, roof.halfZ! - 0.1, metal));
+    }
+    for (const post of [leftPost, rightPost]) {
+      g.push(box(post.halfX! * 2, post.height, post.halfZ! * 2, post.x!, post.height / 2, post.z!, metal));
     }
     const ad = merge([
       box(1.3, 1.6, 0.03, -0.75, 1.25, back.z! + 0.03, 0x58f0d8, 1.1),
@@ -337,7 +338,7 @@ const BUILDERS: Partial<Record<ObstacleKind, Builder>> = {
       box(roof.halfX! * 2 - 0.2, 0.05, 0.05, 0, roof.y0! - 0.04, roof.halfZ! - 0.08, 0xfff0d8, 1.8),
     ]);
     const s = [
-      box(2.4, 0.07, 0.42, -0.2, 0.42, back.z! + 0.3, 0x8a6a4a),
+      box(2.4, 0.07, 0.42, -0.2, 0.04, back.z! + 0.3, 0x8a6a4a),
       brokenBox(back.halfX! * 2, 0.4, 0.1, 0, 0, back.z!, metal, 5),
       tilted(roof.halfX! * 2, 0.12, roof.halfZ! * 2, 0.3, 0.1, 0.2, 0.35, 0.3, metal),
     ];
