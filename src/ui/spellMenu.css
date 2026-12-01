@@ -1,0 +1,636 @@
+/* The arena is shared by the launcher and both sheets. All labels and hit targets are real controls. */
+#ui .menu-screen.spell-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: clamp(14px, 5cqh, 48px) 5cqw clamp(12px, 4cqh, 38px);
+  gap: 12px;
+  background:
+    linear-gradient(90deg, #100e219e, #100d1e22 46%, transparent 72%),
+    linear-gradient(0deg, #0f0c18a0, transparent 47%, #15102245),
+    url("./sigil-art/arena.webp") center 48% / cover;
+  backdrop-filter: none;
+}
+.duel-brand {
+  font: 800 clamp(32px, 4.1cqw, 60px) / 0.88 var(--display);
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}
+.duel-brand strong {
+  display: block;
+  font-weight: inherit;
+  color: var(--gold);
+}
+.spell-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.spell-head nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: end;
+}
+#ui .spell-screen button {
+  font-family: var(--hud);
+  text-transform: none;
+  letter-spacing: normal;
+  text-shadow: none;
+}
+#ui .spell-head button,
+#ui .sheet-foot button {
+  border: 1px solid #76678b;
+  border-bottom-color: #b69973;
+  border-radius: 4px;
+  background: #191424f0;
+  color: var(--ink);
+  padding: 8px clamp(8px, 1.3cqw, 20px);
+  font-size: clamp(16px, 1.6cqw, 21px);
+}
+#ui .spell-head button.story-act {
+  max-width: 16em;
+  text-align: left;
+}
+#ui .spell-head button.story-act small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72em;
+  font-weight: 500;
+  color: var(--ink-dim);
+}
+.spell-hero {
+  margin-block: auto;
+  padding-block: 8px;
+}
+.spell-hero h1,
+#ui .rune-sheet h2 {
+  margin: 0;
+  font: 600 clamp(36px, 4.8cqw, 72px) / 1.06 var(--display);
+  letter-spacing: -0.045em;
+  text-transform: none;
+}
+.spell-hero p,
+.sheet-heading p {
+  margin: 7px 0;
+  font-size: clamp(18px, 1.75cqw, 25px);
+  font-weight: 500;
+}
+.spell-hero::after {
+  display: block;
+  content: "";
+  width: 145px;
+  height: 1px;
+  margin-top: 13px;
+  background: linear-gradient(90deg, #ffdf9f, transparent);
+}
+.spell-deck {
+  position: relative;
+  margin-top: auto;
+}
+.spell-modes {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  padding: 10px 1% 16px;
+  background: linear-gradient(0deg, #110e21ed, #100c1d70 42%, transparent);
+}
+.spell-modes::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 42%;
+  left: 10%;
+  right: 10%;
+  height: 14%;
+  border-bottom: 1px solid #c1a2f67a;
+  border-radius: 0 0 50% 50%;
+}
+#ui .spell-modes button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  position: relative;
+  color: var(--ink);
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.spell-seal {
+  --size: clamp(48px, 5.7cqw, 85px);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  flex: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, #30283e, #191525 69%, #10101a);
+  border: 1px solid color-mix(in srgb, var(--rune) 67%, transparent);
+}
+.spell-seal::before {
+  content: "";
+  border: 1px solid color-mix(in srgb, var(--rune) 37%, transparent);
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+}
+.spell-seal img {
+  width: 83%;
+  height: 83%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.spell-seal i {
+  position: absolute;
+  inset: -5px;
+  border: 1px dashed color-mix(in srgb, var(--rune) 55%, transparent);
+  border-radius: 50%;
+  mask-image: repeating-conic-gradient(
+    transparent 0 18deg,
+    black 18deg 57deg,
+    transparent 57deg 90deg
+  );
+}
+.rune-label {
+  display: inline-block;
+  padding: 5px 14px;
+  font: 700 clamp(17px, 1.8cqw, 26px) / 1.1 var(--hud);
+  color: #eee7f8;
+  background: #191426ed;
+  border-block: 1px solid #82739085;
+  clip-path: polygon(
+    7px 0,
+    calc(100% - 7px) 0,
+    100% 50%,
+    calc(100% - 7px) 100%,
+    7px 100%,
+    0 50%
+  );
+}
+.spell-modes [aria-pressed="true"] .spell-seal {
+  --size: clamp(58px, 6.8cqw, 104px);
+  box-shadow:
+    0 0 0 2px #292032,
+    0 0 0 3px #ffdc99,
+    0 0 19px #ffcc6d65;
+}
+.spell-modes [aria-pressed="true"] i {
+  inset: -8px;
+  border: 2px solid #fff1ba;
+  mask-image: repeating-conic-gradient(
+    black 0 20deg,
+    transparent 20deg 66deg,
+    black 66deg 90deg
+  );
+}
+.spell-modes [aria-pressed="true"] .rune-label {
+  background: #ffdc93;
+  color: #221725;
+}
+.spell-modes [aria-pressed="true"]::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  position: absolute;
+  bottom: -10px;
+  transform: rotate(45deg);
+  background: #ffdc93;
+}
+#ui .spell-modes button:is(:focus-visible, .pad-focus) {
+  outline: 2px solid #fff0c9;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.spell-setup {
+  min-height: 84px;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  padding: 13px 2%;
+  border-block: 1px solid #a593af91;
+  background: linear-gradient(95deg, #221c35fa, #141122f7 80%);
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 9px,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+}
+.rune-context {
+  color: #ffdc93;
+  text-transform: uppercase;
+  font: 700 clamp(13px, 1.2cqw, 18px) / 1.2 var(--hud);
+  letter-spacing: 0.1em;
+}
+.spell-setup .rune-context {
+  color: #cebfdf;
+  margin-bottom: 6px;
+}
+.spell-setup p {
+  margin: 0;
+  color: #ddd4ed;
+  font-size: clamp(15px, 1.45cqw, 20px);
+}
+#ui .spell-setup .diff-pick,
+#ui .spell-setup .new-run {
+  padding: 5px 9px;
+  font-size: clamp(14px, 1.3cqw, 18px);
+}
+#ui .spell-setup .diff-pick.on::before {
+  content: "✓ ";
+}
+#ui .spell-screen .rune-launch,
+#ui .spell-screen .sheet-action.primary {
+  background: linear-gradient(95deg, #ffe4a7, #edbd6c);
+  color: #23172a;
+  border: 0;
+  border-radius: 0;
+  padding: 10px 20px;
+  font-size: clamp(19px, 1.9cqw, 25px);
+  box-shadow: none;
+}
+#ui .spell-screen .rune-launch {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.rune-launch::before,
+.sheet-action.primary::before {
+  content: "✦";
+  font-size: 0.75em;
+  margin-right: 8px;
+}
+.rune-progress {
+  display: flex;
+  align-items: center;
+}
+.rune-progress i {
+  border-radius: 50%;
+  border: 2px solid #9787a8;
+  width: 13px;
+  height: 13px;
+}
+.rune-progress i + i {
+  margin-left: 13px;
+  position: relative;
+}
+.rune-progress i + i::before {
+  content: "";
+  position: absolute;
+  width: 13px;
+  right: calc(100% + 2px);
+  top: 43%;
+  border-top: 1px solid #9787a8;
+}
+.rune-progress .cleared,
+.rune-progress .current {
+  border-color: var(--gold);
+}
+.rune-progress .current {
+  background: var(--gold);
+}
+.spell-hints {
+  display: flex;
+  gap: 20px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.spell-screen kbd {
+  font: inherit;
+  padding: 0 4px;
+  border: 1px solid #9b8eaa;
+  border-radius: 3px;
+}
+.pad-nav .spell-hints {
+  visibility: hidden;
+}
+#ui .menu-screen.spell-screen:not(.main) {
+  justify-content: center;
+}
+.sheet-brand {
+  position: absolute;
+  right: 5cqw;
+  top: 5cqh;
+  color: #f2e6ff;
+}
+.sheet-brand .duel-brand {
+  font-size: 30px;
+}
+#ui .spell-screen .rune-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex: 0 1 auto;
+  width: min(610px, 67cqw);
+  height: min(84cqh, 700px);
+  min-height: 0;
+  padding: clamp(14px, 3cqh, 32px) clamp(16px, 3cqw, 42px);
+  background: linear-gradient(145deg, #39304afa, #211a32fa 35%, #141023f5 87%);
+  color: var(--ink);
+  border: 1px solid #a895b454;
+  border-block: 2px solid #c7a97e;
+  clip-path: polygon(
+    14px 0,
+    calc(100% - 17px) 0,
+    100% 17px,
+    100% calc(100% - 15px),
+    calc(100% - 15px) 100%,
+    14px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+}
+.sheet-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0 13px;
+  border-bottom: 1px solid #ae926b;
+}
+#ui .sheet-heading h2 {
+  margin: 7px 0 0;
+  font-size: clamp(32px, 3.6cqw, 54px);
+}
+.sheet-heading .spell-seal {
+  --size: clamp(42px, 5.1cqw, 68px);
+}
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #8e78a7 #211b2b;
+}
+#ui .rune-sheet .sheet-action {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid #655674;
+  border-radius: 0;
+  background: transparent;
+  font-size: clamp(17px, 1.7cqw, 24px);
+}
+#ui .rune-sheet .sheet-action.primary {
+  background: #ffd27a;
+  color: #201725;
+}
+.sheet-action::after {
+  content: "›";
+  margin-left: auto;
+}
+.sheet-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #8e7d816b;
+  padding-top: 9px;
+}
+#ui .sheet-foot button {
+  min-height: 36px;
+  background: none;
+  border: 0;
+  font-size: 17px;
+  padding: 3px 5px;
+}
+.rune-tabs {
+  display: flex;
+  margin: 0 0 8px;
+}
+#ui .rune-tabs button {
+  flex: 1;
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  border-bottom: 2px solid #56475f;
+  border-radius: 0;
+  padding: 7px 3px;
+  font-size: clamp(16px, 1.4cqw, 20px);
+}
+#ui .rune-tabs button[aria-pressed="true"] {
+  color: var(--gold);
+  border-bottom-color: var(--gold);
+}
+.rune-tabs [aria-pressed="true"]::before {
+  content: "✦ ";
+  font-size: 0.75em;
+}
+#ui .rune-sheet .setting {
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid #51415c;
+  font-size: clamp(16px, 1.5cqw, 21px);
+}
+#ui .rune-sheet .rune-slider {
+  display: grid;
+  grid-template-columns: minmax(80px, 1.2fr) minmax(50px, 1.6fr) 45px;
+  align-items: center;
+  gap: 8px;
+}
+.rune-slider input {
+  width: 100%;
+  height: 25px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.rune-slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    var(--gold) var(--progress),
+    #4c415c var(--progress)
+  );
+}
+.rune-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  background: #ffe6a4;
+  transform: rotate(45deg);
+}
+.rune-slider input::-moz-range-track {
+  height: 4px;
+  background: #4c415c;
+}
+.rune-slider input::-moz-range-progress {
+  height: 4px;
+  background: var(--gold);
+}
+.rune-slider input::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 0;
+  transform: rotate(45deg);
+  background: #ffe6a4;
+}
+.rune-slider output {
+  text-align: right;
+}
+.rune-sheet .setting span small {
+  display: block;
+}
+.rune-note {
+  font-size: 20px;
+}
+.menu-screen.loadout,
+.menu-screen.more {
+  background: #161122e8;
+}
+.menu-screen.loadout {
+  place-items: center start;
+  padding-left: 5cqw;
+}
+.loadout-panel {
+  max-height: 75cqh;
+  overflow: auto;
+  padding: 4px;
+}
+#ui .spell-screen button:is(:focus-visible, .pad-focus),
+#ui .spell-screen input:focus-visible {
+  outline: 2px solid #fff3d5;
+  outline-offset: -2px;
+}
+@container menus (max-width:700px) {
+  #ui .menu-screen.spell-screen {
+    padding: 14px 3cqw;
+    gap: 8px;
+  }
+  .spell-head {
+    gap: 4px;
+  }
+  .spell-head nav {
+    max-width: 65%;
+  }
+  #ui .spell-head button {
+    padding: 6px 9px;
+    min-height: 36px;
+  }
+  .spell-setup {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+  }
+  .spell-setup p {
+    flex: 1 1 42%;
+  }
+  .spell-hero h1 {
+    font-size: clamp(34px, 7cqw, 46px);
+  }
+  .rune-label {
+    font-size: clamp(13px, 3.15cqw, 17px);
+    padding: 4px 6px;
+    text-align: center;
+  }
+  .spell-seal {
+    --size: clamp(35px, 8.7cqw, 54px);
+  }
+  .spell-modes [aria-pressed="true"] .spell-seal {
+    --size: clamp(42px, 10.5cqw, 63px);
+  }
+  .spell-hints {
+    font-size: 13px;
+    gap: 10px;
+  }
+  #ui .spell-screen .rune-sheet {
+    width: 100%;
+    height: min(85cqh, 650px);
+  }
+  .sheet-brand {
+    display: none;
+  }
+}
+@container menus (max-height:480px) {
+  #ui .menu-screen.spell-screen {
+    padding: 8px 3cqw;
+    gap: 4px;
+  }
+  .duel-brand {
+    font-size: 26px;
+  }
+  .spell-hero {
+    padding-block: 0;
+  }
+  .spell-hero h1 {
+    font-size: 29px;
+  }
+  .spell-hero p {
+    font-size: 16px;
+    margin: 3px 0;
+  }
+  .spell-hero::after {
+    display: none;
+  }
+  .spell-seal {
+    --size: 34px;
+  }
+  .spell-modes [aria-pressed="true"] .spell-seal {
+    --size: 41px;
+  }
+  .spell-setup {
+    min-height: 53px;
+    padding: 7px 12px;
+    gap: 10px;
+  }
+  .spell-modes {
+    padding: 5px 0 12px;
+  }
+  #ui .spell-screen .rune-sheet {
+    height: 100%;
+  }
+  .sheet-heading {
+    padding-bottom: 5px;
+  }
+  .sheet-brand .duel-brand {
+    font-size: 22px;
+  }
+}
+@media (pointer: coarse) {
+  .spell-hints {
+    display: none;
+  }
+  #ui .spell-screen button {
+    touch-action: manipulation;
+  }
+  .spell-modes {
+    padding-bottom: 16px;
+  }
+}
+#ui .spell-screen .spell-modes button:is(:focus-visible, .pad-focus) {
+  outline: 0;
+}
+#ui .spell-modes button:is(:focus-visible, .pad-focus) .rune-label {
+  box-shadow: inset 0 -3px #fff5d3;
+}
+#ui .spell-modes button:is(:focus-visible, .pad-focus) .spell-seal i {
+  border-color: #fff8d9;
+}
+#ui .spell-setup .diff-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}

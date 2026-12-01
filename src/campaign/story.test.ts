@@ -170,4 +170,40 @@ describe('story menus', () => {
     (menus.root.querySelector('[data-act="skip"]') as HTMLButtonElement).click();
     expect(skipped).toBe(true);
   });
+
+  it('keeps the waiting shop and the potion on the sigil menu, and the receipt keeps the wallet and the story line', async () => {
+    const parent = document.createElement('div');
+    document.body.appendChild(parent);
+    let shop = 0;
+    let bottle = 0;
+    const menus = new Menus(parent, loadSettings(), {
+      ...handlers,
+      pendingShop: () => true,
+      openShop: () => { shop += 1; },
+      pendingBottle: () => true,
+      touchBottle: () => { bottle += 1; },
+      storyExchange: () => 'The first exchange.',
+      hubStatus: () => ({ connected: true, balance: 70, ticketsCapLeft: 100, error: null }),
+      exchangeTickets: async () => ({ ok: true, verse: 3, walletVerse: 33, ticketsLeft: 40, receiptId: 'r1' }),
+    });
+    menus.showMain();
+    expect(menus.root.querySelector('[data-mode="gauntlet"]')).not.toBeNull();
+    expect(menus.root.textContent).toContain('The terminal is still for sale');
+    expect(menus.root.textContent).toContain('Buy the computer, or leave it');
+    expect(menus.root.textContent).toContain('Time Spirit Potion');
+    expect(menus.root.textContent).toContain('It will not open here');
+    (menus.root.querySelector('[data-act="shop"]') as HTMLButtonElement).click();
+    (menus.root.querySelector('[data-act="bottle"]') as HTMLButtonElement).click();
+    expect(shop).toBe(1);
+    expect(bottle).toBe(1);
+    menus.showExchange();
+    menus.root.querySelector<HTMLButtonElement>('[data-act="confirm"]')!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    const text = menus.root.querySelector('.exchange-result')!.textContent ?? '';
+    expect(text).toContain('Received 3 Verse');
+    expect(text).toContain('Verse wallet: 33');
+    expect(text).toContain('Tickets left: 40');
+    expect(text).toContain('The first exchange.');
+  });
 });

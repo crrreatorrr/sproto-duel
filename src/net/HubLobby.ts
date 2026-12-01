@@ -25,18 +25,26 @@ export class HubLobby implements OnlineLobby {
 
   quickMatch(): Promise<NetTransport> {
     return new Promise<NetTransport>((resolve, reject) => {
+      // This search's own ticket: a match for another (an older, cancelled one) is not ours.
+      let mine: string | null = null;
+      let cancelled = false;
       const off = this.rt.onMatchmakerMatched((m) => {
-        if (!m.matchId) return;
+        if (!m.matchId || (mine !== null && m.ticket && m.ticket !== mine)) return;
         off();
         this.stopWaiting = null;
         this.ticket = null;
         this.rt.joinMatch({ matchId: m.matchId }).then((h) => resolve(new HubRealtimeTransport(h)), reject);
       });
       this.stopWaiting = () => {
+        cancelled = true;
         off();
         reject(new Error('cancelled'));
       };
-      this.rt.addMatchmaker(matchmakerRequest()).then((r) => (this.ticket = r.ticket), (err) => {
+      this.rt.addMatchmaker(matchmakerRequest()).then((r) => {
+        // Cancelled before the ticket arrived: leave the queue now, or the server pairs it later.
+        if (cancelled) void this.rt.removeMatchmaker(r.ticket).catch(() => {});
+        else this.ticket = mine = r.ticket;
+      }, (err) => {
         off();
         reject(err);
       });

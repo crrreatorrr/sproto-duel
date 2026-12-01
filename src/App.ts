@@ -185,7 +185,7 @@ export class App {
   feedbackOpen = false;
   /** Online only: the mouse was captured when the window opened, so capture it again on close. */
   private feedbackRelock = false;
-  /** Opens the feedback window (the pause menu's button). Set once the window is installed. */
+  /** Opens the feedback window from More, loading the feedback adapter on first use. */
   onFeedback: (() => void) | null = null;
   /** Hub idempotency id for the fight in progress. One per start, reused if the win handler runs again. */
   private reportMatchId: string | null = null;
@@ -299,6 +299,7 @@ export class App {
     this.syncLearned();
     this.applySkin();
     if (this.menus.current === 'main') this.menus.showMain();
+    if (this.menus.current === 'loadout') this.menus.showLoadout();
   }
 
   /**
@@ -485,6 +486,9 @@ export class App {
     window.addEventListener('keydown', (e) => {
       // God mode: F9, or "99" (two presses of 9 in quick succession). 9 is not bound to anything.
       if (e.repeat) return;
+      // Typing in a text field (the room code has 9s) is not the cheat.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       const cheat = this.godCheat.press(e.code, e.timeStamp);
       if (cheat || e.code === CONFIG.debug.godHotkey) {
         e.preventDefault();
@@ -1135,9 +1139,12 @@ export class App {
     // Boss stage models load on demand (AssetLoader.loadAll skips them): wait for this boss's.
     const keys = bossModelKeys(boss);
     if (!this.game.assets.modelsReady(keys)) {
+      // Show the card only if the player is still on the screen they asked from: a slow load must
+      // not jump over a screen opened since (it would also end an online search or Local Versus).
+      const from = this.menus.current;
       this.menus.toast('Summoning…', bossDisplayName(boss));
       void this.game.assets.ensureModels(keys).then(() => {
-        if (this.state !== 'playing' && this.state !== 'paused' && this.campaign.boss === boss) this.showBossCard(freshRun);
+        if (this.state !== 'playing' && this.state !== 'paused' && this.campaign.boss === boss && this.menus.current === from) this.showBossCard(freshRun);
       });
       return;
     }
@@ -1346,8 +1353,8 @@ export class App {
         if (st?.current) stages.push({ index: st.stage, name: st.current.name, who: boss.partner ? w.name : '', down: !w.alive });
       }
     }
-    const sub = boss ? `Fight ${this.match.bossIndex + 1} of ${BOSSES.length} · ${bossDisplayName(boss)}, ${boss.title}` : this.mode === 'practice' ? 'Practice' : '';
-    this.menus.showPause(sub, stages, boss ? 'Restart Fight' : this.mode === 'practice' ? 'Restart Practice' : 'Restart Match');
+    const sub = boss ? `Fight ${this.match.bossIndex + 1} of ${BOSSES.length} · ${bossDisplayName(boss)}, ${boss.title}` : this.mode === 'practice' ? 'Training arena' : `Round ${this.match.round}`;
+    this.menus.showPause(sub, stages, boss ? 'Restart Fight' : this.mode === 'practice' ? 'Restart Practice' : 'Restart Match', this.mode);
     if (boss && this.mode === 'gauntlet' && this.story.notePauseRemote()) {
       const line = pauseRemoteLine();
       if (line) this.menus.toast('The Remote', `${line.text} Helpful.`);
@@ -1822,10 +1829,13 @@ export class App {
     this.hud.setPing(this.onlineCtl?.active ? session?.rttMs ?? -1 : null);
     if (this.onlineMenuOpen() && performance.now() - this.onlineCountAt >= 10_000) void this.refreshCounts();
     this.tickOnlineScreens();
-    // A frozen fight's results wait for the feedback window to close (online runs on).
-    if (this.resultsTimer > 0 && !(this.feedbackOpen && !g.simulating)) {
+    // A frozen fight's results wait for the feedback window to close, and for a local pause menu
+    // (Esc, a lost mouse, a pad unplugged during the KO beat) to be resumed: the KO delay is kept.
+    // Online fights run on, so their results come up even with the duel menu open.
+    const liveFight = this.state === 'playing' || (this.state === 'paused' && this.mode === 'online');
+    if (this.resultsTimer > 0 && liveFight && !(this.feedbackOpen && !g.simulating)) {
       this.resultsTimer -= dt;
-      if (this.resultsTimer <= 0 && this.state === 'playing') this.showResults();
+      if (this.resultsTimer <= 0) this.showResults();
     }
     const cam = g.renderer.camera;
     tmpRight.setFromMatrixColumn(cam.matrixWorld, 0);

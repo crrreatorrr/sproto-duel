@@ -113,9 +113,10 @@ export class RemoteInputBuffer {
       // Back from an outage, far behind: jump to `delay` frames before the newest. Presses of the
       // frames jumped over carry into the next one played only if recent (as late frames' do).
       const target = this.newest - this.delay + 1;
-      for (let t = this.playhead; t < target; t++) {
-        const f = this.frames.get(t);
-        if (!f) continue;
+      // Over the frames held, not every tick in between: a forged far-future tick must not make
+      // this loop run for billions of ticks.
+      for (const [t, f] of this.frames) {
+        if (t >= target) continue;
         if (target - t <= this.opts.maxLag) this.owed |= f.press;
         this.frames.delete(t);
       }

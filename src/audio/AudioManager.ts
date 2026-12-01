@@ -227,7 +227,13 @@ export class AudioManager {
     for (const [key, howl] of this.howls) {
       if (key === this.musicKey || key === 'uiHover' || key === 'uiClick') continue;
       if (paused) howl.pause();
-      else if (key === 'fireLoop' && this.ambientId !== null) howl.play(this.ambientId);
+      else if (key === 'fireLoop') {
+        if (this.ambientId !== null) howl.play(this.ambientId);
+      } else {
+        // The effects cut by the pause are not resumed: end them, or Howler keeps every paused
+        // sound for good (it only recycles ended ones) and each pause adds more.
+        howl.stop();
+      }
     }
     if (this.musicKey && this.musicId !== null) {
       const v = (SOUNDS[this.musicKey] as SoundAsset).volume * this.musicVolume * (paused ? 0.4 : 1);

@@ -20,21 +20,30 @@ export function at(geo: THREE.BufferGeometry, y: number, x = 0, z = 0, rotY = 0)
 
 /** Merge parts into one geometry (one draw call); mixes indexed and non-indexed parts. */
 export function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const anyFlat = parts.some((g) => !g.index);
-  const list = anyFlat ? parts.map((g) => (g.index ? g.toNonIndexed() : g)) : parts;
-  const out = mergeGeometries(list, false);
+  // A single faceted rock or shard should not expand all of the indexed furniture beside it.
+  if (parts.some(g => g.index) && parts.some(g => !g.index)) {
+    for (const g of parts) {
+      if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    }
+  }
+  const out = mergeGeometries(parts, false);
   if (!out) throw new Error('themeKit merge: parts have different attributes');
   for (const g of parts) g.dispose();
-  if (anyFlat) for (const g of list) g.dispose();
   return out;
 }
 
-/** Bake a flat vertex colour (glow parts share one vertex-coloured material). */
+/** Bake the shared kit’s local fill into its existing vertex colours. */
 export function tint(geo: THREE.BufferGeometry, hex: number, intensity: number): THREE.BufferGeometry {
   const c = new THREE.Color(hex).multiplyScalar(intensity);
-  const n = geo.attributes.position.count;
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+  const { position, normal } = geo.attributes;
+  const arr = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    // Local fill accentuates undersides at gameplay distance. Keep bright emissive trim at authored intensity.
+    const shade = intensity > 1 || !normal ? 1 : 0.93 + 0.07 * normal.getY(i);
+    arr[i * 3] = c.r * shade;
+    arr[i * 3 + 1] = c.g * shade;
+    arr[i * 3 + 2] = c.b * (0.3 + 0.7 * shade);
+  }
   geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return geo;
 }

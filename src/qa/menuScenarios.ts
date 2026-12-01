@@ -6,7 +6,7 @@ import { CONFIG } from '../config';
 import { events } from '../core/events';
 import type { Game } from '../core/Game';
 import type { ResultData } from '../ui/Menus';
-import { button, withStashedSave } from './campaignScenarios';
+import { button, selectMode, withStashedSave } from './campaignScenarios';
 import type { QAHarness } from './QAHarness';
 
 /**
@@ -20,7 +20,7 @@ export function fitProblems(app: App, name: string, noScroll = false): string[] 
   const screen = root.querySelector('.menu-screen') as HTMLElement;
   const box = root.getBoundingClientRect();
   // The standard options' bar (Main Menu, Hub, Controller Settings, Full Screen) must be reachable too.
-  const buttons = [...screen.querySelectorAll<HTMLButtonElement>('button.primary, [data-act="back"], [data-act="menu"], [data-act="quit"], [data-sys]')];
+  const buttons = [...screen.querySelectorAll<HTMLButtonElement>('button.primary, .rune-launch, [data-act="back"], [data-act="menu"], [data-act="quit"], [data-sys]')].filter((b) => !b.closest('[hidden]'));
   if (!buttons.length) problems.push(`${name}: no buttons`);
   for (const b of buttons) {
     const r = b.getBoundingClientRect();
@@ -70,19 +70,17 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
     withStashedSave(app, () => {
       const camp = app.campaign;
       camp.reset();
-      // No saved run: the main menu's headings never repeat a button's title.
       app.toMenu();
-      const titles = () => [...app.menus.root.querySelectorAll('.menu-panel.main button')].map((b) => (b.querySelector('b')?.textContent ?? b.firstChild?.textContent ?? '').trim().toLowerCase());
-      const heads = () => [...app.menus.root.querySelectorAll('.menu-panel.main h3')].map((h) => (h.textContent ?? '').trim().toLowerCase());
-      c.expect(!heads().some((h) => titles().includes(h)), `a main menu heading repeats a button: headings ${heads().join(', ')} / buttons ${titles().join(', ')}`);
+      selectMode(app, 'gauntlet');
+      c.expect(!button(app, 'continue') && !!button(app, 'gauntlet'), 'fresh gauntlet did not offer the first fight');
       // A saved run at fight 3.
       camp.index = 0;
       camp.recordWin();
       camp.index = 1;
       camp.recordWin();
       app.toMenu();
-      c.expect(!!button(app, 'continue') && heads().includes('boss gauntlet'), 'the main menu does not offer Continue under its Boss Gauntlet heading');
-      c.expect(!heads().some((h) => titles().includes(h)), `a main menu heading repeats a button: ${heads().join(', ')}`);
+      selectMode(app, 'gauntlet');
+      c.expect(!!button(app, 'continue') && !!button(app, 'gauntlet'), 'saved gauntlet did not offer Continue and New');
       // New Gauntlet shows fight 1's card but leaves the save alone...
       button(app, 'gauntlet')!.click();
       c.expect(app.menus.current === 'boss' && camp.index === 0, `New Gauntlet showed ${app.menus.current} at fight ${camp.index + 1}`);
@@ -92,7 +90,7 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       // ...so backing out keeps Continue at fight 3.
       button(app, 'menu')!.click();
       const cont = button(app, 'continue');
-      c.expect(app.menus.current === 'main' && !!cont && cont.textContent!.includes(BOSSES[2].name), `Continue lost after backing out of New Gauntlet: "${cont?.textContent}"`);
+      c.expect(app.menus.current === 'main' && !!cont && app.menus.root.querySelector('.spell-setup')!.textContent!.includes(BOSSES[2].name), `Continue lost after backing out of New Gauntlet: "${cont?.textContent}"`);
       cont!.click();
       c.expect(app.menus.current === 'boss' && camp.index === 2, 'Continue did not resume at fight 3');
       c.expect(!/replaces/i.test(button(app, 'begin')!.textContent ?? ''), 'the Continue card warns about replacing the save');
@@ -113,6 +111,29 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       app.pause();
       c.expect(button(app, 'restart')!.textContent === 'Restart Match', 'Quick Duel pause lost "Restart Match"');
     });
+  });
+
+  qa.add('menu.result_while_a_sheet_is_open', (c) => {
+    try {
+      for (const mode of ['quick', 'online'] as const) {
+        app.startMatch();
+        app.mode = mode;
+        app.pause();
+        button(app, 'settings')!.click();
+        app.match.phase = 'matchEnd';
+        events.emit('matchEnd', { winner: game.enemy });
+        game.advance(2.3);
+        if (mode === 'quick') {
+          c.expect(app.menus.current === 'settings', 'a frozen local fight dismissed Settings');
+          app.resume();
+          game.advance(2.3);
+        }
+        c.expect(app.menus.current === 'results', `${mode} failed to display the result after the duel ended`);
+        app.toMenu();
+      }
+    } finally {
+      app.toMenu();
+    }
   });
 
   qa.add('results.god_toggle_after_match_end_matches_save', (c) => {
@@ -301,6 +322,7 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       slider.focus();
       c.expect(!key('ArrowLeft').defaultPrevented, 'ArrowLeft on a slider was taken from the slider');
       c.expect(key('ArrowDown').defaultPrevented && document.activeElement !== slider, `ArrowDown did not leave the slider (${focusedLabel()})`);
+      app.menus.root.querySelector<HTMLButtonElement>('[data-category="Controls"]')!.click();
       const box = app.menus.root.querySelector<HTMLInputElement>('input[type="checkbox"][data-key="invertY"]')!;
       box.focus();
       const on = box.checked;
@@ -314,16 +336,20 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       app.menus.showMain();
       (document.activeElement as HTMLElement | null)?.blur();
       key('Enter');
-      c.expect(app.state === 'menu' && (document.activeElement as HTMLElement | null)?.dataset.act === 'start', `Enter with nothing focused: state ${app.state}, focus ${focusedLabel()}`);
+      c.expect(app.state === 'menu' && !!(document.activeElement as HTMLElement | null)?.hasAttribute('data-mode'), `Enter with nothing focused: state ${app.state}, focus ${focusedLabel()}`);
+      c.expect(!key('Tab').defaultPrevented, 'gameplay input blocked native Tab navigation on the focused sigil');
+      const stops = [...app.menus.root.querySelectorAll<HTMLButtonElement>('[data-mode]')].filter((b) => b.tabIndex === 0);
+      c.expect(stops.length === 1 && stops[0] === document.activeElement, 'inactive sigils intercepted tab traversal into duel setup');
+      button(app, 'more')!.click();
       app.menus.root.querySelector<HTMLElement>('[data-act="howto"]')!.focus();
       game.input.endFrame();
       key('Space');
       c.expect(app.menus.current === 'howto', `Space on How to Play opened "${app.menus.current}"`);
       c.expect(!game.input.wasPressed(['Space']), 'the Space that pressed a menu button also counted as a gameplay press');
       key('Escape');
-      c.expect(app.menus.current === 'main', `Esc on How to Play went to "${app.menus.current}"`);
+      c.expect(app.menus.current === 'more', `Esc on How to Play went to "${app.menus.current}"`);
       key('Escape');
-      c.expect(app.menus.current === 'main' && app.state === 'menu', 'Esc on the main menu did something');
+      c.expect(app.menus.current === 'main' && app.state === 'menu', 'Esc did not return to the launcher');
     } finally {
       (document.activeElement as HTMLElement | null)?.blur();
       game.input.endFrame();
@@ -354,6 +380,81 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       const want = intent.move.clone();
       tap(code);
       c.expect(intent.move.lengthSq() > 0.5 && intent.move.distanceTo(want) < 1e-6, `${code} did not move like ${wasd}`);
+    }
+  });
+
+  qa.add('results.pause_during_ko_beat_still_shows_results', (c) => {
+    // Esc (or a lost mouse, or an unplugged pad) in the ~2 s between the final KO and the results:
+    // the beat waits for the pause menu, and the results come up once the fight resumes.
+    const frame = (dt: number) => (app as unknown as { frame(dt: number): void }).frame(dt);
+    const lock = app.requireLock;
+    app.requireLock = false;
+    try {
+      app.startMatch();
+      c.expect(app.state === 'playing', `the match did not start: ${app.state}`);
+      const m = app.match;
+      m.wins[0] = m.roundsToWin;
+      m.roundWinners = [game.player];
+      m.phase = 'matchEnd';
+      events.emit('matchEnd', { winner: game.player });
+      app.pause();
+      c.expect(app.state === 'paused', `pause() during the KO beat did not pause: ${app.state}`);
+      for (let i = 0; i < 20; i++) frame(0.25);
+      c.expect(app.state === 'paused' && app.menus.current === 'pause', `the results replaced the pause menu: ${app.state} / ${app.menus.current}`);
+      app.resume();
+      for (let i = 0; i < 20 && app.state !== 'results'; i++) frame(0.25);
+      c.expect(app.state === 'results' && app.menus.current === 'results', `no results after resuming: ${app.state} / ${app.menus.current}`);
+    } finally {
+      app.toMenu();
+      app.requireLock = lock;
+    }
+  });
+
+  qa.add('keys.god_cheat_ignored_in_text_fields', (c) => {
+    // "99" typed into Online Duel's room code is a code, not the god-mode cheat (and keeps both 9s).
+    const prev = CONFIG.debug.godMode;
+    try {
+      app.setGodMode(false);
+      app.openOnline();
+      const input = app.menus.root.querySelector<HTMLInputElement>('input.room-code');
+      c.expect(!!input, 'no room code field');
+      if (!input) return;
+      input.focus();
+      for (let i = 0; i < 2; i++) {
+        const e = new KeyboardEvent('keydown', { code: 'Digit9', key: '9', bubbles: true, cancelable: true });
+        input.dispatchEvent(e);
+        c.expect(!e.defaultPrevented, 'a 9 typed into the room code was swallowed');
+      }
+      c.expect(!CONFIG.debug.godMode, '"99" typed into the room code turned god mode on');
+    } finally {
+      app.setGodMode(prev);
+      app.toMenu();
+    }
+  });
+
+  qa.add('menu.slow_boss_load_does_not_jump_screens', async (c) => {
+    // Continue while the boss models are still loading, then open another screen: the boss card
+    // must not replace it when the load finishes.
+    const assets = game.assets as unknown as { modelsReady(k: unknown): boolean; ensureModels(k: unknown): Promise<unknown> };
+    const ready = assets.modelsReady, ensure = assets.ensureModels;
+    let finish = () => {};
+    assets.modelsReady = () => false;
+    assets.ensureModels = () => new Promise<void>((r) => { finish = r; });
+    try {
+      app.toMenu();
+      app.showBossCard();
+      c.expect(app.menus.current === 'main', `the card did not wait for the models: ${app.menus.current}`);
+      app.showVersusJoin();
+      const opened = app.menus.current;
+      assets.modelsReady = ready;
+      assets.ensureModels = ensure;
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+      c.expect(app.menus.current === opened, `the boss card replaced ${opened}: now ${app.menus.current}`);
+    } finally {
+      assets.modelsReady = ready;
+      assets.ensureModels = ensure;
+      app.toMenu();
     }
   });
 }

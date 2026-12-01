@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG, type AIProfile } from '../config';
-import type { App } from '../App';
+import type { App, GameMode } from '../App';
 import { resolveAsset } from '../assets/AssetLoader';
 import { MODELS } from '../assets/manifest';
 import { STAGE_COUNT, stageProfile } from '../campaign/BossStages';
@@ -232,6 +232,7 @@ export function finishMatch(app: App, playerWon: boolean): void {
 }
 
 export const button = (app: App, act: string) => app.menus.root.querySelector<HTMLButtonElement>(`.menu-screen [data-act="${act}"]`);
+export const selectMode = (app: App, mode: GameMode) => app.menus.root.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)!.click();
 
 /** Collect events of `type` until the returned function is called; it returns what was seen. */
 export function record<K extends keyof GameEvents>(type: K): () => GameEvents[K][] {
@@ -454,6 +455,7 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
         const onward = button(app, 'rematch')!;
         c.expect(/next fight/i.test(onward.textContent ?? '') && onward.textContent!.includes(BOSSES[3].name), `results button "${onward.textContent}"`);
         button(app, 'quit')!.click();
+        selectMode(app, 'gauntlet');
         c.expect(!button(app, 'continue'), 'the main menu offers Continue after a run with no saved win');
 
         // From a real save: fight 1 won fairly (saved), fight 2 in god mode, fight 3 fairly: only
@@ -471,8 +473,9 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
         win();
         c.expect(app.campaign.saved.next === 1 && !app.campaign.hasLearned(BOSSES[1].reward) && !app.campaign.hasLearned(BOSSES[2].reward), `wins past the save were saved: ${saved()}`);
         button(app, 'quit')!.click();
+        selectMode(app, 'gauntlet');
         const cont = button(app, 'continue');
-        c.expect(!!cont && cont.textContent!.includes(BOSSES[1].name), `Continue is not at fight 2: "${cont?.textContent}"`);
+        c.expect(!!cont && app.menus.root.querySelector('.spell-setup')!.textContent!.includes(BOSSES[1].name), `Continue is not at fight 2: "${cont?.textContent}"`);
         cont!.click();
         c.expect(app.campaign.index === 1 && /defeat to learn/i.test(rewardLine()), `Continue's card: index ${app.campaign.index}, "${rewardLine()}"`);
         win();
@@ -623,8 +626,9 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
       c.expect(game.enemy.name === BOSSES[1].name && game.arena.theme === BOSSES[1].theme, 'fight 2 rival/arena not applied');
       button(app, 'menu')!.click();
       c.expect(app.menus.current === 'main', 'card Main Menu did not return to the menu');
+      selectMode(app, 'gauntlet');
       const cont = button(app, 'continue');
-      c.expect(!!cont && cont.textContent!.includes(BOSSES[1].name), 'main menu has no Continue for fight 2');
+      c.expect(!!cont && app.menus.root.querySelector('.spell-setup')!.textContent!.includes(BOSSES[1].name), 'main menu has no Continue for fight 2');
       // A fresh Campaign (as after a reload) sees the same save.
       c.expect(new Campaign().saved.next === 1, 'progress not in localStorage');
       cont!.click();
@@ -892,6 +896,7 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
     // Quick Duel's rival is picked on the main menu (Apprentice / Adept / Archmage); the gauntlet has no such choice.
     app.toMenu();
     const menu = app.menus.root;
+    selectMode(app, 'quick');
     const picks = [...menu.querySelectorAll<HTMLButtonElement>('[data-difficulty]')];
     c.expect(picks.map((b) => b.dataset.difficulty).join() === 'easy,normal,hard', `difficulty picks: ${picks.map((b) => b.dataset.difficulty).join()}`);
     c.expect(picks.map((b) => b.textContent).join() === Object.values(CONFIG.ai.difficulty).map((p) => p.label).join(), 'the picks are not the profile labels');
@@ -910,7 +915,7 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
       if (raw === null) localStorage.removeItem('arcane-duel-settings');
       else localStorage.setItem('arcane-duel-settings', raw);
     }
-    c.expect(!!button(app, 'start') && !!button(app, 'gauntlet'), 'Quick Duel / Boss Gauntlet buttons missing');
+    c.expect(!!button(app, 'start') && !!app.menus.root.querySelector('[data-mode="gauntlet"]'), 'Quick Duel / Boss Gauntlet buttons missing');
   });
 
   qa.add('campaign.quick_duel_restores_defaults', (c) => {
@@ -919,6 +924,7 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
       app.showBossCard();
       c.expect(game.enemy.name === BOSSES[BOSSES.length - 1].name, 'boss not applied');
       button(app, 'menu')!.click();
+      selectMode(app, 'quick');
       button(app, 'start')!.click();
       c.expect(app.state === 'playing' && app.mode === 'quick', 'Quick Duel did not start');
       const e = game.enemy;

@@ -824,10 +824,13 @@ export function registerRewardSpellScenarios(qa: QAHarness, game: Game, app: App
       app.toMenu();
       c.expect(game.player.learned.has('carpet'), 'the menu player has not learned the carpet');
       app.menus.showSettings(() => app.toMenu());
-      const btn = button(app, 'forget')!;
-      btn.click();
+      app.menus.root.querySelector<HTMLButtonElement>('[data-category="Progress"]')!.click();
+      button(app, 'forget')!.click();
       c.expect(app.campaign.unlocked.length === 1, 'one press forgot already (no confirmation)');
-      btn.click();
+      button(app, 'stay')!.click();
+      c.expect(app.campaign.unlocked.length === 1, 'Cancel removed learned spells');
+      button(app, 'forget')!.click();
+      button(app, 'confirm')!.click();
       c.expect(app.campaign.unlocked.length === 0 && game.player.learned.size === 0 && new Campaign().unlocked.length === 0, 'Forget did not forget');
       c.expect(app.campaign.saved.next === 1, 'Forget lost the gauntlet progress');
     });
@@ -910,7 +913,7 @@ export function registerRewardSpellScenarios(qa: QAHarness, game: Game, app: App
       const check = (name: string) => {
         const screen = root.querySelector('.menu-screen') as HTMLElement;
         const box = root.getBoundingClientRect();
-        const buttons = [...screen.querySelectorAll<HTMLButtonElement>('button.primary, [data-act="back"], [data-act="menu"], [data-act="quit"]')];
+        const buttons = [...screen.querySelectorAll<HTMLButtonElement>('button.primary, .rune-launch, [data-act="back"], [data-act="menu"], [data-act="quit"]')];
         if (!buttons.length) problems.push(`${name}: no buttons`);
         for (const b of buttons) {
           const r = b.getBoundingClientRect();

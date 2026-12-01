@@ -116,7 +116,6 @@ export function installGameFeedback(game: Game, app: App, hub: HubLink): Feedbac
     console.warn('[feedback] not installed', err);
     return null;
   }
-  app.onFeedback = () => handle.open();
 
   // Breadcrumbs: the last few fight events, sent with a note. Listeners only; no game logic.
   const side = (w: Wizard | null) => (w === null ? 'draw' : w === game.player ? 'player' : w.name);

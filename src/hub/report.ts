@@ -1,4 +1,4 @@
-import { STORY_BOSS_IDS, TINUBU_EVENT, WINS_BOARD } from './config';
+import { HUB_EVENT_MAX_CHARS, STORY_BOSS_IDS, TINUBU_EVENT, WINS_BOARD } from './config';
 
 const STORY_BOSSES: ReadonlySet<string> = new Set(STORY_BOSS_IDS);
 
@@ -25,7 +25,8 @@ export interface DuelWin {
   matchId: string;
   /**
    * The match's input log (src/sim-core, docs/SERVER-SIM.md) so the hub can replay and verify it.
-   * It rides along in the boss event's data (`replay`); the Tickets earn call takes no data.
+   * It rides along in the boss event's data (`replay`) while the request stays under the hub's
+   * session.event limit (HUB_EVENT_MAX_CHARS); a longer fight's event goes without it.
    */
   replay?: object;
 }
@@ -64,14 +65,15 @@ export function planDuelWin(win: DuelWin): HubCall[] {
   // keeps Tinubu's existing report (and the same report for the other four ids).
   // `midget` is not in STORY_BOSSES.
   if (win.mode !== 'quick' && win.bossId !== null && STORY_BOSSES.has(win.bossId)) {
-    calls.push({
-      kind: 'event',
-      eventId: TINUBU_EVENT,
-      data: win.replay
-        ? { boss: win.bossId, elapsed: Math.round(win.elapsed), replay: win.replay }
-        : { boss: win.bossId, elapsed: Math.round(win.elapsed) },
-      key: `${TINUBU_EVENT}:${win.matchId}`,
-    });
+    const key = `${TINUBU_EVENT}:${win.matchId}`;
+    const plain = { boss: win.bossId, elapsed: Math.round(win.elapsed) };
+    // The hub refuses a session.event longer than HUB_EVENT_MAX_CHARS (bad_json), and with it the
+    // boss's Tickets and Relic. A boss fight of a few minutes logs more than that, so the log rides
+    // along only while the whole request (what the SDK sends: the body plus its key) still fits.
+    // Nothing on the hub reads the log yet; it stays on HubLink.lastReplay either way.
+    const withLog = win.replay ? { ...plain, replay: win.replay } : null;
+    const fits = withLog && JSON.stringify({ eventId: TINUBU_EVENT, data: withLog, key }).length <= HUB_EVENT_MAX_CHARS;
+    calls.push({ kind: 'event', eventId: TINUBU_EVENT, data: fits ? withLog : plain, key });
   }
   if (win.ranked) {
     calls.push({
