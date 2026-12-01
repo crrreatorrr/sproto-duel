@@ -116,6 +116,20 @@ export interface ResultData {
   learned?: string;
 }
 
+/** One skippable story beat. Lines are plain text; the menu escapes them. */
+export interface StoryView {
+  kicker: string;
+  title: string;
+  lines: { speaker: string; text: string }[];
+  /** Optional looks around the opening. They show a line and do not finish the beat. */
+  asides?: { label: string; speaker: string; text: string }[];
+  extra?: { label: string };
+  /** Shown on the last line instead of Continue. */
+  choices?: { id: string; label: string }[];
+  /** Skip button label. Defaults to Skip. On the terminal, skip still buys. */
+  skipLabel?: string;
+}
+
 /** A button: its label, an optional second line (e.g. the next boss's name), and what it does. */
 export interface MenuAction {
   label: string;
@@ -251,6 +265,14 @@ export interface MenuHandlers {
   staffRack(): { owned: { id: string; name: string; line: string; accent: string; bolt: string }[]; selected: string; ranked: boolean };
   /** Equip a staff. No-op mid-fight. */
   selectStaff(id: string): void;
+  /** The Paid in Full terminal is still waiting. Missing or false hides the button. */
+  pendingShop?(): boolean;
+  openShop?(): void;
+  /** The Time Spirit Potion is in hand. It does not open. */
+  pendingBottle?(): boolean;
+  touchBottle?(): void;
+  /** One line after the first successful exchange, or null. */
+  storyExchange?(): string | null;
   /** Character skins (look only): every one, locked until its boss is beaten, and the chosen one. */
   characterRack?(): { skins: { id: string; name: string; line: string; accent: string; locked: boolean }[]; selected: string };
   /** Wear a character skin. No-op mid-fight; a locked one says how to unlock it. */
@@ -842,6 +864,8 @@ export class Menus {
             </button>
           </div>
         </div>
+        ${this.h.pendingShop?.() ? '<button class="ghost" data-act="shop">The terminal is still for sale<small>Buy the computer, or leave it</small></button>' : ''}
+        ${this.h.pendingBottle?.() ? '<button class="ghost" data-act="bottle">Time Spirit Potion<small>It will not open here</small></button>' : ''}
         <div class="mode-block">
           <button class="primary quick-duel" data-act="start">Quick Duel<small data-quick-line></small></button>
           ${this.difficultyHtml()}
@@ -870,6 +894,8 @@ export class Menus {
     this.on(s, '[data-act="online"]', () => this.h.openOnline?.());
     this.on(s, '[data-act="gauntlet"]', () => this.h.gauntlet());
     this.on(s, '[data-act="continue"]', () => this.h.continueGauntlet());
+    this.on(s, '[data-act="shop"]', () => this.h.openShop?.());
+    this.on(s, '[data-act="bottle"]', () => this.h.touchBottle?.());
     this.on(s, '[data-act="howto"]', () => this.showHowTo(() => this.showMain()));
     this.on(s, '[data-act="settings"]', () => this.showSettings(() => this.showMain()));
     this.on(s, '[data-act="exchange"]', () => this.showExchange());
@@ -1032,7 +1058,8 @@ export class Menus {
         paintStatus();
         if (view.ok) {
           result.className = 'exchange-result ok';
-          result.textContent = `Received ${view.verse} Verse. Tickets left: ${view.ticketsLeft}. Receipt ${view.receiptId}.`;
+          const aside = this.h.storyExchange?.() ?? '';
+          result.textContent = `Received ${view.verse} Verse. Tickets left: ${view.ticketsLeft}. Receipt ${view.receiptId}.${aside ? ` ${aside}` : ''}`;
         } else {
           result.className = 'exchange-result err';
           result.textContent = view.message;
@@ -1346,17 +1373,91 @@ export class Menus {
     this.on(s, '[data-act="menu"]', () => actions.menu());
   }
 
+  /**
+   * A skippable story beat: one line at a time. Next advances, Skip finishes the beat.
+   * It does not pause a fight, because it only opens between fights.
+   */
+  showStory(
+    view: StoryView,
+    actions: { done(): void; skip(): void; extra?(): void; choice?(id: string): void },
+  ): void {
+    let index = 0;
+    const last = () => index >= view.lines.length - 1;
+    const paint = (s: HTMLElement) => {
+      const line = view.lines[index];
+      const who = s.querySelector('.story-who')!;
+      const text = s.querySelector('.story-line')!;
+      who.textContent = line?.speaker ?? '';
+      text.textContent = line?.text ?? '';
+      const count = s.querySelector('.story-count')!;
+      count.textContent = view.lines.length ? `${index + 1} / ${view.lines.length}` : '';
+      const next = s.querySelector<HTMLButtonElement>('[data-act="next"]')!;
+      const choosing = last() && !!view.choices?.length;
+      next.hidden = choosing;
+      next.textContent = last() ? 'Continue' : 'Next';
+      s.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) => {
+        btn.hidden = !choosing;
+      });
+      if (choosing) s.querySelector<HTMLButtonElement>('[data-choice="buy"]')?.focus();
+    };
+    const choices = (view.choices ?? []).map((c) =>
+      `<button class="${c.id === 'buy' ? 'primary' : 'ghost'}" data-choice="${escapeHtml(c.id)}">${escapeHtml(c.label)}</button>`,
+    ).join('');
+    const asides = (view.asides ?? []).map((a, i) =>
+      `<button class="ghost" data-aside="${i}">${escapeHtml(a.label)}</button>`,
+    ).join('');
+    const s = this.mount(`
+      <div class="menu-panel story">
+        <p class="boss-fight">${escapeHtml(view.kicker)}</p>
+        <h2>${escapeHtml(view.title)}</h2>
+        <p class="story-who"></p>
+        <p class="story-line"></p>
+        <p class="story-count note"></p>
+        ${asides ? `<div class="menu-actions row story-asides">${asides}</div>` : ''}
+        <div class="menu-actions row">
+          <button class="primary" data-act="next" data-autofocus>Next</button>
+          ${view.extra ? `<button class="ghost" data-act="extra">${escapeHtml(view.extra.label)}</button>` : ''}
+          ${choices}
+          <button class="ghost" data-act="skip" data-back>${escapeHtml(view.skipLabel ?? 'Skip')}</button>
+        </div>
+      </div>`, 'story');
+    paint(s);
+    this.on(s, '[data-act="next"]', () => {
+      if (!last()) {
+        index += 1;
+        paint(s);
+        s.querySelector<HTMLButtonElement>('[data-act="next"]')?.focus();
+        return;
+      }
+      actions.done();
+    });
+    this.on(s, '[data-act="skip"]', () => actions.skip());
+    this.on(s, '[data-act="extra"]', () => actions.extra?.());
+    this.on(s, '[data-choice]', (e) => {
+      const id = (e.currentTarget as HTMLElement).dataset.choice ?? '';
+      actions.choice?.(id);
+    });
+    this.on(s, '[data-aside]', (e) => {
+      const i = Number((e.currentTarget as HTMLElement).dataset.aside);
+      const aside = view.asides?.[i];
+      if (!aside) return;
+      s.querySelector('.story-who')!.textContent = aside.speaker;
+      s.querySelector('.story-line')!.textContent = aside.text;
+    });
+  }
+
   /** Shown after the final boss falls. `unsaved`: why this clear is not counted (god mode now, or earlier in the run). */
-  showCampaignComplete(info: { clears: number; unsaved?: UnsavedReason | null }, actions: { again(): void; menu(): void }): void {
+  showCampaignComplete(info: { clears: number; unsaved?: UnsavedReason | null; story?: string }, actions: { again(): void; menu(): void }): void {
     const s = this.mount(`
       <div class="menu-panel complete">
         <p class="boss-fight">Boss Gauntlet</p>
         <h1 class="result-title">Conquered</h1>
-        <p class="tagline">All ${BOSSES.length} bosses have fallen to your wand.</p>
+        <p class="tagline">All ${BOSSES.length} bosses have fallen to your staff.</p>
         <ol class="complete-roll">
           ${BOSSES.map((b) => `<li style="${bossStyleVars(b)}">${bossPortraitHtml(b, 'small')}<b>${bossDisplayName(b)}</b><small>${b.title}</small></li>`).join('')}
         </ol>
         <p class="note">${info.unsaved === 'god' ? 'God mode was on: this clear is not counted.' : info.unsaved === 'skipped' ? 'Earlier wins used god mode: this clear is not counted.' : info.clears > 1 ? `Gauntlet cleared ${info.clears} times.` : 'First clear. Well duelled.'}</p>
+        ${info.story ? `<p class="note">${escapeHtml(info.story)}</p>` : ''}
         <button class="primary" data-act="again">Run It Again</button>
         <button class="ghost" data-act="menu" data-sys-main>Main Menu</button>
       </div>`, 'complete');

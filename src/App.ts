@@ -3,6 +3,13 @@ import { CONFIG, type AIProfile, type TeamPalette } from './config';
 import { AudioManager } from './audio/AudioManager';
 import { BossCinematic } from './campaign/BossCinematic';
 import { Campaign } from './campaign/Campaign';
+import { StoryDirector } from './campaign/storyDirector';
+import {
+  caption, connectScript, CONNECT_SIDE, continueLine, drinkTimeSpirit, endingApproach, endingDeferLine, endingPull, endingPurchase,
+  exchangeLine, koLines, openingAsides, openingLines, openingSkipLines, pauseRemoteLine, pitchLines, quickCadenceLine,
+  restockLine, resultLine, shopReturnLine, sideScript, skinQuip, staffMemoryLine,
+} from './campaign/story';
+import { StoryState } from './campaign/storyState';
 import { DEFAULT_SKIN, SKINS, getSelectedSkin, setSelectedSkin, skinDef, skinScale, type SkinDef } from './campaign/skins';
 import { MODELS } from './assets/manifest';
 import { BOSSES, bossDisplayName, type BossDef } from './campaign/levels';
@@ -78,6 +85,10 @@ export class App {
   state: AppState = 'menu';
   mode: GameMode = 'quick';
   /** Boss Gauntlet progress (saved in localStorage). */
+  private readonly story = new StoryState();
+  private readonly director: StoryDirector;
+  /** A saved win whose Remote check has not played yet. Quitting grants it without the scene. */
+  private pendingConnect: { bossId: string; spellNew: boolean } | null = null;
   readonly campaign: Campaign;
   /** Result of the last gauntlet win, so the results screen knows where "next" leads. */
   private gauntletOutcome: 'next' | 'complete' | null = null;
@@ -216,6 +227,7 @@ export class App {
     game.onTick((dt) => this.attractTick(dt));
 
     this.hud = new HUD(game.ui, game, this.match);
+    this.director = new StoryDirector(this.hud, game, this.match, this.story);
     this.tutorial = new Tutorial(game, game.ui);
     this.cinematic = new BossCinematic(game, this.hud.root);
     game.presenter = this.cinematic;
@@ -227,6 +239,11 @@ export class App {
       openOnline: () => this.openOnline(),
       gauntlet: () => this.newGauntlet(),
       continueGauntlet: () => this.continueGauntlet(),
+      pendingShop: () => !this.game.qaMode && this.story.data.shopWaiting && !this.story.data.paidInFull,
+      openShop: () => this.openShop(),
+      pendingBottle: () => !this.game.qaMode && this.story.data.items.timeSpiritPotion,
+      touchBottle: () => this.touchBottle(),
+      storyExchange: () => this.storyExchangeLine(),
       practiceDone: () => this.campaign.practiceDone,
       gauntletStatus: () => {
         const c = this.campaign;
@@ -341,6 +358,10 @@ export class App {
     if (!setSelectedStaff(id)) {
       this.menus.toast('Gear unavailable', id);
       return;
+    }
+    if (id !== SPROTO_STAFF && !this.game.qaMode && this.story.noteStaff()) {
+      const line = staffMemoryLine();
+      if (line) this.menus.toast(line.speaker === 'wizard' ? 'Wizard Sproto' : 'Staff', line.text);
     }
     if (this.onlineSession) this.onlineSession.staffId = id;
     this.applyStaff();
@@ -1077,6 +1098,10 @@ export class App {
    */
   newGauntlet(): void {
     this.campaign.index = 0;
+    if (!this.game.qaMode && !this.story.data.channelChangedSeen) {
+      this.playOpening();
+      return;
+    }
     this.showBossCard(true);
   }
 
@@ -1094,6 +1119,10 @@ export class App {
   continueGauntlet(): void {
     this.campaign.resume();
     this.showBossCard();
+    if (!this.game.qaMode && this.story.data.gauntletStoryActive && !this.story.data.paidInFull) {
+      const line = continueLine(false);
+      if (line) this.menus.toast('Wizard Sproto', line.text);
+    }
   }
 
   /**
@@ -1138,6 +1167,10 @@ export class App {
 
   /** One life against the current gauntlet boss (all three stages), in their arena. */
   startBossFight(): void {
+    if (this.shouldPitch()) {
+      this.playPitch();
+      return;
+    }
     if (this.freshRun) {
       // Begin on New Gauntlet's card: now the run starts over.
       this.freshRun = false;
@@ -1286,6 +1319,7 @@ export class App {
       if (r?.pause !== false) g.simulating = g.input.locked;
       g.input.requestLock();
     }
+    this.director.arm(this.mode === 'gauntlet' && boss !== null && !g.qaMode);
   }
 
   pause(): void {
@@ -1314,6 +1348,10 @@ export class App {
     }
     const sub = boss ? `Fight ${this.match.bossIndex + 1} of ${BOSSES.length} · ${bossDisplayName(boss)}, ${boss.title}` : this.mode === 'practice' ? 'Practice' : '';
     this.menus.showPause(sub, stages, boss ? 'Restart Fight' : this.mode === 'practice' ? 'Restart Practice' : 'Restart Match');
+    if (boss && this.mode === 'gauntlet' && this.story.notePauseRemote()) {
+      const line = pauseRemoteLine();
+      if (line) this.menus.toast('The Remote', `${line.text} Helpful.`);
+    }
     this.audio.setPaused(true);
   }
 
@@ -1390,6 +1428,11 @@ export class App {
   }
 
   toMenu(): void {
+    if (this.pendingConnect) {
+      this.story.beginConnect(this.pendingConnect.bossId, true);
+      this.pendingConnect = null;
+    }
+    this.director.arm(false);
     this.syncLearned();
     this.applySkin();
     this.enterMenuState('quick');
@@ -1488,13 +1531,154 @@ export class App {
     this.menus.showSpellReveal(id, { next: then, menu: () => this.toMenu() });
   }
 
-  /** After the final boss: the gauntlet-complete screen over the moonlit arena. */
-  showCampaignComplete(): void {
+  /** The pitch plays once, after Begin, and never in the QA harness or a finished story. */
+  private shouldPitch(): boolean {
+    return !this.game.qaMode && this.mode === 'gauntlet' && !this.story.data.paidInFull && !this.story.pitchSeen(this.campaign.boss.id);
+  }
+
+  private playOpening(): void {
+    this.enterMenuState('gauntlet');
+    this.dressEnemy(null);
+    this.ai.setProfile(this.quickProfile());
+    this.resetAttract();
+    const skip = openingSkipLines();
+    this.menus.showStory({
+      kicker: 'Moonlit Ruins',
+      title: 'Channel Changed',
+      lines: openingLines().map(caption),
+      asides: openingAsides().map((a) => ({ label: a.label, ...caption(a.line) })),
+    }, {
+      done: () => {
+        this.story.markChannel();
+        this.showBossCard(true);
+      },
+      skip: () => {
+        this.story.markChannel();
+        this.showBossCard(true);
+        this.menus.toast(skip[0]?.text ?? 'NO SIGNAL. NEEDS A COMPUTER.', skip[1]?.text ?? 'Staffs up. One life against each boss.');
+      },
+    });
+  }
+
+  private playPitch(): void {
+    const boss = this.campaign.boss;
+    this.story.markPitch(boss.id);
+    const lines = pitchLines(boss.id).map(caption);
+    if (!lines.length) {
+      this.startBossFight();
+      return;
+    }
+    this.menus.showStory({
+      kicker: `Fight ${this.campaign.index + 1} of ${BOSSES.length}`,
+      title: bossDisplayName(boss),
+      lines,
+    }, { done: () => this.startBossFight(), skip: () => this.startBossFight() });
+  }
+
+  private playPending(then: () => void): void {
+    const pending = this.pendingConnect;
+    this.pendingConnect = null;
+    if (!pending || !this.story.beginConnect(pending.bossId, true)) {
+      then();
+      return;
+    }
+    const side = pending.bossId in CONNECT_SIDE ? CONNECT_SIDE[pending.bossId as keyof typeof CONNECT_SIDE] : '';
+    const lines = connectScript(pending.bossId, pending.spellNew).map(caption);
+    this.menus.showStory({
+      kicker: 'The Remote',
+      title: 'Between fights',
+      lines: lines.length ? lines : [{ speaker: 'The Remote', text: 'NO SIGNAL.' }],
+      extra: side && !this.story.sideSeen(side) ? { label: 'Look closer' } : undefined,
+    }, {
+      done: then,
+      skip: then,
+      extra: () => {
+        if (!side) return;
+        this.story.inspect(side);
+        const more = sideScript(side).map(caption);
+        this.menus.showStory({
+          kicker: 'Look closer',
+          title: 'A keepsake',
+          lines: more.length ? more : lines,
+        }, { done: then, skip: then });
+      },
+    });
+  }
+
+  private playEnding(returning: boolean): void {
     this.enterMenuState('quick');
     this.dressEnemy(null);
     this.ai.setProfile(this.quickProfile());
     this.resetAttract();
-    this.menus.showCampaignComplete({ clears: this.campaign.saved.clears, unsaved: this.winUnsaved }, { again: () => this.newGauntlet(), menu: () => this.toMenu() });
+    const approach = (returning ? [shopReturnLine()].filter((l) => l !== null) : endingApproach(this.story.sideSeen('se-6'))).map((l) => caption(l!));
+    this.menus.showStory({
+      kicker: 'Moonlit Ruins',
+      title: 'Paid in Full',
+      lines: approach.length ? approach : endingPurchase().map(caption),
+      choices: [
+        { id: 'buy', label: 'Buy the computer' },
+        { id: 'not-yet', label: 'Not yet' },
+      ],
+      skipLabel: 'Skip and buy',
+    }, {
+      done: () => this.finishShop(true),
+      skip: () => this.finishShop(true),
+      choice: (id) => this.finishShop(id !== 'not-yet'),
+    });
+  }
+
+  private finishShop(buy: boolean): void {
+    if (!buy) {
+      this.story.deferShop();
+      const line = endingDeferLine();
+      this.showSportingComplete();
+      if (line) this.menus.toast('Wizard Sproto', line.text);
+      return;
+    }
+    this.story.buy();
+    this.menus.showStory({
+      kicker: 'Moonlit Ruins',
+      title: 'Paid in Full',
+      lines: [...endingPurchase(), ...endingPull()].map(caption),
+    }, { done: () => this.showSportingComplete(), skip: () => this.showSportingComplete() });
+  }
+
+  private openShop(): void {
+    if (this.game.qaMode || this.story.data.paidInFull) return;
+    this.playEnding(true);
+  }
+
+  private touchBottle(): void {
+    const sip = drinkTimeSpirit();
+    this.menus.toast('Time Spirit Potion', sip.line?.text ?? 'It will not open here.');
+  }
+
+  private storyExchangeLine(): string | null {
+    if (this.game.qaMode || !this.story.noteExchange()) return null;
+    return exchangeLine()?.text ?? null;
+  }
+
+  /** The sporting clear. The first story clear goes through Paid in Full instead. */
+  private showSportingComplete(): void {
+    this.enterMenuState('quick');
+    this.dressEnemy(null);
+    this.ai.setProfile(this.quickProfile());
+    this.resetAttract();
+    const clears = this.campaign.saved.clears;
+    const story = !this.game.qaMode && this.story.data.paidInFull && clears > 1 && this.story.noteRestock() ? restockLine()?.text : undefined;
+    this.menus.showCampaignComplete(
+      { clears, unsaved: this.winUnsaved, story },
+      { again: () => this.newGauntlet(), menu: () => this.toMenu() },
+    );
+  }
+
+  /** After the final boss: the gauntlet-complete screen over the moonlit arena. */
+  showCampaignComplete(): void {
+    if (!this.game.qaMode && !this.winUnsaved && !this.story.data.paidInFull && !this.story.data.endingSeen && this.story.data.remote >= 5) {
+      this.playEnding(false);
+      return;
+    }
+    this.showSportingComplete();
   }
 
   /** Results screen. Public so QA can finish a match without waiting for the results delay. */
@@ -1506,6 +1690,7 @@ export class App {
     g.input.releaseLock();
     g.playerControl = false;
     this.hud.show(false);
+    this.director.arm(false);
     const rounds = this.match.roundWinners.map((w) => (w === g.player ? 'win' : w ? 'lose' : 'draw') as 'win' | 'lose' | 'draw');
     const p1Won = this.match.wins[0] > this.match.wins[1];
     // A double fight's two bosses share one column.
@@ -1520,11 +1705,14 @@ export class App {
     if (boss) {
       const c = this.campaign;
       const next = c.nextBoss;
-      const onward = this.gauntletOutcome === 'complete' || !next
-        ? { label: 'Claim Victory', action: () => this.showCampaignComplete() }
-        : { label: 'Next Fight', sub: bossDisplayName(next), action: () => (c.advance(), this.showBossCard()) };
-      // A newly learned spell is revealed on the way onward.
       const learned = p1Won ? c.lastLearned : null;
+      const unsaved = p1Won ? this.winUnsaved : this.godUsed ? 'god' : null;
+      this.pendingConnect = !g.qaMode && p1Won && !unsaved ? { bossId: boss.id, spellNew: !!learned } : null;
+      const after = (action: () => void) => () => this.playPending(action);
+      const onward = this.gauntletOutcome === 'complete' || !next
+        ? { label: 'Claim Victory', action: after(() => this.showCampaignComplete()) }
+        : { label: 'Next Fight', sub: bossDisplayName(next), action: after(() => (c.advance(), this.showBossCard())) };
+      // A newly learned spell is revealed on the way onward.
       const primary = !p1Won
         ? { label: 'Retry', action: () => this.startBossFight() }
         : learned
@@ -1532,11 +1720,10 @@ export class App {
           : onward;
       const name = bossDisplayName(boss);
       const pair = !!boss.partner;
-      // Settled when the fight ended (onMatchEnd), so it always matches the save.
-      const unsaved = p1Won ? this.winUnsaved : this.godUsed ? 'god' : null;
+      const quote = g.qaMode ? null : p1Won ? resultLine(boss.id, true) : koLines()[Math.floor(Math.random() * Math.max(1, koLines().length))];
       data = {
         title: p1Won ? 'Victory' : 'Defeat',
-        subtitle: p1Won ? `${name}, ${boss.title}, ${pair ? 'fall' : 'falls'}.` : `${name}, ${boss.title}, ${pair ? 'win' : 'wins'} this time.`,
+        subtitle: quote?.text ?? (p1Won ? `${name}, ${boss.title}, ${pair ? 'fall' : 'falls'}.` : `${name}, ${boss.title}, ${pair ? 'win' : 'wins'} this time.`),
         eyebrow: `Fight ${this.match.bossIndex + 1} of ${BOSSES.length}${p1Won ? (unsaved ? ' · not saved' : ' cleared') : ''}`,
         boss,
         primary,
@@ -1577,9 +1764,17 @@ export class App {
       };
     } else {
       const rival = CONFIG.teams[1].name;
+      let subtitle = p1Won ? `You bested the ${rival}.` : `The ${rival} wins this time.`;
+      if (!g.qaMode && this.mode === 'quick' && p1Won) {
+        if (this.campaign.defeated.length > 0 && this.story.noteQuick()) subtitle = quickCadenceLine()?.text ?? subtitle;
+        else if (this.story.data.paidInFull) {
+          const skin = this.currentSkin();
+          if (skin.id !== DEFAULT_SKIN && this.story.noteSkin(skin.id)) subtitle = skinQuip(skin.id)?.text ?? subtitle;
+        }
+      }
       data = {
         title: p1Won ? 'Victory' : 'Defeat',
-        subtitle: p1Won ? `You bested the ${rival}.` : `The ${rival} wins this time.`,
+        subtitle,
         victory: p1Won,
         names: ['You', rival],
         rounds,
@@ -1621,6 +1816,7 @@ export class App {
     // (A frozen Practice waits for the feedback window to close, like a fight's results.)
     if (lessons && this.mode === 'practice' && this.state === 'playing' && !this.feedbackOpen) this.finishPractice(lessons.earned, lessons.count);
     if (this.state === 'playing' || this.state === 'paused') this.hud.update(dt);
+    if (this.state === 'playing') this.director.tick(dt);
     const session = this.onlineSession;
     if (session?.active && !this.onlineCtl?.active) session.update();
     this.hud.setPing(this.onlineCtl?.active ? session?.rttMs ?? -1 : null);

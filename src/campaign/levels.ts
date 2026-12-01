@@ -233,7 +233,7 @@ export const BOSSES: BossDef[] = [
     name: 'Sahil',
     title: 'the RugMaster',
     reward: 'carpet',
-    intro: 'Every rug comes with a lifetime guarantee. The rug pull is free.',
+    intro: 'Welcome to the Grand Bazaar, friend! Every rug comes with a lifetime guarantee. The lifetime ends when I pull it.',
     theme: 'desert',
     stages: [
       // A staff with a gem in its head, held in his right hand.
@@ -287,7 +287,7 @@ export const BOSSES: BossDef[] = [
     name: 'Bitcoin Obama',
     title: 'the Pump & Dump Duo',
     reward: 'pump',
-    intro: 'Shiller shills',
+    intro: 'Pork 1.0 was a good start. Pork 2.0 is the future. Fund the future.',
     theme: 'void',
     stages: [
       // A phone in his raised right hand, then one in each hand, then fists (phones drawn in code).
@@ -396,7 +396,7 @@ export const BOSSES: BossDef[] = [
     name: 'Broccoli Head',
     title: 'the Floret Lord',
     reward: 'vape',
-    intro: 'Leads the LA Vape Cabal.',
+    intro: 'Yo chat, we\'re live! Floret Lord, LA Vape Cabal. Smash that like before I smash this wizard.',
     theme: 'city',
     stages: [
       // The vape grows: a pen's mouthpiece, a box mod's, then the cannon's outlet (bigger puffs each time).
@@ -443,7 +443,7 @@ export const BOSSES: BossDef[] = [
     name: 'Glowie',
     title: 'Government Enforcement',
     reward: 'lockon',
-    intro: 'Unknown',
+    intro: '[REDACTED]. This conversation is not happening. Please remain where the drone can see you.',
     theme: 'office',
     stages: [
       // Barrels: a pistol at his side, an SMG across the chest, a minigun at the hip.
@@ -496,7 +496,7 @@ export const BOSSES: BossDef[] = [
     name: 'Tinubu',
     title: 'the Unshackled Demon',
     reward: 'breath',
-    intro: 'Infects you to make you sell your tickets.',
+    intro: 'Keep your money, little wizard. I want something you can\'t spend.',
     theme: 'volcano',
     stages: [
       // Bolts from his raised palm (later his right claw), blasts and volleys from his mouth.

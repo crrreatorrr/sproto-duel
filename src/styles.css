@@ -803,6 +803,11 @@ html, body {
   margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(22px, 4.6vh, 46px); line-height: 1; letter-spacing: 0.06em;
   text-transform: uppercase; color: #fff; text-shadow: 0 0 22px var(--rival, var(--red)), 0 0 6px var(--rival, var(--red));
 }
+.cine-line {
+  margin: 2px 0 0; max-width: 46vw; font-size: clamp(11px, 1.5vh, 14px); font-weight: 650; letter-spacing: 0.01em;
+  color: #fff6d8; white-space: normal; line-height: 1.25;
+}
+.cine-card.has-line { height: auto; min-height: 9vh; max-width: 78vw; white-space: normal; align-items: flex-end; }
 .cine.tier2 .cine-title { font-size: clamp(26px, 6.4vh, 64px); }
 /* Each boss's own card (BossCinematic adds .style-<transformation>). */
 .cine.style-bazaar .cine-title { color: #ffe9a8; text-shadow: 0 0 22px #e8a23a, 0 2px 0 #7a1f2b, 0 0 6px #ffb347; }
@@ -1131,6 +1136,19 @@ html, body {
 .controls-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 6px 28px; }
 .controls-panel .menu-actions { justify-content: flex-end; }
 .controls-panel .menu-actions > button { flex: 0 1 240px; }
+
+/* Story beats sit between fights. The quip during a fight ignores the pointer. */
+.menu-panel.story { width: min(640px, calc(100cqw - 32px)); }
+.story-who { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); }
+.story-line { margin: 0; min-height: 3.2em; font-size: 22px; line-height: 1.35; }
+.story-asides { flex-wrap: wrap; }
+.quip {
+  position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%);
+  max-width: min(640px, 86vw); text-align: center; pointer-events: none; opacity: 0;
+}
+.quip.on { opacity: 1; }
+.quip b { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: #ffe7a8; }
+.quip span { font-size: 16px; line-height: 1.3; color: #fff; text-shadow: 0 2px 8px #000; }
 @container menus (max-height: 640px) {
   #ui .menus button.bind { padding: 4px; font-size: 13px; }
   #ui .bind-row { min-height: 26px; }
