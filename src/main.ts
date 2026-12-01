@@ -1,4 +1,5 @@
 import './styles.css';
+import type { FeedbackHandle } from '@metaverse/hub-sdk';
 import { App } from './App';
 import { Game } from './core/Game';
 import { Campaign } from './campaign/Campaign';
@@ -51,11 +52,18 @@ async function boot() {
   loading.remove();
   const app = new App(game, campaign, hub);
   game.start();
-  // N twice (or the pause menu's button) opens the hub feedback window. It and its screenshot code
-  // load after the first frames, off the boot path.
-  whenIdle(() => {
-    void import('./hub/feedback').then(({ installGameFeedback }) => installGameFeedback(game, app, hub)).catch((err) => console.warn('[feedback] not loaded', err));
-  }, import.meta.env.DEV ? 0 : 1000);
+  // Install once, on demand if the player opens More before the idle warm-up.
+  let feedback: Promise<FeedbackHandle | null> | undefined;
+  const loadFeedback = () => feedback ??= import('./hub/feedback')
+    .then(({ installGameFeedback }) => installGameFeedback(game, app, hub))
+    .catch((err) => { console.warn('[feedback] not loaded', err); return null; });
+  app.onFeedback = () => {
+    void loadFeedback().then((handle) => {
+      if (handle) handle.open();
+      else app.menus.toast('Feedback unavailable');
+    });
+  };
+  whenIdle(() => { void loadFeedback(); }, import.meta.env.DEV ? 0 : 1000);
   // Fight sounds and battle music (the menu's three sounds loaded with the page): once it is idle.
   whenIdle(() => app.audio.loadAll(), import.meta.env.DEV ? 0 : 2500);
 

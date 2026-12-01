@@ -14,9 +14,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and pick **Boss Gauntlet**, **Quick Duel** or **Local Versus** (the game captures the mouse).
+Open http://localhost:5173 and choose a sigil for **Quick Duel**, **Boss Gauntlet**, **Local Versus**, **Online Duel** or **Practice**. Each selection shows its setup and launch action. Use Left and Right to change the sigil, Tab to reach setup, and Enter to activate the focused control.
 
-Right of the main menu, a live Wizard Sproto holds the equipped staff and plays its idle animation.
+Open **Loadout** for a live preview of Wizard Sproto holding the equipped staff.
 Picking a different staff in the rack changes the preview with a flash and a pop. The preview pauses
 while hidden and is freed when a fight starts (`src/ui/TitleStaffPreview.ts`).
 
@@ -28,7 +28,7 @@ aliens hop in a stadium wave; the dome, beam and shaft lights glow and flare on 
 `CONFIG.staffs.alien_ray`. The model is built from the Tripo source with Blender:
 `tools/blender/alien_ray_staff.py` then `tools/blender/finish-staff.mjs` (usage at the top of the script).
 
-**Character skins.** The main menu's **Character** rack picks your look, next to the **Staff** rack.
+**Character skins.** The Loadout screen's **Character** rack picks your look, next to the **Staff** rack.
 Wizard Sproto is always there. Beating a boss in the Boss Gauntlet (a saved win) unlocks that boss's
 first-stage look for every mode: Quick Duel, the Gauntlet, Local Versus (player 1) and online. The
 double fight unlocks both Bitcoin Obama and The Midget. A skin is cosmetic only: your hitbox,
@@ -47,16 +47,13 @@ npm run build      # typecheck + production build into dist/
 npm run gen:audio  # regenerate the synthesized placeholder sounds
 ```
 
-The main menu's top-right chip shows your Ticket balance (read with the hub SDK's
-`getTicketBalance`, at most every 30 s; wins and exchanges update it too). It reads `--` without a
-hub session. It only shows the balance: exchanging is still the **Exchange** button. **Hub** (top
-right, next to the chip) leaves at once from the main menu; from the pause screen mid-fight,
-**Return to Hub** asks first.
+Open **More** for the Ticket balance and **Exchange Tickets**. The chip refreshes through the hub SDK
+at most every 30 seconds and after wins or exchanges. It reads `--` without a hub session.
 
-**Every menu's options.** The game fills the browser window, and every menu screen (main menu,
-pause, Settings, How to Play, boss cards, results, the online and Local Versus screens) offers
-**Main Menu** (not on the main menu itself), **Hub**, **Controller Settings** and **Full Screen**:
-in the screen's own panel where it already had the button, otherwise in the bar at the top right.
+**Menu options.** Settings groups audio, controls, display and progress. Open **Controls** to change
+bindings or dead zones, and **Display** for full screen. The main menu links directly to the Hub.
+More holds the system shortcuts on the selection and pause screens. Boss cards, results, online
+and Local Versus screens retain their system options bar.
 Mid-fight, Main Menu and Hub ask first (online, leaving is a forfeit); elsewhere they leave at once.
 Hub closes an online search first, then leaves through the hub SDK, or to the hub's URL when the
 game was opened on its own. Full Screen uses the browser Fullscreen API (hidden where the browser

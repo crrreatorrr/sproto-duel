@@ -49,7 +49,7 @@ function results(over: Partial<ResultData> = {}): ResultData {
 
 /** No element anywhere under `root` came from a payload. */
 function expectNoInjected(root: ParentNode): void {
-  expect(root.querySelector('img')).toBeNull();
+  for (const image of root.querySelectorAll('img')) expect(image.closest('.spell-seal')).not.toBeNull();
   expect(root.querySelector('[onerror]')).toBeNull();
   for (const b of root.querySelectorAll('b')) expect(b.textContent).not.toBe('x');
 }
@@ -120,7 +120,7 @@ describe('Menus escapes server and user strings', () => {
 });
 
 describe('Character rack', () => {
-  it('lists skins in the main menu, marks the chosen one, dims locked ones and reports clicks', () => {
+  it('lists skins in the loadout, marks the chosen one, dims locked ones and reports clicks', () => {
     document.body.innerHTML = '';
     const parent = document.createElement('div');
     document.body.appendChild(parent);
@@ -142,6 +142,7 @@ describe('Character rack', () => {
       },
     });
     menus.showMain();
+    menus.root.querySelector<HTMLButtonElement>('[data-act="loadout"]')!.click();
     const btn = (id: string) => menus.root.querySelector<HTMLButtonElement>(`[data-skin="${id}"]`)!;
     expect(menus.root.querySelectorAll('[data-char-rack] [data-skin]').length).toBe(3);
     expect(btn('sproto').classList.contains('equipped')).toBe(true);
@@ -212,12 +213,14 @@ describe('Quick Duel difficulty select', () => {
     expect(loadSettings().quickDifficulty).toBe('easy');
   });
 
-  it('lists How to Play and Settings before the character and staff racks', () => {
-    const menus = new Menus(parent, loadSettings(), { ...handlers, characterRack: () => ({ skins: [{ id: 'a', name: 'A', line: '', accent: '#fff', locked: false }], selected: 'a' }) });
+  it('keeps settings, help and loadout reachable from the launcher', () => {
+    const menus = new Menus(parent, loadSettings(), handlers);
     menus.showMain();
-    const help = parent.querySelector('.help-row')!;
-    const rack = parent.querySelector('[data-char-rack]')!;
-    expect(help.compareDocumentPosition(rack) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const click = (act: string) => parent.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.click();
+    click('more'); click('howto'); expect(menus.current).toBe('howto');
+    menus.back(); menus.back(); click('loadout');
+    expect(parent.querySelector('[data-staff-rack]')).not.toBeNull();
+    menus.back(); click('settings'); expect(menus.current).toBe('settings');
   });
 });
 
@@ -231,22 +234,18 @@ describe('Practice on the menus', () => {
     document.body.appendChild(parent);
   });
 
-  it('the main menu offers Practice beside How to Play, pointed out until it has been done', () => {
-    let started = 0;
-    let done = false;
+  it('previews Practice, launches explicitly and updates the returning-player hint', () => {
+    let started = 0, done = false;
     const menus = new Menus(parent, loadSettings(), { ...handlers, practice: () => started++, practiceDone: () => done });
     menus.showMain();
-    const btn = parent.querySelector<HTMLButtonElement>('.help-row [data-act="practice"]')!;
-    expect(btn.classList.contains('suggest')).toBe(true);
-    expect(btn.textContent).toContain('New here');
-    btn.click();
+    parent.querySelector<HTMLButtonElement>('[data-mode="practice"]')!.click();
+    expect(started).toBe(0);
+    expect(menus.root.textContent).toContain('New here?');
+    parent.querySelector<HTMLButtonElement>('[data-act="practice"]')!.click();
     expect(started).toBe(1);
-    // Practice done is progress (the campaign's store), not a setting.
     done = true;
     menus.showMain();
-    const again = parent.querySelector<HTMLButtonElement>('[data-act="practice"]')!;
-    expect(again.classList.contains('suggest')).toBe(false);
-    expect(again.textContent).toBe('Practice');
+    expect(menus.root.textContent).toContain('Replay the training lessons.');
   });
 
   it('is left out when the app does not provide it', () => {
