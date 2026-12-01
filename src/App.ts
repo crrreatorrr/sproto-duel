@@ -1626,10 +1626,13 @@ export class App {
     this.hud.setPing(this.onlineCtl?.active ? session?.rttMs ?? -1 : null);
     if (this.onlineMenuOpen() && performance.now() - this.onlineCountAt >= 10_000) void this.refreshCounts();
     this.tickOnlineScreens();
-    // A frozen fight's results wait for the feedback window to close (online runs on).
-    if (this.resultsTimer > 0 && !(this.feedbackOpen && !g.simulating)) {
+    // A frozen fight's results wait for the feedback window to close, and for the pause menu (Esc,
+    // a lost mouse, a pad unplugged during the KO beat) to be resumed. Online runs on: its results
+    // come up over the pause overlay.
+    const frozen = this.state === 'paused' && this.mode !== 'online';
+    if (this.resultsTimer > 0 && !frozen && !(this.feedbackOpen && !g.simulating)) {
       this.resultsTimer -= dt;
-      if (this.resultsTimer <= 0 && this.state === 'playing') this.showResults();
+      if (this.resultsTimer <= 0 && (this.state === 'playing' || this.state === 'paused')) this.showResults();
     }
     const cam = g.renderer.camera;
     tmpRight.setFromMatrixColumn(cam.matrixWorld, 0);

@@ -356,4 +356,31 @@ export function registerMenuScenarios(qa: QAHarness, game: Game, app: App): void
       c.expect(intent.move.lengthSq() > 0.5 && intent.move.distanceTo(want) < 1e-6, `${code} did not move like ${wasd}`);
     }
   });
+
+  qa.add('results.pause_during_ko_beat_still_shows_results', (c) => {
+    // Esc (or a lost mouse, or an unplugged pad) in the ~2 s between the final KO and the results:
+    // the beat waits for the pause menu, and the results come up once the fight resumes.
+    const frame = (dt: number) => (app as unknown as { frame(dt: number): void }).frame(dt);
+    const lock = app.requireLock;
+    app.requireLock = false;
+    try {
+      app.startMatch();
+      c.expect(app.state === 'playing', `the match did not start: ${app.state}`);
+      const m = app.match;
+      m.wins[0] = m.roundsToWin;
+      m.roundWinners = [game.player];
+      m.phase = 'matchEnd';
+      events.emit('matchEnd', { winner: game.player });
+      app.pause();
+      c.expect(app.state === 'paused', `pause() during the KO beat did not pause: ${app.state}`);
+      for (let i = 0; i < 20; i++) frame(0.25);
+      c.expect(app.state === 'paused' && app.menus.current === 'pause', `the results replaced the pause menu: ${app.state} / ${app.menus.current}`);
+      app.resume();
+      for (let i = 0; i < 20 && app.state !== 'results'; i++) frame(0.25);
+      c.expect(app.state === 'results' && app.menus.current === 'results', `no results after resuming: ${app.state} / ${app.menus.current}`);
+    } finally {
+      app.toMenu();
+      app.requireLock = lock;
+    }
+  });
 }
