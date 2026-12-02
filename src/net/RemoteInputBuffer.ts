@@ -14,6 +14,7 @@
  *   skipping one per tick, which would play the guest back at double speed for as long as the
  *   outage lasted. Presses from the frames jumped over carry over only if within `maxLag`, like
  *   late frames: a tap from seconds ago does not fire.
+ * - Frames more than `maxAhead` ticks ahead of playback are dropped (a forged far-future tick).
  */
 import type { IntentFrame } from './intent';
 
@@ -28,7 +29,16 @@ export interface RemoteInputOptions {
   catchUp?: number;
   /** Underruns in a row that count as an outage (default 10). */
   outageTicks?: number;
+  /**
+   * Frames more than this many ticks ahead of the playhead (or, before playback, of the last
+   * tick played or the batch's earliest frame) are dropped. Default 3600 (a minute at 60 Hz,
+   * far past the server's 10 s reconnect grace): a modified guest's far-future tick can't move
+   * playback past every honest frame.
+   */
+  maxAhead?: number;
 }
+
+const MAX_AHEAD = 3600;
 
 export class RemoteInputBuffer {
   private readonly frames = new Map<number, IntentFrame>();
@@ -69,7 +79,12 @@ export class RemoteInputBuffer {
   }
 
   push(frames: readonly IntentFrame[]): void {
+    const ahead = this.opts.maxAhead ?? MAX_AHEAD;
+    let from = this.playhead ?? (Number.isFinite(this.floor) ? this.floor + 1 : Infinity);
+    if (from === Infinity) for (const f of frames) if (f.tick >= 0 && f.tick < from) from = f.tick;
     for (const f of frames) {
+      // Guest ticks count up from 0; one far ahead of playback is forged (or garbage).
+      if (f.tick < 0 || f.tick > from + ahead) continue;
       // Played before a keepAck reset (a redundant copy, or one in flight): already applied.
       if (f.tick <= this.floor) continue;
       if (this.playhead !== null && f.tick < this.playhead) {

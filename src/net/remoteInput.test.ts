@@ -174,7 +174,38 @@ describe('RemoteInputBuffer catch-up', () => {
     const t0 = performance.now();
     b.next();
     expect(performance.now() - t0).toBeLessThan(200);
-    expect(b.catchUps).toBe(1);
+    // The forged frames are outside the tick window: they are dropped, not caught up to.
+    expect(b.catchUps).toBe(0);
+  });
+
+  it('frames far ahead of the playhead are dropped: a forged tick cannot move playback', () => {
+    const b = buf();
+    b.push([frame(0), frame(1), frame(2)]);
+    expect([b.next(), b.next()].map((f) => f?.tick)).toEqual([0, 1]);
+    b.push([frame(1e9, 1), frame(3), frame(4)]);
+    expect(b.depth).toBeLessThan(10);
+    const played: (number | undefined)[] = [];
+    for (let i = 0; i < 4; i++) played.push(b.next()?.tick);
+    expect(played).toEqual([2, 3, 4, 4]);
+    // An honest guest back from a long outage (minutes ahead would be forged; seconds is real).
+    b.push([frame(600), frame(601), frame(602)]);
+    expect(b.depth).toBeGreaterThan(500);
+  });
+
+  it('the first frames set the window too: a forged frame in the first batch is dropped', () => {
+    const b = buf();
+    b.push([frame(5e8), frame(10), frame(11), frame(12)]);
+    expect([b.next(), b.next(), b.next()].map((f) => f?.tick)).toEqual([10, 11, 12]);
+    expect(b.depth).toBe(0);
+  });
+
+  it('after a keepAck reset the window starts at the last tick played', () => {
+    const b = buf();
+    b.push([frame(100), frame(101), frame(102)]);
+    b.next();
+    b.reset(true);
+    b.push([frame(9e9), frame(103), frame(104)]);
+    expect(b.next()?.tick).toBe(103);
   });
 });
 
