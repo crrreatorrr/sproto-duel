@@ -203,7 +203,8 @@ export function registerRegressionScenarios(qa: QAHarness, game: Game): void {
       c.player.cast = { spell: 'ultimate', elapsed: 0, duration: 1 };
       c.enemy.cast = { spell: 'blast', elapsed: 0, duration: 1 };
       game.spells.dealDamage(c.enemy, c.player, 1e5, c.enemy.pos.clone(), 'bolt');
-      c.expect(m.phase === 'roundEnd', `phase after the KO: ${m.phase}`);
+      const phase: string = m.phase; // read fresh: TypeScript narrowed it to 'fight' above
+      c.expect(phase === 'roundEnd', `phase after the KO: ${phase}`);
       c.expect(c.player.cast === null && c.enemy.cast === null, 'a cast still charging survived the round end');
       const hp = c.player.health;
       const dealt = game.spells.dealDamage(c.player, null, 30, c.player.pos.clone(), 'fire');
