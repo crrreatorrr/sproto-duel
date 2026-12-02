@@ -105,9 +105,10 @@ hub's new `session.event` limit, 65536 (hub PR #214), so boss replay logs ride a
 without `tickets` is read as nothing paid (no toast from a balance rise), and balance reads refresh
 "Tickets still earnable today" (`dailyCapLeft`). The game never reports a god-mode win (nor a fair
 win later in a god-mode run), so it never needs `reportEvent`'s new `{ godMode: true }` option.
-Online Duel's `HubRealtimeTransport` (`src/net/transport.ts`) still ignores `MatchHandle.send`'s
-new boolean result and sets no reconnect cap; using them (for example queueing the OP.LOG chunks
-through a reconnect) is a follow-up, not part of this re-vendor.
+Online Duel's `HubRealtimeTransport` (`src/net/transport.ts`) sends the match-settling ops
+(RESULT, FORFEIT, LOG, ACCEPT, DECLINE, REMATCH) with `{ queue: true }`, so the SDK sends them after
+a reconnect's re-join instead of dropping them; live INPUT/SNAPSHOT/PING/SIGNAL are not queued. It
+sets no reconnect cap: the session's own reconnect grace decides when a lost peer forfeits.
 
 Run the vendor script from the metaverse-hub root: esbuild writes source paths relative to the
 working directory into the IIFE, so another working directory changes its sha256.
