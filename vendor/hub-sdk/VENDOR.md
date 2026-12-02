@@ -1,41 +1,41 @@
 # Vendored @metaverse/hub-sdk
 
 - repo: https://github.com/crrreatorrr/metaverse-hub
-- branch: main
-- sha: a3d94f9
-- package: packages/hub-sdk @ 0.9.0
+- branch: claude/fix-all-1201
+- sha: 90dfad3
+- package: packages/hub-sdk @ 0.12.0
 - built with: `node scripts/vendor-sdk.mjs`
 - iife: dist/hub-sdk.iife.js (global HubSDK; classic script, not a CDN import)
-- iife sha256: d74ffe49c3a59390040e57ad0016d25db194bd68410fbcf5a0e199a1acbe17be
-- source src/createHubSdk.ts: 4ae184ef8b4a6e97192769a4118ea855fcd4463176ee7bac295a884e449ebcdf
-- source src/entry/core.ts: b6afad5f7f92d96304bd06b6d02d54657a2dacf7d54873d0bd1f7441162b0f7f
+- iife sha256: 019543fa747ab0ee238cb38a414e06d94fff396782fe2217733cd4f82d28fc3c
+- source src/createHubSdk.ts: 9a7c9432a19605344d144ab8f441fbe5d6e714c10ee4877805e8921a170537ac
+- source src/entry/core.ts: ca59263f9ea162904943a0c4a69fc8c65c99163c1dbc039c7afa55c7d0544e67
 - source src/entry/feedback.ts: 583017abb73c657612457bed30032456d56889117feb0b88ef0fcdcac6d163b0
 - source src/entry/mock.ts: 5fd227082dbd49d8fca1aed953f716668960c65ac42ac3ae0a6ebb170f2c494e
 - source src/entry/pb-shop.ts: e385a2de897bb5551104728df0bd78680f854b3e0af8fd872f9d99608a2f8f5d
 - source src/entry/progress.ts: c56d8661876320cda53d91809be0c0bcf12a9abc9aa15f137ebe64abfea2b9a9
 - source src/entry/realtime.ts: 742a6b0d9cc7fe3e925b969f9a7bba11cf5b5e97b6f95e1376a48230b3b1ce78
-- source src/env.ts: c3a8eb38ea73539fa4d971da705e004355bed8258079a73a2ecbda912c35ef46
-- source src/errors.ts: 4eaba836a4dfad994b3926d90b66a158c4384ce6f100bf8a0791877c0646b541
+- source src/env.ts: cd559713b22b8a5659d5f96b0dfbf7ad1d6c1b5cd30d57d0d3dc6b78e256ea4f
+- source src/errors.ts: 885c1dd609c6b4ece7ea507bb62cff3e291e187d7173790595acb9fa4b29bcb3
 - source src/events.ts: 584d264acb48d7e63746bc63b56767577dd4370a0b5fbdf4ddd73fc0fd2b9f64
 - source src/feedback.ts: 3ee200cafc7d07ca4b0c995a56a0d3ef5a6046e262fc62c7aef0bb903e83cf67
-- source src/index.ts: b7db97e20962db7bdfc123f539af28a47e109062cf5ed74a374e09ef4b3cd457
-- source src/live.ts: 55104d70b57ff283be7f032dd971112a911f09e12efbd780967151cd0a5619eb
-- source src/nakama.ts: 67a701b47178244f1a63b433f8d715aea824b1599a49f140b35b401950ee266a
+- source src/index.ts: 4d1b65f4d8bbe0d5d621892be390d977760e5ba881c5c2bcab25fbef91fff7d6
+- source src/live.ts: 3834d2a68249045f2b344c69f0ecf41f6ea7a8b4e84c66579d36d491560f5950
+- source src/nakama.ts: f946cc1c16ab883c6315cb855eb18f059d19e2d1eed1972333e1dbd8454ebfa7
 - source src/pageShot.ts: 8e562aa07991d5b716d9f83aa2f659dbd43782b5b6e063d411895f52dfc84af9
 - source src/pbShop.ts: 3bbeff5bcf3b6e2c724409eadce9907432e1e52b02988938ff5e6f2ebdfe0faf
 - source src/progress.ts: c6ad1b176ae5ce9a981c65c051169cae27ba052d204d7e8c5f5b7093d877ec47
 - source src/realtime/chatRules.ts: 26913facb5c4c28c0a3529a4ecb6a3a50fadfe067736c74fb571184a9aa81b0e
-- source src/realtime/client.ts: 09b799cc261ae06eb36a3141722e7752b603c58eac66fdb2b2a4f88f4ae08b79
+- source src/realtime/client.ts: d8ba1cd9a95acabb1124e7b761deb667f4670a46dbb9aa46536064916d810bb6
 - source src/realtime/friends.ts: d2b309fca509ab6e46def7d4be20e470d7d932f6eacef63287ce7697225f86ef
 - source src/realtime/mock.ts: e476f22d8c78c0b1e0dc5cb0e7fc553bfd3534dd22d45920aeb903c8dfa049a7
 - source src/realtime/protocol.ts: 9f25c52103c82110eb518043395fed92a71f5c713f70c6e7369072ce988ea14e
-- source src/realtime/types.ts: dc8a6a5f62c5e0f2874819a79dd473b5b41b3cbdb29aad8bfd2a0fc4687734cf
+- source src/realtime/types.ts: 8783fdfb718b6937bf0fae5e9b0c5d909b163fca23efcb83795828213812c66b
 - source src/save.ts: 098fb0a6834e43bdad620c2729b0abf28a9551b8c4ab8cc7cb3428ebba8aea98
-- source src/storage.ts: 7a1f52e2f432026590ed99e85c318ea21ef10c6fe83b9e0c1ebe8c173ced5344
+- source src/storage.ts: b7166f7c52bf726a24fdedfe712b869099bce10056344dd8a28f989f93904003
 - source src/third_party/modern-screenshot.d.ts: 22372ef230b98655ee2597c8c741d75e397405f22dbb5c2f45521e6fe9950056
 - source src/third_party/modern-screenshot.js: c1d44ba7cf8a296754c7013a12c79266235550b0564d17487a76e006f8472721
 - source src/ticket.ts: b01e1635c7031dd0e6855ecb22b99af1654395c41f0296863b627a31ded41033
-- source src/types.ts: 2f3385bace6cd76ddc926d48f09d3719680caf8a9bef0ab08b554c6262e06442
+- source src/types.ts: 60dab580c0d1509218ce64acc470183738024549d9ef94c2649eb79975c252a3
 
 Layout: `package.json`, `README.md`, `SOURCE.pin.json`, `dist/*.js`, `dist/*.d.ts`, including `dist/hub-sdk.iife.js` (global `HubSDK`). No source maps are included, and `sourceMappingURL` lines are stripped.
 
@@ -94,6 +94,21 @@ page, the `hub-outbox` IndexedDB is opened once per page, and lean sub-path entr
 beside the unchanged root entry. Sproto Duel now sends unsynced gauntlet progress with
 `Campaign.flushKeepalive()` on `pagehide`, which also fires when Return to Hub navigates (`src/main.ts`).
 God-mode wins still report nothing (`src/hub/link.ts`). This copy is from hub main `a3d94f9` (PR #196).
+
+0.12.0 (hub branch `claude/fix-all-1201` at `90dfad3`, unmerged: the hub PR must merge first) is
+backward compatible. Every Nakama request now times out (`requestTimeoutMs`, default 15 s) with a
+retryable `HubSdkError` code `timeout` and no status; the outbox keeps `timeout` and `too_soon`
+rows queued. Sproto Duel counts both as "sent again next time" (`stillQueued` in
+`src/hub/link.ts`). Boot keeps its own 15 s cap on the whole init (`HUB_INIT_TIMEOUT_MS`): init
+can make several requests in a row, each with its own timeout. `HUB_EVENT_MAX_CHARS` follows the
+hub's new `session.event` limit, 65536 (hub PR #214), so boss replay logs ride along. A report
+without `tickets` is read as nothing paid (no toast from a balance rise), and balance reads refresh
+"Tickets still earnable today" (`dailyCapLeft`). The game never reports a god-mode win (nor a fair
+win later in a god-mode run), so it never needs `reportEvent`'s new `{ godMode: true }` option.
+Online Duel's `HubRealtimeTransport` (`src/net/transport.ts`) sends the match-settling ops
+(RESULT, FORFEIT, LOG, ACCEPT, DECLINE, REMATCH) with `{ queue: true }`, so the SDK sends them after
+a reconnect's re-join instead of dropping them; live INPUT/SNAPSHOT/PING/SIGNAL are not queued. It
+sets no reconnect cap: the session's own reconnect grace decides when a lost peer forfeits.
 
 Run the vendor script from the metaverse-hub root: esbuild writes source paths relative to the
 working directory into the IIFE, so another working directory changes its sha256.

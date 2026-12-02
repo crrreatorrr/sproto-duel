@@ -374,7 +374,7 @@ describe('story boss payout', () => {
     expect(api.earnTickets).not.toHaveBeenCalled();
   });
 
-  it('toasts the Ticket delta only when getTicketBalance rose', async () => {
+  it('a report without `tickets` paid nothing: a balance rise (another tab, an exchange refund) is not shown as a gain', async () => {
     const api = fakeApi();
     (api.reportEvent as ReturnType<typeof vi.fn>).mockResolvedValue({});
     const link = connected(api);
@@ -397,7 +397,7 @@ describe('story boss payout', () => {
 
     balance(65);
     await beat('broccoli');
-    expect(notes).toEqual(['+15 Tickets|Balance 65']);
+    expect(notes).toEqual([]);
     expect(link.balance).toBe(65);
     expect(api.earnTickets).not.toHaveBeenCalled();
   });
@@ -467,5 +467,55 @@ describe('match ids off a secure origin', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('hub SDK 0.12 signals', () => {
+  it("an SDK request timeout is still queued: the report says it is sent again", async () => {
+    const api = fakeApi();
+    (api.reportEvent as ReturnType<typeof vi.fn>).mockRejectedValue(new HubSdkError('timeout', 'session.event timed out after 15000 ms', undefined, undefined, undefined, undefined, { timeoutMs: 15000 }));
+    const link = connected(api);
+    const notes: string[] = [];
+    await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'sahil', godMode: false, elapsed: 9 }, (t, sub) => notes.push(`${t}|${sub}`));
+    expect(notes[0]).toMatch(/^Tickets\|Not confirmed yet/);
+  });
+
+  it('an exchange that timed out keeps its operation id (the outbox resends it)', async () => {
+    const api = fakeApi();
+    const ids: string[] = [];
+    (api.exchange as ReturnType<typeof vi.fn>).mockImplementation(async (_t: number, id: string) => {
+      ids.push(id);
+      throw new HubSdkError('too_soon', 'too_soon');
+    });
+    const link = connected(api);
+    const a = await link.exchangeTickets(100);
+    (api.exchange as ReturnType<typeof vi.fn>).mockImplementation(async (_t: number, id: string) => {
+      ids.push(id);
+      throw new HubSdkError('timeout', 'timed out');
+    });
+    const b = await link.exchangeTickets(100);
+    expect(a.ok || b.ok).toBe(false);
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  it('Tickets still earnable today follow the hub after init (balance reads, a paid win)', async () => {
+    const api = fakeApi();
+    (api.getTicketBalance as ReturnType<typeof vi.fn>).mockResolvedValue({ balance: 40, sessionCapLeft: 200, dailyCapLeft: 960, serverTime: 0 });
+    const link = connected(api);
+    expect(link.status().ticketsCapLeft).toBe(100);
+    await link.refreshBalance(0);
+    expect(link.status().ticketsCapLeft).toBe(960);
+    (api.reportEvent as ReturnType<typeof vi.fn>).mockResolvedValue({ tickets: 20 });
+    (api.getTicketBalance as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('down'));
+    await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'agent', godMode: false, elapsed: 9 });
+    expect(link.status().ticketsCapLeft).toBe(940);
+  });
+
+  it('a fair win after god-mode wins in the same run reports nothing (the run skipped bosses)', async () => {
+    const api = fakeApi();
+    const link = connected(api, true);
+    await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'tinubu', godMode: false, runSkipped: true, elapsed: 40 });
+    expect(api.reportEvent).not.toHaveBeenCalled();
+    expect(api.submitScore).not.toHaveBeenCalled();
   });
 });

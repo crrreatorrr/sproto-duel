@@ -17,6 +17,12 @@ export interface DuelWin {
    * nothing: no leaderboard score and no `sproto.boss_defeated`, so a god-mode win can't earn Tickets.
    */
   godMode: boolean;
+  /**
+   * A Boss Gauntlet win in a run that went past the save through god-mode wins
+   * (Campaign.continuesSave false). The fight itself may be fair, but the run skipped bosses, so
+   * it is treated like a god-mode win: it saves nothing (README, God mode) and reports nothing.
+   */
+  runSkipped?: boolean;
   /** Ranked portal sessions are the only ones that post a score. */
   ranked: boolean;
   /** Fight length in seconds (gauntlet clock). Rounded into the event payload. */
@@ -59,6 +65,8 @@ export function planDuelWin(win: DuelWin): HubCall[] {
   if (win.mode === 'versus' || win.mode === 'online') return [];
   // God mode (?god, F9, Settings) is a testing aid anyone can switch on: its wins earn nothing.
   if (win.godMode) return [];
+  // A run that got here through god-mode wins: no save, so no Tickets either (Campaign.continuesSave).
+  if (win.runSkipped) return [];
   const calls: HubCall[] = [];
   // Boss Gauntlet only. Quick Duel is a free CPU fight and passes mode 'quick'.
   // Versus and online already returned. A caller that names a story boss and no mode

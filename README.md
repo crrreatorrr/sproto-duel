@@ -179,7 +179,10 @@ arena. Main menu → **Local Versus** → Player 2 presses A on a controller →
 - Nothing is reported to the hub (no Tickets, no board): one screen could farm it.
 - A round that runs out the clock with both players on equal health is a draw and is played
   again. A second drawn round in a row ends the match: whoever is ahead on rounds wins it, and
-  with the rounds level the results say **Draw** (`world.nextRound`; Quick Duel and online are unchanged).
+  with the rounds level the results say **Draw** (`world.nextRound`). Online Duel follows the same
+  rule, so an online match never outgrows the replay's `MAX_TICKS`; Quick Duel is unchanged.
+- Both players knocked out on the same tick (say, both burning out in the fire ring) is a drawn
+  round, whichever seat fell first in the tick (`SimWorld.koWindow`; also online and Quick Duel).
 - Pause works from either side (Esc, or Start on any controller in play).
 - Rendering: each half has its own camera and composer, a slightly wider field of view
   (`CONFIG.versus.fov`), bloom at half strength and quarter resolution, and the shadow map drops to
@@ -549,7 +552,8 @@ in the URL. Turning it off mid-fight takes back the boss spells you haven't earn
 HUD. It is never saved: a reload turns it off. Standing in lava or the fire ring doesn't flash you
 white (zero-damage hazard ticks skip the hit flash). The menus' background duel ignores it (stock
 stats until a match starts). A god-mode win reports nothing to the hub: no `sproto.boss_defeated`
-(so no Tickets) and no leaderboard score. Tuning: `CONFIG.debug`.
+(so no Tickets) and no leaderboard score. Neither does a fair win later in a run that got there
+through god-mode wins (the same rule that keeps it out of the save, `Campaign.continuesSave`). Tuning: `CONFIG.debug`.
 
 ## Balancing
 

@@ -99,6 +99,9 @@ export class Match {
 
   constructor(private readonly game: Game) {
     game.match = this;
+    // Legacy engine: a round Match decided hurts no one, as on the sim. In qaMode Match runs no
+    // round flow (scenarios own the wizards), so its phase says nothing there.
+    game.spells.roundDecided = () => !game.qaMode && (this.phase === 'roundEnd' || this.phase === 'matchEnd');
     events.on('ko', (e) => {
       // An online replica's rounds are the host's (applied from snapshots), never decided here;
       // on the sim the sim decides them.
@@ -358,15 +361,18 @@ export class Match {
     this.lastWinner = winner;
     this.roundWinners.push(winner);
     if (winner) this.wins[winner.side]++;
+    // The round is decided: a Blast, Stun or Ultimate still charging is dropped, not released into
+    // the round-end pause (sim-core world.endRound).
+    for (const w of this.game.wizards) w.cast = null;
     if (reason === 'ko') feel.slowMo(CONFIG.feel.koSlowMoScale, CONFIG.feel.koSlowMoTime);
     events.emit('roundEnd', { winner, reason });
   }
 
   private next(): void {
     const decided = this.wins[0] >= this.roundsToWin || this.wins[1] >= this.roundsToWin;
-    // Local Versus: a second drawn round in a row ends the match (sim-core world.nextRound).
+    // Local Versus and online: a second drawn round in a row ends the match (sim-core world.nextRound).
     const rw = this.roundWinners;
-    const stale = this.rules.kind === 'versus' && rw.length >= 2 && !rw[rw.length - 1] && !rw[rw.length - 2];
+    const stale = (this.rules.kind === 'versus' || this.rules.kind === 'online') && rw.length >= 2 && !rw[rw.length - 1] && !rw[rw.length - 2];
     if (decided || stale) {
       this.phase = 'matchEnd';
       const winner = this.wins[0] === this.wins[1] ? null : this.leader(this.wins[0] > this.wins[1] ? 0 : 1);

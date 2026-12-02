@@ -4,6 +4,7 @@
  * tests and the `?netsim=` dev mode). Pure: no DOM; timers come from a Scheduler.
  */
 import type { MatchHandle, RealtimePresence } from '@metaverse/hub-sdk';
+import { OP } from './protocol';
 
 export type Unsubscribe = () => void;
 
@@ -193,12 +194,19 @@ export function loopbackPair(scheduler: Scheduler, opts: LinkOptions = {}, aIden
 
 const peerOf = (p: RealtimePresence | null): NetPeer | null => (p ? { userId: p.userId, username: p.username } : null);
 
+/**
+ * Messages that settle a match or answer a prompt: the SDK queues these while the socket is
+ * reconnecting and sends them after the re-join (hub-sdk 0.12.0), instead of dropping them. Live
+ * traffic (INPUT, SNAPSHOT, PING, SIGNAL) is not queued: it would be stale once the socket is back.
+ */
+const QUEUED_OPS: ReadonlySet<number> = new Set([OP.RESULT, OP.FORFEIT, OP.LOG, OP.ACCEPT, OP.DECLINE, OP.REMATCH]);
+
 /** NetTransport over a hub-sdk MatchHandle (Contract C9). */
 export class HubRealtimeTransport implements NetTransport {
   constructor(readonly handle: MatchHandle) {}
 
   send(op: number, data: string): void {
-    this.handle.send(op, data);
+    this.handle.send(op, data, QUEUED_OPS.has(op) ? { queue: true } : undefined);
   }
   onMessage(fn: (op: number, data: string, sender: NetPeer | null) => void): Unsubscribe {
     return this.handle.onMessage((m) => fn(m.opCode, m.text(), peerOf(m.sender)));

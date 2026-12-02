@@ -1,0 +1,39 @@
+{
+ "name": "online-double-draw",
+ "log": {
+  "schema": 1,
+  "simVersion": "any",
+  "seed": 108,
+  "rules": "online",
+  "staffs": [
+   null,
+   null
+  ],
+  "ticks": 10272,
+  "inputs": [
+   "AA==",
+   "AA=="
+  ],
+  "claimed": {
+   "winnerSeat": null,
+   "wins": [
+    0,
+    0
+   ],
+   "rounds": 2,
+   "ticks": 10272
+  }
+ },
+ "expect": {
+  "ok": true,
+  "winnerSeat": null,
+  "wins": [
+   0,
+   0
+  ],
+  "rounds": 2,
+  "ticks": 10272,
+  "endHash": "fa5f2e25dac6eb2b",
+  "endReason": "time"
+ }
+}

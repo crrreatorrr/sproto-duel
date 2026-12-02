@@ -33,6 +33,8 @@ export const GOLDEN_CASES: GoldenCase[] = [
   { name: 'online-draw-timeout-ko', setup: { seed: 104, rules: 'online', arena: 'moonlit', staffs: [null, null] }, styles: [[DUMMY, CALM, BUSY], [DUMMY, DUMMY, CALM]], botSeeds: [7, 8] },
   { name: 'versus-timeouts', setup: { seed: 106, rules: 'versus', arena: 'moonlit', staffs: [null, null] }, styles: [[CALM], [DUMMY]], botSeeds: [11, 12] },
   // Local Versus with nobody fighting: two drawn rounds end the match as a draw (winnerSeat null).
+  // Online with nobody fighting: the same rule, so an online log never outgrows MAX_TICKS.
+  { name: 'online-double-draw', setup: { seed: 108, rules: 'online', arena: 'moonlit', staffs: [null, null] }, styles: [[DUMMY], [DUMMY]], botSeeds: [15, 16] },
   { name: 'versus-double-draw', setup: { seed: 107, rules: 'versus', arena: 'moonlit', staffs: [null, null] }, styles: [[DUMMY], [DUMMY]], botSeeds: [13, 14] },
   // Quick Duel against the CPU rival, one per staff (staff stats apply here).
   ...STAFF_LIST.map((staff, i) => ({ name: 'quick-' + staff.replace('duel_staff_', ''), setup: { seed: 200 + i, rules: 'quick' as const, arena: 'moonlit' as const, staffs: [staff, null] }, styles: [BUSY], botSeeds: [20 + i] })),

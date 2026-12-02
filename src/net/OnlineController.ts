@@ -144,12 +144,9 @@ export class OnlineController {
     // input queues): predict again from the next snapshot instead of from before the outage.
     this.offs.push(this.session.on('rejoin', () => this.onRejoin()));
     // The other player left for good: the host's log records the forfeit before it goes out.
-    this.offs.push(this.session.on('outcome', (o) => {
-      const sim = this.game.sim;
-      if (!this.isHost || !sim || sim.over || o.status !== 'forfeit' || (o.winnerSeat !== 0 && o.winnerSeat !== 1)) return;
-      sim.forfeit(o.winnerSeat === 0 ? 1 : 0);
-      this.sendLog();
-    }));
+    // App also calls settleOutcome before it stops this controller, so the log never depends on
+    // the order the session's outcome listeners run in.
+    this.offs.push(this.session.on('outcome', (o) => this.settleOutcome(o)));
     this.offs.push(events.on('roundEnd', (e) => this.onRoundEnd(e.winner, e.reason)));
     this.offs.push(events.on('matchEnd', (e) => this.onMatchEnd(e.winner)));
   }
@@ -294,6 +291,18 @@ export class OnlineController {
     const guestSeat = 1 - this.session.seat;
     const log = { ...sim.log(), net: { v: 1, guestSeat, guestFrames: this.guestTicks.runs } };
     this.session.sendLog(chunkLog(JSON.stringify(log), `m${this.game.simSeed ?? 0}`));
+  }
+
+  /**
+   * The server's OUTCOME. On a forfeit the host's sim records it and the log goes to the referee.
+   * Idempotent (a second call finds the sim over), and a no-op once stopped: stop() clears the
+   * seed the log's chunk id is made from.
+   */
+  settleOutcome(o: { status: string; winnerSeat?: number | null }): void {
+    const sim = this.game.sim;
+    if (!this.active || !this.isHost || !sim || sim.over || o.status !== 'forfeit' || (o.winnerSeat !== 0 && o.winnerSeat !== 1)) return;
+    sim.forfeit(o.winnerSeat === 0 ? 1 : 0);
+    this.sendLog();
   }
 
   /** Our own forfeit (Resume / Forfeit): the log records it before it goes to the referee. */

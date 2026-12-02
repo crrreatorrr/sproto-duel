@@ -151,8 +151,10 @@ export interface SpellWorld {
   readonly events: SimEvents;
   readonly rewards: SimRewards;
   readonly powers: SimPowers;
-  /** The round's phase: damage lands only while it is 'fight'. */
+  /** The round's phase: damage lands only while it is 'fight' (or in koWindow). */
   readonly match: { readonly phase: string };
+  /** The round ended by knockout in this tick: the rest of the tick still lands (a double KO draws). */
+  readonly koWindow: boolean;
   /** A wizard was knocked out (the round may end this tick: Match.onKO). */
   handleKo(): void;
 }
@@ -1001,7 +1003,8 @@ export class SimSpells {
     // Only a live round hurts: once it is decided (round end, match end) or before it starts, the
     // fire ring, hazards and spells still in flight do nothing (no KO of the winner on the victory
     // pose, no Ultimate charge from it).
-    if (this.world.match.phase !== 'fight') return 0;
+    // The tick that knocked one side out still finishes landing its damage (SimWorld.koWindow).
+    if (this.world.match.phase !== 'fight' && !this.world.koWindow) return 0;
     if (source && source !== target && source.side === target.side) return 0;
     if (source && source !== target) {
       amount = mul(amount, source.damageMultiplier);

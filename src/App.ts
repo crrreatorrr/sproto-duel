@@ -914,6 +914,9 @@ export class App {
     if (s !== this.onlineSession) return;
     this.onlineOutcome = o;
     void this.hub.onOnlineOutcome(o, this.onlineLobby()?.selfId ?? null);
+    // Record a forfeit in the host's log and send it before stopping the controller (stop clears
+    // the seed and hooks it needs). This listener runs before the controller's own.
+    this.onlineCtl?.settleOutcome(o);
     this.onlineCtl?.stop();
     if (this.state === 'results') this.menus.setResultNote(this.outcomeText());
     // A match that ended early (forfeit, opponent gone, stall): results now. A finished one keeps
@@ -1516,6 +1519,8 @@ export class App {
           playerWon: winner === this.game.player,
           bossId,
           godMode: this.godUsed || !!(sim && sim.world.setup.godMode),
+          // A fair win in a run that got here through god-mode wins saves nothing: it reports nothing.
+          runSkipped: this.mode === 'gauntlet' && this.winUnsaved === 'skipped',
           elapsed: this.match.elapsed,
           matchId: this.reportMatchId ?? undefined,
           replay: sim ? sim.log() : undefined,

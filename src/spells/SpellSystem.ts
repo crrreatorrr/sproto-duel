@@ -81,6 +81,12 @@ export class SpellSystem {
   readonly muzzleFx: MuzzleFx;
   /** The boss reward spells (carpet, pump, vape, lock-on, breath): their rules and effects. */
   readonly rewards: RewardSpells;
+  /**
+   * The round is decided (Match: round end or match end): damage does nothing then, so the fire
+   * ring, hazards and spells in flight can't hurt the winner on the victory pose (sim-core does
+   * the same). Match sets it; the menus' background duel has none.
+   */
+  roundDecided: () => boolean = () => false;
   /** Learned reward spells can be cast (MatchRules.rewardSpells; off in Local Versus and online). */
   rewardSpellsEnabled = true;
   /** Boss special powers (telegraphed zones, rings, sweeps, cones, seekers...), and how they look. */
@@ -963,6 +969,7 @@ export class SpellSystem {
     knockback = 0,
   ): number {
     if (!target.alive) return 0;
+    if (this.roundDecided()) return 0;
     if (source && source !== target && source.side === target.side) return 0;
     // Boss tuning and god mode, and Pump It's surge.
     if (source && source !== target) {
