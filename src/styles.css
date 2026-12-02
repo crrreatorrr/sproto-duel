@@ -673,6 +673,19 @@ html, body {
   .hud.duo .plate-partner { width: 100%; }
   .plates-right { gap: 6px; }
 }
+/* Phone portrait: a plate is about 70 px wide, too narrow for the name and the HP side by side (the
+   name shrank to one letter). The HP goes under the name, and the gaps and the clock tighten. */
+@media (max-width: 480px) {
+  .hud-top { left: 8px; right: 8px; gap: 6px; }
+  .plate { padding: 6px 8px 7px; }
+  .plate-head { flex-direction: column; align-items: flex-start; gap: 0; }
+  .plate-right .plate-head { flex-direction: column; align-items: flex-end; }
+  .plate-id, .plate-id .plate-name { max-width: 100%; }
+  .plate-name { font-size: 14px; }
+  .hp-text { font-size: 13px; }
+  .hud-center { padding: 4px 8px 5px; }
+  .pips { gap: 6px; }
+}
 @media (max-height: 640px) {
   .plate-partner .bar.mana, .plate-partner .bar.ult { display: none; }
   .plates-right { gap: 6px; }
@@ -1106,6 +1119,13 @@ html, body {
 .sys-bar .ticket-chip { position: static; }
 @container menus (max-height: 640px) {
   #ui .menus .sys-bar .sys-btn { padding: 6px 10px; font-size: 12px; }
+}
+/* Phone portrait: the bar takes its own row above the screen's panel instead of floating over the
+   top of it (the boss card's fight diamonds, panel titles). The panel still centres below it. */
+@container menus (max-width: 600px) {
+  .menu-screen:has(> .sys-bar) { grid-template-rows: auto 1fr; }
+  .menu-screen > .sys-bar { position: static; grid-row: 1; justify-self: stretch; max-width: none; padding-inline: 8px; }
+  .menu-screen:has(> .sys-bar) > :not(.sys-bar) { grid-row: 2; }
 }
 
 /* Controller Settings: two columns of actions (one on narrow screens), the list scrolls inside. */
