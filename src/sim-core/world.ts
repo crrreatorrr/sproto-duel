@@ -342,9 +342,49 @@ export class SimWorld {
 
   /** Called synchronously on a KO (Match.onKO). */
   private onKO(): void {
-    if (this.match.phase !== 'fight') return;
-    const side = this.koWinnerSide();
-    if (side >= 0) this.endRound(side, 'ko');
+    if (this.match.phase === 'fight') {
+      const side = this.koWinnerSide();
+      if (side >= 0) this.endRound(side, 'ko');
+      return;
+    }
+    // The other side fell later in the same tick: a double knockout is a drawn round.
+    if (this.koWindow && this.bothSidesDown()) this.drawKoRound();
+  }
+
+  /** Tick of the latest round-ending knockout (-1: none). */
+  private koTick = -1;
+
+  /**
+   * A round just ended by knockout in this very tick (not in a boss fight). The rest of the tick
+   * still lands its damage, so who fell first in the tick's update order (seat 0's wizard burns
+   * before seat 1's, projectiles go by id) never decides the round: a second knockout in the same
+   * tick makes it a draw. Boss fights are one round and one life and have no draws.
+   */
+  get koWindow(): boolean {
+    return !this.rules.single && this.match.phase === 'roundEnd' && this.match.lastReason === 'ko' && this.koTick === this.tick;
+  }
+
+  private bothSidesDown(): boolean {
+    if (this.wizards[0].alive) return false;
+    for (let i = 1; i < this.wizards.length; i++) if (this.wizards[i].active && this.wizards[i].alive) return false;
+    return true;
+  }
+
+  /** The round this tick's first knockout decided becomes a draw (see koWindow). */
+  private drawKoRound(): void {
+    const m = this.match;
+    if (m.lastWinner < 0) return;
+    m.wins[m.lastWinner]--;
+    m.lastWinner = -1;
+    m.roundWinners[m.roundWinners.length - 1] = -1;
+    // The round-end event of this tick is still queued for the game: it reads a draw.
+    const list = this.events.list;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].type === 'roundEnd') {
+        list[i].w = -1;
+        break;
+      }
+    }
   }
 
   /** Side winning on time (health fractions; equal is a draw, -1). */
@@ -370,6 +410,7 @@ export class SimWorld {
     m.lastReason = reason;
     m.roundWinners.push(side);
     if (side >= 0) m.wins[side]++;
+    if (reason === 'ko') this.koTick = this.tick;
     // The round is decided: a Blast, Stun or Ultimate still charging is dropped, not released into
     // the round-end pause (an Ultimate keeps its charge for the next round: ultCarriesOver).
     for (const w of this.wizards) w.cast = null;
@@ -379,10 +420,11 @@ export class SimWorld {
   private nextRound(): void {
     const m = this.match;
     const need = this.rules.roundsToWin;
-    // Local Versus: a second drawn round in a row ends the match (two players who never fight would
-    // replay the round for ever). Whoever is ahead on rounds takes it; level is a drawn match (-1).
+    // Local Versus and online: a second drawn round in a row ends the match (two players who never
+    // fight would replay the round for ever, and online a log past MAX_TICKS could not be verified).
+    // Whoever is ahead on rounds takes it; level is a drawn match (-1).
     const rw = m.roundWinners;
-    const stale = this.rules.id === 'versus' && rw.length >= 2 && rw[rw.length - 1] < 0 && rw[rw.length - 2] < 0;
+    const stale = this.rules.even && rw.length >= 2 && rw[rw.length - 1] < 0 && rw[rw.length - 2] < 0;
     if (m.wins[0] >= need || m.wins[1] >= need || stale) {
       m.phase = 'matchEnd';
       m.winner = m.wins[0] > m.wins[1] ? 0 : m.wins[1] > m.wins[0] ? 1 : -1;

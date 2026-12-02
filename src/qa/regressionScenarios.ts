@@ -191,4 +191,31 @@ export function registerRegressionScenarios(qa: QAHarness, game: Game): void {
       p.immune = false;
     }
   });
+  // Legacy engine (QA sandbox, soaks): once Match decides a round, nothing in flight hurts and a
+  // Blast, Stun or Ultimate still charging is dropped, as on the sim (sim-core roundEnd.test.ts).
+  qa.add('match.legacy_round_end_stops_casts_and_damage', (c) => {
+    c.setup({ player: [0, -4], enemy: [0, 4] });
+    const m = game.match!;
+    const saved = { phase: m.phase, wins: [...m.wins], roundWinners: [...m.roundWinners], lastWinner: m.lastWinner, phaseTime: m.phaseTime };
+    game.qaMode = false;
+    try {
+      m.phase = 'fight';
+      c.player.cast = { spell: 'ultimate', elapsed: 0, duration: 1 };
+      c.enemy.cast = { spell: 'blast', elapsed: 0, duration: 1 };
+      game.spells.dealDamage(c.enemy, c.player, 1e5, c.enemy.pos.clone(), 'bolt');
+      c.expect(m.phase === 'roundEnd', `phase after the KO: ${m.phase}`);
+      c.expect(c.player.cast === null && c.enemy.cast === null, 'a cast still charging survived the round end');
+      const hp = c.player.health;
+      const dealt = game.spells.dealDamage(c.player, null, 30, c.player.pos.clone(), 'fire');
+      c.expect(dealt === 0 && c.player.health === hp, `the winner took ${dealt} damage after the KO`);
+    } finally {
+      game.qaMode = true;
+      m.phase = saved.phase;
+      m.wins[0] = saved.wins[0];
+      m.wins[1] = saved.wins[1];
+      m.roundWinners = saved.roundWinners;
+      m.lastWinner = saved.lastWinner;
+      m.phaseTime = saved.phaseTime;
+    }
+  });
 }

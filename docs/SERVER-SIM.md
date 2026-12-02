@@ -152,7 +152,11 @@ read directly, so tuning cannot drift):
 
 - `world.ts`: Game.tick order (intents, timers, spells, movement, moving cover, fire ring, tickets,
   match flow) and Match (intro countdown, 80 s rounds, sudden death closing the fire ring, KO and
-  timeout winners, best of three, forfeits).
+  timeout winners, best of three, forfeits). Under even rules (online, Local Versus) a second drawn
+  round in a row ends the match, so an online log stays far inside `MAX_TICKS`. Outside boss fights,
+  a knockout lets the rest of its tick land (`koWindow`): both sides knocked out in one tick is a
+  drawn round, whichever seat the tick happened to process first. A boss fight has one round and no
+  draws, so there the first knockout in the tick still decides it.
 - `wizard.ts`: Wizard (mana and regen, sprint exhaustion, cooldowns, input buffering, dodge rolls,
   Momentum blinks, jumps with coyote time, standing on stumps and low cover, sliding off heads,
   knockback).
@@ -276,12 +280,12 @@ None of this has been playtested by people yet.
 
 ## Golden replays and tests (A4)
 
-`tests/golden/*.json` holds 26 recorded matches: `{ name, log, expect }`. `npm run gen:goldens`
+`tests/golden/*.json` holds 28 recorded matches: `{ name, log, expect }`. `npm run gen:goldens`
 rewrites them from `src/sim-core/testing/goldens.ts`. Run it only for an intended sim change, and
 review the diff. They cover:
 
-- online and Local Versus: KO, timeouts, a drawn round, and forfeits by either seat, one of them
-  during the intro;
+- online and Local Versus: KO, timeouts, a drawn round, two drawn rounds ending the match (both
+  rule sets), and forfeits by either seat, one of them during the intro;
 - Quick Duel against the CPU rival with every staff, including `duel_staff_fighters_might` and
   `duel_staff_alien_ray`; with all reward spells learned; and in god mode;
 - every boss: a god-mode win through all three stages, and an honest loss;
