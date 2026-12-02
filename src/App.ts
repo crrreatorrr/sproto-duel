@@ -1519,6 +1519,8 @@ export class App {
           playerWon: winner === this.game.player,
           bossId,
           godMode: this.godUsed || !!(sim && sim.world.setup.godMode),
+          // A fair win in a run that got here through god-mode wins saves nothing: it reports nothing.
+          runSkipped: this.mode === 'gauntlet' && this.winUnsaved === 'skipped',
           elapsed: this.match.elapsed,
           matchId: this.reportMatchId ?? undefined,
           replay: sim ? sim.log() : undefined,

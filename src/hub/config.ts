@@ -21,11 +21,12 @@ export const VERSE_DAILY_CAP = CONFIG.hub.verseDailyCap;
 export const TINUBU_EVENT = 'sproto.boss_defeated';
 /**
  * Longest `session.event` request the hub accepts, in characters of its JSON body
- * (metaverse-hub server/modules/src/rpcs.ts: `parse(payload)` defaults to 8192 and answers
- * anything longer with `bad_json`, a final refusal). A boss event whose replay log would push it
- * past this goes without the log.
+ * (metaverse-hub server/modules/src/rpcs.ts `EVENT_MAX_CHARS`, 65536 since hub PR #214 so boss
+ * replay logs fit; anything longer is `bad_json`, a final refusal). A boss event whose replay log
+ * would push it past this goes without the log. A hub older than #214 took 8192: there a long
+ * fight's event with its log is refused, so that hub must be updated first.
  */
-export const HUB_EVENT_MAX_CHARS = 8192;
+export const HUB_EVENT_MAX_CHARS = 65536;
 export const TINUBU_BOSS_ID = 'tinubu';
 export const TINUBU_RELIC = 'tinubu_crown';
 /**

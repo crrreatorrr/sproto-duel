@@ -246,10 +246,11 @@ crosshair raycast.
   first. The guest is unchanged: a replica of the host's snapshots.
 - **Hub reports:** a Quick Duel or gauntlet win passes the log to `HubLink.onDuelWin`. It rides in
   the boss event's data (`replay`, on a story boss's `sproto.boss_defeated`) and is kept as
-  `HubLink.lastReplay`. The hub's `session.event` refuses a request longer than 8192 characters
-  (`bad_json`, and the boss's Tickets and Relic with it), so the log rides along only while the
-  request fits (`HUB_EVENT_MAX_CHARS`); most boss fights' events go without it until the hub takes
-  larger logs (see Sizes). **The SDK's `earnTickets` takes no data, so the Tickets earn call can't carry
+  `HubLink.lastReplay`. The hub's `session.event` refuses a request longer than its `EVENT_MAX_CHARS`
+  (`bad_json`, and the boss's Tickets and Relic with it): 65536 characters since hub PR #214, 8192
+  before. The log rides along only while the request fits (`HUB_EVENT_MAX_CHARS`, 65536), so every
+  golden's boss fight now carries it; a fight near the 45-minute bound can still go without it
+  (see Sizes). **The SDK's `earnTickets` takes no data, so the Tickets earn call can't carry
   it.** The hub needs a `sproto.boss_defeated` report for every boss, or an RPC that takes the log,
   before it can pay the per-boss reward on a verified replay.
 - **God mode** can be toggled mid-fight. The setup's `godMode` is how the fight starts, and each

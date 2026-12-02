@@ -165,6 +165,7 @@ export class HubLink {
     this.balanceJob = this.api.getTicketBalance()
       .then((r) => {
         if (Number.isFinite(r.balance)) this.balance = r.balance;
+        this.noteCapLeft(r);
         return this.balance;
       })
       .catch(() => this.balance)
@@ -173,6 +174,15 @@ export class HubLink {
         this.balanceJob = null;
       });
     return this.balanceJob;
+  }
+
+  /**
+   * "Tickets still earnable today": init's `ticketsCapLeft` is the game's daily room at that
+   * moment. Every balance read answers it again (`dailyCapLeft`), so it never stays at the
+   * init value after a win paid or the UTC day turned.
+   */
+  private noteCapLeft(r: { dailyCapLeft?: unknown }): void {
+    if (typeof r.dailyCapLeft === 'number' && Number.isFinite(r.dailyCapLeft)) this.ticketsCapLeft = Math.max(0, r.dailyCapLeft);
   }
 
   /** The last finished match's input log and its match id (hub verification; see docs/SERVER-SIM.md). */
@@ -209,7 +219,10 @@ export class HubLink {
     let sub = '';
     let crown = false;
     let eventPosted = false;
-    /** Tickets the hub says this win paid (SDK 0.7.1). Undefined when the server did not say. */
+    /**
+     * Tickets the hub says this win paid (SDK 0.7.1; 0 = nothing this time). Undefined when the
+     * server did not say, which is read as nothing paid: no Ticket toast at all.
+     */
     let paid: number | undefined;
     for (const call of calls) {
       try {
@@ -236,18 +249,18 @@ export class HubLink {
       }
     }
     if (eventPosted) {
-      const before = this.balance;
+      // Until the balance read below answers (or if it fails), take a paid win off today's room.
+      if (paid !== undefined && paid > 0 && this.ticketsCapLeft !== null) this.ticketsCapLeft = Math.max(0, this.ticketsCapLeft - paid);
       try {
-        const next = (await this.api.getTicketBalance()).balance;
-        if (paid === undefined && typeof before === 'number' && next > before) {
-          title = `+${next - before} Tickets`;
-          sub = sub ? `Balance ${next} · ${sub}` : `Balance ${next}`;
-        } else if (paid !== undefined) {
-          sub = sub ? `Balance ${next} · ${sub}` : `Balance ${next}`;
-        }
+        const read = await this.api.getTicketBalance();
+        const next = read.balance;
+        // A balance rise alone is no proof this win paid (another tab, a refund, another game's
+        // write landing): only the hub's own `tickets` is shown as a gain.
+        if (paid !== undefined) sub = sub ? `Balance ${next} · ${sub}` : `Balance ${next}`;
         this.balance = next;
+        this.noteCapLeft(read);
       } catch {
-        /* without `tickets`, no Ticket toast unless the shown balance actually rose */
+        /* the balance shown stays as it was */
       }
     }
     if (paid !== undefined) {
@@ -353,19 +366,21 @@ const TICKET_CAP_TEXT: Readonly<Record<string, string>> = {
 
 /**
  * The SDK keeps this write in its outbox and sends it again on the next init (vendor/hub-sdk live.js
- * `finalRefusal`): a network failure, an HTTP error, `rpc_failed`, a retry code, or a dead session
- * (it waits for the player's next one). Any other HubSdkError is a final refusal and is dropped.
+ * `finalRefusal`): a network failure, an HTTP error, `rpc_failed`, a retry code (`RETRY_CODES`,
+ * including 0.12.0's own request `timeout` and `too_soon`, which have no HTTP status), or a dead
+ * session (it waits for the player's next one). Any other HubSdkError is a final refusal and is dropped.
  */
 function stillQueued(err: unknown): boolean {
   if (!(err instanceof HubSdkError)) return true;
   if (err.status !== undefined || err.code === 'rpc_failed') return true;
-  return ['rate_limited', 'missing_ticket_key', 'missing_recovery_pepper', 'session_closed', 'unauthorized', 'not_game_session'].includes(err.code);
+  return ['rate_limited', 'too_soon', 'timeout', 'missing_ticket_key', 'missing_recovery_pepper', 'session_closed', 'unauthorized', 'not_game_session'].includes(err.code);
 }
 
 /**
- * How long boot waits for the hub's init (portal ticket or cached session). The SDK's requests have
- * no timeout of their own, and a hub that accepts the connection but never answers would leave the
- * game on its loading screen for good.
+ * How long boot waits for the hub's init (portal ticket or cached session). Since SDK 0.12.0 each
+ * request gives up on its own after 15 s (`requestTimeoutMs`), but init can make several in a row
+ * (redeem, profile, the outbox), so a hung hub could still hold the loading screen 30 s or more.
+ * This keeps boot's wait at 15 s in all; past it the visit plays standalone.
  */
 export const HUB_INIT_TIMEOUT_MS = 15_000;
 

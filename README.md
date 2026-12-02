@@ -552,7 +552,8 @@ in the URL. Turning it off mid-fight takes back the boss spells you haven't earn
 HUD. It is never saved: a reload turns it off. Standing in lava or the fire ring doesn't flash you
 white (zero-damage hazard ticks skip the hit flash). The menus' background duel ignores it (stock
 stats until a match starts). A god-mode win reports nothing to the hub: no `sproto.boss_defeated`
-(so no Tickets) and no leaderboard score. Tuning: `CONFIG.debug`.
+(so no Tickets) and no leaderboard score. Neither does a fair win later in a run that got there
+through god-mode wins (the same rule that keeps it out of the save, `Campaign.continuesSave`). Tuning: `CONFIG.debug`.
 
 ## Balancing
 
