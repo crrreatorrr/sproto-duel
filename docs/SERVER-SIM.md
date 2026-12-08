@@ -1,8 +1,16 @@
 # Server-verifiable Duel simulation
 
-`src/sim-core/` is a deterministic, pure-TypeScript simulation of a Sproto Duel fight. The hub's
-Nakama runtime (goja) re-runs a match from its recorded inputs and gets the same result, so the
-browser no longer decides who won.
+`src/sim-core/` is a deterministic, pure-TypeScript simulation of a Sproto Duel fight, built so
+the hub's Nakama runtime (goja) can re-run a match from its recorded inputs and get the same
+result, so the browser would no longer decide who won.
+
+> **Not wired on the hub yet (QA DUEL-004).** metaverse-hub does not vendor
+> `dist/duel-sim.server.js`, and its Duel match (`sproto_arena`) has no handler for `OP.LOG`
+> (opcode 25), so the uploaded log is discarded. Online results are host-authoritative: the hub
+> accepts a result when both clients report the same one, which catches a modified guest but not a
+> modified host. Boss-fight reward claims are not replayed either. Everything below describes the
+> bundle and the contract the hub would use; the goldens, goja runner and CI checks keep that
+> bundle correct for when it is wired.
 
 This document grows with the stacked pull requests:
 
@@ -290,8 +298,9 @@ review the diff. They cover:
 
 - online and Local Versus: KO, timeouts, a drawn round, two drawn rounds ending the match (both
   rule sets), and forfeits by either seat, one of them during the intro;
-- Quick Duel against the CPU rival with every staff, including `duel_staff_fighters_might` and
-  `duel_staff_alien_ray`; with all reward spells learned; and in god mode;
+- Quick Duel against the CPU rival with each of `duel_staff_sproto`, `_momentum`, `_moonward`,
+  `_nobu`, `_fighters_might` and `_alien_ray` (there is no golden yet for `duel_staff_shooter` or
+  `duel_staff_fighter`); with all reward spells learned; and in god mode;
 - every boss: a god-mode win through all three stages, and an honest loss;
 - two boss fights where god mode goes off in a later stage, so a knockout there takes the stage
   checkpoint and the next one is the defeat.
