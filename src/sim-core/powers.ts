@@ -787,7 +787,7 @@ export class SimPowers {
       if (h.power.kind === 'seekers' && h.power.drain && o.alive) {
         // Infected: it drains mana and ends a golden-ticket boost ("sell your tickets").
         o.mana = max(0, o.mana - DRAIN_MANA);
-        o.manaBoost = 0;
+        o.endManaBoost();
         ev.atPos('infected', chestOf(o, tmpB), o.index, '', h.id);
       }
       this.emit(h.owner, h.power, 'end', h.at, h.id);

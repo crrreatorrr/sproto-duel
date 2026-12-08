@@ -183,6 +183,8 @@ arena. Main menu → **Local Versus** → Player 2 presses A on a controller →
   rule, so an online match never outgrows the replay's `MAX_TICKS`; Quick Duel is unchanged.
 - Both players knocked out on the same tick (say, both burning out in the fire ring) is a drawn
   round, whichever seat fell first in the tick (`SimWorld.koWindow`; also online and Quick Duel).
+- Two Stun beams that go off on the same tick both land: each player is hit and stunned, whichever
+  seat the tick processed first. A beam that lands earlier still cancels a Stun being cast.
 - Pause works from either side (Esc, or Start on any controller in play).
 - Rendering: each half has its own camera and composer, a slightly wider field of view
   (`CONFIG.versus.fov`), bloom at half strength and quarter resolution, and the shadow map drops to
@@ -393,7 +395,8 @@ spawn lane, under cover or on someone) and affects the bosses just as much as yo
 - **Pools** burn anyone standing in them (feet on the floor: jumping over, the Magic Carpet and
   a flyer are spared). Sahil's quicksand barely burns but halves your speed.
 - **The spring** heals whoever stands in it (9 HP/s) until it has given 40 HP; then it is dry
-  until stage 3 fills it again.
+  until stage 3 fills it again. It does not save you from a knockout: a lethal hit in the spring
+  takes the stage checkpoint like anywhere else.
 - **Vents** glow and fill red for 1.3 s, then erupt: damage and a shove that throws you clear.
   Rolling through the eruption evades it.
 

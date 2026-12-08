@@ -194,6 +194,9 @@ export class SimSpells {
   readonly waves: UltWave[] = [];
   readonly trails: BlinkTrail[] = [];
   private nextId = 1;
+  /** This tick's dt, and the index of the wizard update() is casting for (see stunTrade). */
+  private tickDt = 0;
+  private casting = -1;
   private bolts = 0;
   private blasts = 0;
   private readonly bodies: Body[] = [];
@@ -215,12 +218,15 @@ export class SimSpells {
 
   update(dt: number): void {
     const ws = this.world.wizards;
+    this.tickDt = dt;
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i];
       if (!w.active) continue;
+      this.casting = i;
       this.updateCast(w, dt);
       this.handleIntents(w);
     }
+    this.casting = -1;
     this.world.rewards.update(dt);
     this.world.powers.update(dt);
     this.updateVolleys(dt);
@@ -636,15 +642,41 @@ export class SimSpells {
     }
     if (hitKind === HIT_WIZARD) {
       const target = this.world.wizards[hitIndex];
+      const trade = !reflected && this.tradeDue(target);
       const stuns = !target.evolving;
       // The beam's own hit lands before the stun, so it gets no stunned bonus.
       this.dealDamage(target, caster, STUN_DAMAGE, end, 'stun', null, 0);
+      // A same-tick exchange: the target's beam goes off too, its hit also before either stun.
+      if (trade) this.releaseTraded(target);
       target.applyStun(STUN_TIME);
       ev.atPos('impact', end, target.index, 'stun');
       if (stuns) ev.push('stunned', target.index);
     } else if (hitKind === HIT_OBSTACLE) {
       this.damageObstacle(hitIndex, STUN_DAMAGE, end);
     }
+  }
+
+  /**
+   * A stun beam is about to hit `target`. If the target's own stun cast completes this tick but
+   * update() hasn't reached it yet (a higher index), the two beams are a same-tick exchange: both go
+   * off, and both hits land before either stun. It used to go to seat 0 every time, the stun
+   * cancelling seat 1's cast (QA DUEL-007). A cast that completes on a later tick is still
+   * interrupted. Decided before the hit lands, so a knockout from it doesn't change the answer.
+   */
+  private tradeDue(target: SimWizard): boolean {
+    const c = target.cast;
+    if (!c || c.spell !== 'stun' || target.index <= this.casting) return false;
+    if (!target.active || !target.alive || target.stunned || target.evolving) return false;
+    return c.elapsed + this.tickDt >= c.duration;
+  }
+
+  /** The target's side of a same-tick exchange (tradeDue): its cast completes now. */
+  private releaseTraded(target: SimWizard): void {
+    const c = target.cast;
+    if (!c) return;
+    c.elapsed += this.tickDt;
+    target.cast = null;
+    this.releaseStun(target);
   }
 
   private releaseUltimate(w: SimWizard): void {

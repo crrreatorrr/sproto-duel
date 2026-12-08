@@ -138,6 +138,45 @@ describe('boss powers', () => {
     expect(p.manaBoost).toBe(0);
   });
 
+  it('Infection ends a running ticket boost the way it expires: manaBoostEnd and mana back under the cap (QA DUEL-008)', () => {
+    const world = new SimWorld({ seed: 7, rules: 'gauntlet', arena: 'moonlit', staffs: [null, null], bossId: 'tinubu' });
+    world.ais.length = 0;
+    while (world.actionsLocked) world.step([emptyInput()]);
+    world.arena.obstacles.length = 0;
+    const p = world.wizards[0], boss = world.wizards[1];
+    const def = world.boss!.powers.find((d) => d.kind === 'seekers' && d.drain)!;
+    expect(def).toBeTruthy();
+    boss.pos.x = 0;
+    boss.pos.z = fx(4);
+    p.pos.x = 0;
+    p.pos.z = fx(-4);
+    // A golden ticket's boost with its raised mana cap full.
+    p.manaBoost = sec(10);
+    p.mana = p.maxMana;
+    expect(p.mana).toBeGreaterThan(fx(CONFIG.wizard.maxMana));
+    world.events.enabled = true;
+    world.events.take();
+    expect(world.powers.cast(boss, def, p, 0)).toBe(true);
+    let infected = false;
+    const ends: number[] = [];
+    for (let t = 0; t < 1200 && !infected; t++) {
+      world.step([emptyInput()]);
+      for (const e of world.events.take()) {
+        if (e.type === 'infected' && e.w === 0) infected = true;
+        if (e.type === 'manaBoostEnd' && e.w === 0) ends.push(t);
+      }
+    }
+    expect(infected).toBe(true);
+    expect(p.manaBoost).toBe(0);
+    expect(ends.length).toBe(1);
+    expect(p.mana).toBeLessThanOrEqual(fx(CONFIG.wizard.maxMana));
+    // No second end event once the boost is gone.
+    for (let t = 0; t < 60; t++) {
+      world.step([emptyInput()]);
+      expect(world.events.take().some((e) => e.type === 'manaBoostEnd' && e.w === 0)).toBe(false);
+    }
+  });
+
   it('cover stops the cone', () => {
     const world = new SimWorld({ seed: 3, rules: 'gauntlet', arena: 'moonlit', staffs: [null, null], bossId: 'broccoli' });
   world.ais.length = 0; // these tests drive the powers themselves

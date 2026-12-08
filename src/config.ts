@@ -821,7 +821,10 @@ export const CONFIG = {
     },
     fighters_might: {
       name: "Fighter's Might",
-      /** Fist Bolt yellow (hub effects.ts 0xffd21f). Visual only here; gameplay lives in the hub. */
+      /**
+       * Fist Bolt yellow (hub effects.ts 0xffd21f). Its gameplay (2x bolt damage, 1.85x fire
+       * interval) lives in the sim, src/sim-core/staffs.ts, not here and not in the hub.
+       */
       bolt: 0xffd21f,
       core: 0xfff3a0,
       trail: 0xff8a1a,

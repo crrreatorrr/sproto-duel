@@ -213,7 +213,10 @@ export class SimShifts {
     const ws = this.world.wizards;
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i];
-      if (!w.alive || w.health >= w.maxHealth || this.inSpring(w) !== f) continue;
+      // health <= 0 while alive is a knockout koGuard is holding for the stage checkpoint (it runs
+      // after this, World.checkCheckpoint): healing it would keep the player standing and the
+      // checkpoint unspent (QA DUEL-002).
+      if (!w.alive || w.health <= 0 || w.health >= w.maxHealth || this.inSpring(w) !== f) continue;
       const amount = min(min(vt(SPRING_HEAL, dt), f.charge), w.maxHealth - w.health);
       w.health += amount;
       f.charge -= amount;

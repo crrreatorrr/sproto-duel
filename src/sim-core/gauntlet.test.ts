@@ -98,6 +98,37 @@ describe('gauntlet checkpoints', () => {
     });
   }
 
+  it('a lethal hit in the spring spends the checkpoint: the spring never heals a guarded knockout (QA DUEL-002)', () => {
+    const w = fight();
+    const p = w.wizards[0];
+    toStage(w, 1);
+    // Let the stage's spring well up (it fades in for growTime), then stand in it at full health.
+    for (let i = 0; i < Math.ceil(CONFIG.arenaShifts.growTime * 60) + 2; i++) w.step([null]);
+    const spring = w.shifts.features.find((f) => f.kind === 'spring')!;
+    expect(spring).toBeTruthy();
+    const stand = () => {
+      p.pos.x = spring.x;
+      p.pos.z = spring.z;
+      p.vel.x = p.vel.z = p.knock.x = p.knock.z = 0;
+    };
+    stand();
+    w.step([null]);
+    expect(w.shifts.inSpring(p)).toBe(spring);
+    expect(spring.charge).toBeGreaterThan(0);
+    const charge = spring.charge;
+    w.events.take();
+    // Hurt below full so the spring would heal, then the lethal hit (koGuard: standing at 0).
+    p.health = p.maxHealth - 30 * ONE;
+    stand();
+    knockOut(w);
+    expect(w.checkpointUsed[1]).toBe(true);
+    expect(w.events.take().filter((e) => e.type === 'checkpoint').map((e) => e.n)).toEqual([1]);
+    expect(w.match.phase).toBe('intro');
+    expect(p.health).toBe(p.maxHealth);
+    // The knockout took nothing from the spring.
+    expect(spring.charge).toBe(charge);
+  });
+
   it('each of stages 2 and 3 has its own', () => {
     const w = fight();
     toStage(w, 1);

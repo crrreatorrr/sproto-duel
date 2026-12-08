@@ -626,6 +626,17 @@ export class SimWizard {
     this.vel.z = mul(this.vel.z, K_0_2);
   }
 
+  /**
+   * A golden-ticket boost ends, run out or cut short (Infection): mana back under the stock cap and
+   * `manaBoostEnd` for the expiry cue. Nothing happens without a boost.
+   */
+  endManaBoost(): void {
+    if (this.manaBoost <= 0) return;
+    this.manaBoost = 0;
+    this.mana = min(this.mana, MAX_MANA);
+    this.events.push('manaBoostEnd', this.index);
+  }
+
   /** Once per tick before movement. */
   updateTimers(dt: number): void {
     const bdt = this.dodging || this.blinking ? 0 : dt;
@@ -644,12 +655,9 @@ export class SimWizard {
     this.sinceAttack += dt;
 
     if (this.manaBoost > 0) {
-      this.manaBoost = max(0, this.manaBoost - dt);
       this.manaDelay = min(this.manaDelay, BOOST_DELAY);
-      if (this.manaBoost === 0) {
-        this.mana = min(this.mana, MAX_MANA);
-        this.events.push('manaBoostEnd', this.index);
-      }
+      if (this.manaBoost > dt) this.manaBoost -= dt;
+      else this.endManaBoost();
     }
     const regen = this.manaBoost > 0 ? BOOST_REGEN : REGEN;
     if (this.manaDelay > 0) this.manaDelay -= dt;
