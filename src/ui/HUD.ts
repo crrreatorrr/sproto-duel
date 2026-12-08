@@ -10,12 +10,23 @@ import { feel } from '../core/feel';
 import type { Game } from '../core/Game';
 import type { Match } from '../core/Match';
 import type { SpellId } from '../spells/types';
+import type { EquippedStaff } from '../staff/catalog';
 import { REWARD_SPELLS, REWARD_SPELL_INFO, type RewardSpellId } from '../spells/rewardCatalog';
 import type { Wizard } from '../wizard/Wizard';
 import { rewardIcon, spellIcon } from './icons';
 
 const W = CONFIG.wizard;
 const S = CONFIG.spells;
+
+/**
+ * How much of a spell slot's cooldown sweep is left (0..1). The bolt runs over the equipped staff's
+ * own interval (Fighter's Might fires 1.85x slower; the stock interval made its sweep read up to
+ * 185%), and a dry cast's doubled lockout shows as a full sweep.
+ */
+export function slotCooldownFraction(spell: Exclude<SpellId, 'ultimate'>, seconds: number, staff: Pick<EquippedStaff, 'boltInterval'> | null): number {
+  const total = spell === 'bolt' ? staff?.boltInterval ?? S.bolt.fireInterval : S[spell].cooldown;
+  return total > 0 ? Math.max(0, Math.min(1, seconds / total)) : 0;
+}
 const TK = CONFIG.tickets;
 const LP = CONFIG.lifePacks;
 const RS = CONFIG.rewardSpells;
@@ -727,9 +738,8 @@ export class HUD {
         frac = 1 - p.ult / S.ultimate.chargeMax;
         ready = frac <= 0;
       } else {
-        const total = s.spell === 'bolt' ? S.bolt.fireInterval : S[s.spell].cooldown;
         seconds = p.cd[s.spell];
-        frac = total > 0 ? seconds / total : 0;
+        frac = slotCooldownFraction(s.spell, seconds, p.staff);
         cost = s.spell === 'bolt' ? p.staff?.boltManaCost ?? S.bolt.manaCost : S[s.spell].manaCost;
       }
       const noMana = p.mana < cost;

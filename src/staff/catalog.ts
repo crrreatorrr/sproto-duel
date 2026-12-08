@@ -1,5 +1,7 @@
 import type { ProjectileSkin } from '../campaign/levels';
 import { CONFIG } from '../config';
+import { ONE } from '../sim-core/fixed';
+import { staffStats } from '../sim-core/staffs';
 
 /**
  * Sproto Duel staffs (M3). Gameplay numbers live in `CONFIG.staffs` (the dev console exposes
@@ -72,6 +74,8 @@ export interface EquippedStaff {
   slug: string;
   clip: string;
   boltDamageMult: number;
+  /** Seconds between bolts: the sim's interval for this staff (stock while ranked). The HUD's bolt sweep. */
+  boltInterval: number;
   boltManaCost: number;
   boltSkin: ProjectileSkin | null;
   /** Null: use CONFIG.spells.bolt.knockback. */
@@ -115,6 +119,16 @@ export function staffName(id: StaffId): string {
   return CONFIG.staffs[SLUG[id]].name;
 }
 
+/**
+ * The bolt the sim plays for a staff (src/sim-core/staffs.ts): damage and interval multipliers.
+ * Read from there, not CONFIG, because some staffs (Fighter's Might) keep their numbers in the sim
+ * only, and the card and HUD must show what the fight does.
+ */
+function simBolt(id: StaffId): { damageMult: number; intervalMult: number } {
+  const s = staffStats(id);
+  return s ? { damageMult: s.boltDamage / ONE, intervalMult: s.boltInterval / ONE } : { damageMult: 1, intervalMult: 1 };
+}
+
 export function staffLine(id: StaffId): string {
   const s = CONFIG.staffs;
   const damage = CONFIG.spells.bolt.damage;
@@ -131,8 +145,10 @@ export function staffLine(id: StaffId): string {
       return `COOM Bolt · damage ${damage * s.moonward.boltDamageMult}`;
     case 'duel_staff_nobu':
       return `Bark Bolt · knockback ${s.nobu.boltKnockback}`;
-    case 'duel_staff_fighters_might':
-      return 'Fist Bolt';
+    case 'duel_staff_fighters_might': {
+      const bolt = simBolt(id);
+      return `Fist Bolt · damage ${Math.round(damage * bolt.damageMult)} · fires every ${(CONFIG.spells.bolt.fireInterval * bolt.intervalMult).toFixed(2)} s`;
+    }
     case 'duel_staff_alien_ray':
       return `Alien Ray · damage ${damage * s.alien_ray.boltDamageMult}`;
   }
@@ -151,7 +167,9 @@ export function equipStaff(id: StaffId, ranked: boolean): EquippedStaff {
   const slug = SLUG[id];
   const def = CONFIG.staffs[slug];
   const blink = !ranked && 'blink' in def ? def.blink : null;
-  const mult = !ranked && 'boltDamageMult' in def ? def.boltDamageMult : 1;
+  const bolt = simBolt(id);
+  // CONFIG's multiplier where the staff has one (the sim reads the same value), else the sim's own.
+  const mult = ranked ? 1 : 'boltDamageMult' in def ? def.boltDamageMult : bolt.damageMult;
   const knock = !ranked && 'boltKnockback' in def ? def.boltKnockback : null;
   const label = ranked ? 'Bolt' : 'boltLabel' in def ? def.boltLabel : 'Bolt';
   return {
@@ -162,6 +180,7 @@ export function equipStaff(id: StaffId, ranked: boolean): EquippedStaff {
     slug,
     clip: `staff_${slug}_idle`,
     boltDamageMult: mult,
+    boltInterval: CONFIG.spells.bolt.fireInterval * (ranked ? 1 : bolt.intervalMult),
     boltManaCost: CONFIG.spells.bolt.manaCost * (!ranked && 'boltManaMult' in def ? def.boltManaMult : 1),
     boltSkin: 'boltSkin' in def ? def.boltSkin : null,
     boltKnockback: knock,
