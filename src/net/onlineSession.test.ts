@@ -551,7 +551,9 @@ describe('online never earns', () => {
     const toast = (title: string, sub: string) => notes.push(`${title}|${sub}`);
     await link.onDuelWin({ mode: 'quick', playerWon: true, bossId: null, godMode: false, elapsed: 12 }, toast);
     const scoreBefore = calls(api.submitScore).map((c) => [...c]);
-    expect(scoreBefore).toHaveLength(1);
+    // A quick win posts no score: sproto_wins is server-written, so the dead client post was
+    // dropped (DUEL-009). The online matches below must not add any either.
+    expect(scoreBefore).toEqual([]);
     const quiet = () => {
       expect(calls(api.earnTickets)).toEqual([]);
       expect(calls(api.reportEvent)).toEqual([]);
