@@ -23,9 +23,8 @@ import type { Match } from '../core/Match';
 import type { Wizard } from '../wizard/Wizard';
 import { EventPlayer, EventRecorder, NET_EVENT_NAMES, type EventWorld } from './events';
 import { encodeIntent, pressCounters } from './intent';
-import { chunkLog } from '../sim-core';
 import type { OnlineSession } from './OnlineSession';
-import type { StartMsg } from './protocol';
+import { OP, type StartMsg } from './protocol';
 import { RemoteSource } from './RemoteSource';
 import { GuestPredictor, PredictedView } from './GuestPredictor';
 import { GuestTickMap } from './inputProof';
@@ -33,6 +32,7 @@ import { applyProjectiles, applySnapshot, captureSnapshot } from './snapshot';
 import { emptyPose } from './SnapshotBuffer';
 import { encodeSnapshot, type Snapshot } from './state';
 import type { Scheduler } from './transport';
+import { chunkForWire } from './wire';
 
 const N = CONFIG.net;
 
@@ -101,6 +101,7 @@ export class OnlineController {
     this.stop();
     this.active = true;
     this.rounds = 0;
+    this.lastSnapTick = -1;
     this.resultSent = false;
     this.snapshots = 0;
     this.lastPresses = pressCounters();
@@ -161,13 +162,22 @@ export class OnlineController {
       this.guestTicks.record(this.lastMappedTick, this.session.remoteInput.played);
     }
     if (this.session.state !== 'playing') return;
-    if (this.game.simTick % N.snapEveryTicks !== 0) return;
+    if (this.game.simTick % N.snapEveryTicks !== 0 || this.game.simTick === this.lastSnapTick) return;
+    this.sendSnapshotNow();
+  };
+
+  /** Sim tick of the last snapshot sent (a forced one at match end must not be sent twice). */
+  private lastSnapTick = -1;
+
+  /** Host: capture and send a snapshot of this tick, with the events recorded since the last one. */
+  private sendSnapshotNow(): void {
     const snap = captureSnapshot(this.game, this.match, this.game.simTick, this.session.remoteInput.lastApplied, this.seats);
     const ev = this.recorder?.take();
     if (ev) snap.ev = ev;
+    this.lastSnapTick = this.game.simTick;
     this.session.sendSnapshot(encodeSnapshot(snap));
     this.snapshots++;
-  };
+  }
 
   /** Guest, every fixed tick: sample the local intent and queue it for the host. */
   private readonly guestTick = (_dt: number, simTick: number): void => {
@@ -276,6 +286,9 @@ export class OnlineController {
     if (!this.active || this.resultSent) return;
     this.resultSent = true;
     const s = winner ? this.seats.indexOf(winner) : -1;
+    // Host: the snapshot carrying matchEnd goes out first. The guest's RESULT waits on it, and if
+    // anything after it costs the socket the guest would otherwise never see the match end.
+    if (this.isHost && this.session.state === 'playing') this.sendSnapshotNow();
     this.session.sendResult({ winnerSeat: s === 0 || s === 1 ? s : null, wins: this.winsBySeat(), rounds: this.rounds });
     this.sendLog();
   }
@@ -290,7 +303,8 @@ export class OnlineController {
     // guest frame each tick played, so the referee can check the guest's inputs (inputProof.ts).
     const guestSeat = 1 - this.session.seat;
     const log = { ...sim.log(), net: { v: 1, guestSeat, guestFrames: this.guestTicks.runs } };
-    this.session.sendLog(chunkLog(JSON.stringify(log), `m${this.game.simSeed ?? 0}`));
+    // Chunked by encoded frame size, under the smallest socket limit (wire.ts, DUEL-ON-002).
+    this.session.sendLog(chunkForWire(JSON.stringify(log), `m${this.game.simSeed ?? 0}`, OP.LOG));
   }
 
   /**
