@@ -20,11 +20,14 @@ export const ARENA = {
   JOIN_TIMEOUT_S: 30,
   RECONNECT_S: 10,
   STALL_S: 10,
-  MAX_PLAY_S: 8 * 60,
+  /** Above the longest legal match (D-W-D-L-D-D, about 514 s): the hub's sproto_arena MAX_PLAY_S. */
+  MAX_PLAY_S: 10 * 60,
   MIN_PLAY_S: 15,
   LINGER_S: 2,
   RESULT_WAIT_S: 5,
   ROUNDS_TO_WIN: 2,
+  /** Round n can't be reported sooner than n * MIN_ROUND_S after START. */
+  MIN_ROUND_S: 2,
   WIN_TICKETS: 20,
 } as const;
 
@@ -249,10 +252,17 @@ export class FakeArenaMatch {
         const r = asRound(parseJson(data));
         if (!r) return;
         const prev = this.rounds[this.rounds.length - 1];
-        const wins = prev ? [...prev.wins] : [0, 0];
-        if (r.winnerSeat !== null) wins[r.winnerSeat]++;
-        const sinceTicks = this.tick - (prev ? prev.tick : this.startedTick);
-        if (r.round !== this.rounds.length + 1 || wins[0] !== r.wins[0] || wins[1] !== r.wins[1] || sinceTicks < 2 * ARENA.TICK_RATE) this.implausible = true;
+        // A re-join resend of the last ROUND is ignored.
+        if (prev && r.round === prev.round && r.winnerSeat === prev.winnerSeat && r.wins[0] === prev.wins[0] && r.wins[1] === prev.wins[1]) return;
+        // ROUNDs may be missing (dropped across a reconnect): a gap is allowed when the wins gained
+        // fit the rounds skipped and include this round's winner.
+        const gap = r.round - (prev ? prev.round : 0);
+        const pw = prev ? prev.wins : [0, 0];
+        const g0 = r.wins[0] - pw[0], g1 = r.wins[1] - pw[1];
+        let fits = Number.isInteger(r.round) && gap >= 1 && g0 >= 0 && g1 >= 0 && g0 + g1 <= gap &&
+          (r.winnerSeat === null ? g0 + g1 <= gap - 1 : (r.winnerSeat === 0 ? g0 : g1) >= 1);
+        if (fits && gap === 1) fits = r.winnerSeat === null ? g0 + g1 === 0 : g0 + g1 === 1;
+        if (!fits || this.tick - this.startedTick < r.round * ARENA.MIN_ROUND_S * ARENA.TICK_RATE) this.implausible = true;
         this.rounds.push({ ...r, tick: this.tick });
         return;
       }
@@ -309,11 +319,35 @@ export class FakeArenaMatch {
     const same = a.winnerSeat === b.winnerSeat && a.wins[0] === b.wins[0] && a.wins[1] === b.wins[1] && a.rounds === b.rounds;
     if (!same) return this.finish('disputed', null, 'results_differ');
     if (a.winnerSeat === null) return this.finish('draw', null, 'draw');
-    const last = this.rounds[this.rounds.length - 1];
-    const consistent = !this.implausible && a.wins[a.winnerSeat] === ARENA.ROUNDS_TO_WIN && a.rounds === this.rounds.length &&
-      !!last && last.wins[0] === a.wins[0] && last.wins[1] === a.wins[1];
-    if (!consistent || this.elapsedS() < ARENA.MIN_PLAY_S) return this.finish('disputed', null, 'implausible');
+    if (!this.legalEnd(a) || this.elapsedS() < ARENA.MIN_PLAY_S) return this.finish('disputed', null, 'implausible');
     this.finish('verified', a.winnerSeat, 'agreed');
+  }
+
+  /**
+   * The RESULT is a legal end (sim-core world.ts nextRound): the winner reached ROUNDS_TO_WIN, or a
+   * second drawn round in a row ended it with the winner ahead (the stale rule, W-D-D is 1-0). Every
+   * ROUND that arrived agrees with it; a missing one is not held against agreeing RESULTs, but at
+   * least one must have arrived. Same rules as the hub's sproto_arena legalEnd.
+   */
+  private legalEnd(r: ResultMsg): boolean {
+    const w = r.winnerSeat as 0 | 1;
+    const ww = r.wins[w], lw = r.wins[1 - w];
+    const draws = r.rounds - ww - lw;
+    if (r.rounds < 1 || draws < 0 || !this.rounds.length || this.implausible) return false;
+    const decisive = ww === ARENA.ROUNDS_TO_WIN && lw < ARENA.ROUNDS_TO_WIN;
+    const stale = ww > lw && ww < ARENA.ROUNDS_TO_WIN && draws >= 2;
+    if (stale) {
+      for (let k = r.rounds - 1; k <= r.rounds; k++) {
+        const d = this.rounds.find((x) => x.round === k);
+        if (d && d.winnerSeat !== null) return false;
+      }
+    } else if (!decisive) return false;
+    for (const rec of this.rounds) {
+      if (rec.round > r.rounds || rec.wins[0] > r.wins[0] || rec.wins[1] > r.wins[1]) return false;
+      if (r.wins[0] - rec.wins[0] + r.wins[1] - rec.wins[1] > r.rounds - rec.round) return false;
+      if (rec.round === r.rounds && (rec.wins[0] !== r.wins[0] || rec.wins[1] !== r.wins[1])) return false;
+    }
+    return true;
   }
 
   private finish(status: OutcomeMsg['status'], winnerSeat: 0 | 1 | null, reason: string): void {

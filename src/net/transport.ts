@@ -196,10 +196,12 @@ const peerOf = (p: RealtimePresence | null): NetPeer | null => (p ? { userId: p.
 
 /**
  * Messages that settle a match or answer a prompt: the SDK queues these while the socket is
- * reconnecting and sends them after the re-join (hub-sdk 0.12.0), instead of dropping them. Live
- * traffic (INPUT, SNAPSHOT, PING, SIGNAL) is not queued: it would be stale once the socket is back.
+ * reconnecting and sends them after the re-join (hub-sdk 0.12.0), instead of dropping them. ROUND is
+ * settlement data too: the referee checks RESULT against the ROUNDs, so a dropped one voided the
+ * match (DUEL-003). Live traffic (INPUT, SNAPSHOT, PING, SIGNAL) is not queued: it would be stale
+ * once the socket is back.
  */
-const QUEUED_OPS: ReadonlySet<number> = new Set([OP.RESULT, OP.FORFEIT, OP.LOG, OP.ACCEPT, OP.DECLINE, OP.REMATCH]);
+const QUEUED_OPS: ReadonlySet<number> = new Set([OP.ROUND, OP.RESULT, OP.FORFEIT, OP.LOG, OP.ACCEPT, OP.DECLINE, OP.REMATCH]);
 
 /** NetTransport over a hub-sdk MatchHandle (Contract C9). */
 export class HubRealtimeTransport implements NetTransport {
