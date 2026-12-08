@@ -137,6 +137,8 @@ export default defineConfig(({ mode }) => ({
   test: {
     // Agent worktrees and QA snapshots are copies of the repo: never collect their tests.
     exclude: ['**/node_modules/**', '**/.claude/**', '**/.qa-build/**', '**/dist/**'],
+    // Lets each worker's event loop turn between tests (DUEL-014): see src/testSetup.ts.
+    setupFiles: ['src/testSetup.ts'],
   },
   server: {
     port: 5173,
