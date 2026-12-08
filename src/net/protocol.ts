@@ -41,7 +41,8 @@ export const OP = {
   /**
    * Host -> server: one chunk of the match's input log (src/sim-core, docs/SERVER-SIM.md), sent after
    * RESULT or FORFEIT so the referee can replay the match. Body `{ c: '<id>:<i>:<n>:<part>' }`, each
-   * at most CHUNK_BYTES; reassemble with DuelSim.joinChunks. Opcode 25 is past the matchmaking ops
+   * frame within SOCKET_LIMIT_BYTES once encoded (src/net/wire.ts chunkForWire); reassemble with
+   * DuelSim.joinChunks. The hub does not read it yet (it has no Duel sim). Opcode 25 is past the matchmaking ops
    * (accept, decline, found, rematch). A server that does not know it ignores it.
    */
   LOG: 25,

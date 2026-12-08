@@ -860,3 +860,63 @@ describe('OnlineSession input proof', () => {
     expect(relayed.some((f) => f.tick > last)).toBe(true);
   });
 });
+
+/** The referee mirror's round rules, kept in step with the hub's sproto_arena (DUEL-001, DUEL-003, DUEL-012). */
+describe('referee round rules', () => {
+  async function agree(rounds: { round: number; winnerSeat: 0 | 1 | null; wins: [number, number] }[], result: ResultMsg, gapMs = 10_000) {
+    const env = await playing();
+    const { clock, a, b } = env;
+    let t = 0;
+    const stream = () => {
+      t++;
+      a.sendSnapshot(encodeSnapshot(snap(t)));
+      b.queueInput(frame(t));
+    };
+    for (const r of rounds) {
+      await run(clock, gapMs, [a, b], stream);
+      a.sendRound({ ...r, reason: r.winnerSeat === null ? 'time' : 'ko' });
+    }
+    await run(clock, 200, [a, b], stream);
+    a.sendResult(result);
+    b.sendResult(result);
+    await run(clock, 300, [a, b], stream);
+    return { ...env, outcome: a.outcome };
+  }
+
+  it('1-0 after two drawn rounds (the stale rule) is verified, not implausible', async () => {
+    const { outcome } = await agree([
+      { round: 1, winnerSeat: 0, wins: [1, 0] },
+      { round: 2, winnerSeat: null, wins: [1, 0] },
+      { round: 3, winnerSeat: null, wins: [1, 0] },
+    ], { winnerSeat: 0, wins: [1, 0], rounds: 3 });
+    expect(outcome?.status).toBe('verified');
+    expect(outcome?.winnerSeat).toBe(0);
+  });
+
+  it('1-0 that did not end on two draws is still implausible', async () => {
+    const { outcome } = await agree([
+      { round: 1, winnerSeat: 0, wins: [1, 0] },
+      { round: 2, winnerSeat: null, wins: [1, 0] },
+    ], { winnerSeat: 0, wins: [1, 0], rounds: 2 });
+    expect(outcome?.reason).toBe('implausible');
+  });
+
+  it('a ROUND lost across a reconnect does not void agreeing results', async () => {
+    const { outcome } = await agree([
+      { round: 2, winnerSeat: 0, wins: [2, 0] },
+    ], { winnerSeat: 0, wins: [2, 0], rounds: 2 }, 20_000);
+    expect(outcome?.status).toBe('verified');
+  });
+
+  it('the longest legal match (D-W-D-L-D-D, about 514 s) ends in its result, not max_play', async () => {
+    const { outcome } = await agree([
+      { round: 1, winnerSeat: null, wins: [0, 0] },
+      { round: 2, winnerSeat: 0, wins: [1, 0] },
+      { round: 3, winnerSeat: null, wins: [1, 0] },
+      { round: 4, winnerSeat: 1, wins: [1, 1] },
+      { round: 5, winnerSeat: null, wins: [1, 1] },
+      { round: 6, winnerSeat: null, wins: [1, 1] },
+    ], { winnerSeat: null, wins: [1, 1], rounds: 6 }, 86_000);
+    expect(outcome?.status).toBe('draw');
+  }, 60_000);
+});

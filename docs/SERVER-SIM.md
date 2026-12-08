@@ -30,8 +30,8 @@ DuelSim.replay(log) -> { ok, error?, simVersion, winnerSeat: 0|1|null, wins: [n,
   `endHash` is always present.
 - `bossId` strings: `sahil`, `obama`, `broccoli`, `agent`, `tinubu`.
 - The seed is server-issued and travels in the log (online: the `OP_START` seed).
-- Targets: a full match replays in under 50 ms; a log is sent in socket chunks of at most 4096
-  bytes. A duel log stays under 16 KB; a boss-fight log does not (see Sizes: allow 64 KB). The
+- Targets: a full match replays in under 50 ms; a log is sent in socket chunks whose encoded
+  frame is at most 4096 bytes (`src/net/wire.ts`). A duel log stays under 16 KB; a boss-fight log does not (see Sizes: allow 64 KB). The
   client and the bundle enforce no size limit themselves: `replay` bounds a log by ticks
   (`MAX_TICKS`, 45 minutes), and the hub should cap the bytes it accepts.
 - CI fails if the bundle changes without its version header changing.
@@ -90,9 +90,12 @@ are 4.8 KB (11 500 ticks, 3.2 minutes) to 27.6 KB (80 300 ticks, 22.3 minutes, t
 1.2 to 1.6 KB a minute, and a fight that uses both checkpoints and runs to its caps can be longer
 still. A hub limit of 16 KB rejects honest boss fights, and 32 KB is too close to the longest golden:
 allow 64 KB. At the bot's rate the 45-minute tick bound is about 56 to 68 KB; people press less than
-the bot, but that has not been measured, so size the limit from the bot. `chunkLog(json, id)` splits a log into socket messages of at most 4096 bytes
+the bot, but that has not been measured, so size the limit from the bot. `chunkLog(json, id)` splits a log into parts of at most 4096 characters
 (`id:i:n:part`), and `joinChunks` reassembles them in any order (both are exported by the bundle
-too).
+too). The online client does not send `chunkLog`'s parts: hub-sdk base64-encodes each message inside
+a `match_data_send` frame, so a 4096-character part is about 5.5 KB on the socket, over the dev/QA
+limit of 4096 bytes (Nakama closes the socket with 1009). It sends `chunkForWire` parts instead
+(`src/net/wire.ts`, same `id:i:n:part` format), sized so each encoded frame fits 4096 bytes.
 
 ## Calling replay() on the hub
 

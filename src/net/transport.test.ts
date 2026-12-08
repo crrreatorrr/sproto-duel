@@ -19,7 +19,8 @@ describe('HubRealtimeTransport over a reconnect', () => {
   it('queues the messages that settle a match, so a reconnect cannot drop them', () => {
     const { handle, sends } = fakeHandle();
     const t = new HubRealtimeTransport(handle);
-    for (const op of [OP.RESULT, OP.FORFEIT, OP.LOG, OP.ACCEPT, OP.DECLINE, OP.REMATCH]) t.send(op, '{}');
+    // ROUND is settlement data too: the referee checks the RESULT against the ROUNDs (DUEL-003).
+    for (const op of [OP.ROUND, OP.RESULT, OP.FORFEIT, OP.LOG, OP.ACCEPT, OP.DECLINE, OP.REMATCH]) t.send(op, '{}');
     expect(sends.every((s) => s.queue)).toBe(true);
   });
 
