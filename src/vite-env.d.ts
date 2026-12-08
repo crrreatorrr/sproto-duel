@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  /** Nakama HTTP origin. Unset or empty in a build: the page's own origin. Unset under `vite dev`: `http://127.0.0.1:7350`. */
   readonly VITE_NAKAMA_URL?: string;
   readonly VITE_NAKAMA_SERVER_KEY?: string;
   /** Absolute hub page in production (`https://<domain>/hub`). Dev default is `/hub/`. */
