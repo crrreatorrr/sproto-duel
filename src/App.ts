@@ -14,6 +14,7 @@ import { DEFAULT_SKIN, SKINS, getSelectedSkin, setSelectedSkin, skinDef, skinSca
 import { MODELS } from './assets/manifest';
 import { BOSSES, bossDisplayName, type BossDef } from './campaign/levels';
 import { DoubleTap } from './core/DoubleTap';
+import { awayNotice, stallForfeit, STALL_FORFEIT, STAY_HINT, watchAway } from './core/onlineAway';
 import { events } from './core/events';
 import { bindRumble, connectedPadIndices, GamepadInput, padsHolding, rewardLabels, spellLabels } from './core/Gamepad';
 import { bossModelKeys, nearestStanding, type Game } from './core/Game';
@@ -287,6 +288,8 @@ export class App {
     this.toMenu();
     // Progress arrived from the hub account's cloud save or another tab.
     campaign.subscribe(() => this.progressChanged());
+    // A hidden tab stops the game loop, and the referee forfeits a stalled online seat (DUEL-011).
+    if (typeof document !== 'undefined') watchAway(document, () => performance.now(), () => this.inOnlineFight(), (s) => this.backFromAway(s));
   }
 
   /**
@@ -829,7 +832,10 @@ export class App {
   private onRematch(s: OnlineSession, m: RematchStateMsg): void {
     if (s !== this.onlineSession) return;
     if (m.phase === 'closed') {
-      this.openOnline(m.reason === 'rematch_timeout' ? 'Rematch timed out.' : 'Rematch declined.');
+      const why = m.reason === 'rematch_timeout' ? 'Rematch timed out.' : 'Rematch declined.';
+      // Away past the whole rematch window, the results were never seen: say why the duel was lost.
+      const lost = stallForfeit(this.onlineOutcome, s.seat, s.isHost);
+      this.openOnline(lost ? `${lost}. ${why}` : why);
       return;
     }
     if (m.phase === 'started') return;
@@ -907,6 +913,26 @@ export class App {
     ctl.begin(start);
     this.hud.setNames(['You', start.names[1 - start.seat] || 'Opponent']);
     this.beginMatch(null, ONLINE, !s.isHost, start);
+    this.menus.toast(STAY_HINT.title, STAY_HINT.sub);
+  }
+
+  /** An online fight is on screen (playing, or the online pause menu, where the match runs on). */
+  private inOnlineFight(): boolean {
+    return this.mode === 'online' && this.onlineSession !== null && (this.state === 'playing' || this.state === 'paused');
+  }
+
+  /**
+   * Back on the tab after hiding it during an online fight: the game loop stopped meanwhile, so say
+   * what that cost. A forfeit that arrived while away also shows on the results and the online menu.
+   */
+  private backFromAway(awayS: number): void {
+    const s = this.onlineSession;
+    if (!s || this.mode !== 'online') return;
+    if (stallForfeit(this.onlineOutcome, s.seat, s.isHost)) this.menus.toast(STALL_FORFEIT.title, STALL_FORFEIT.sub);
+    else if (!this.onlineOutcome && this.inOnlineFight()) {
+      const n = awayNotice(awayS);
+      this.menus.toast(n.title, n.sub);
+    }
   }
 
   /** The server's verdict, shown on the results. Online stakes are 0 Tickets; the client does not mint. */
@@ -948,7 +974,7 @@ export class App {
       case 'verified':
         return `Confirmed · ${stake}`;
       case 'forfeit':
-        return won ? `Opponent left, you win · ${stake}` : `Forfeited · ${stake}`;
+        return won ? `Opponent left, you win · ${stake}` : `${(s && stallForfeit(o, s.seat, s.isHost)) ?? 'Forfeited'} · ${stake}`;
       case 'disputed':
         return `Disputed: the two results did not match · ${stake}`;
       case 'draw':
