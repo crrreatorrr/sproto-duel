@@ -3,6 +3,74 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Boot guard (QA DUEL-016). main.ts installs the real crash guard, but only once the entry chunk
+      and its static imports (the `three` vendor chunk) have loaded: if one fails, that code never
+      runs and the page stayed blank. This classic inline script depends on nothing the bundle
+      provides. Until main.ts calls sprotoBootGuard.done(), a script or module preload that fails to
+      load, or an uncaught error, shows a Reload message; so does a boot still not started after 45 s
+      (cleared if it then starts). It must stay before the module script and preloads Vite adds.
+    -->
+    <script id="boot-guard">
+      (function () {
+        var started = false;
+        var shown = null;
+        function show(kind) {
+          if (started || !document.body || (shown && shown !== 'slow')) return;
+          var old = document.getElementById('boot-fail');
+          if (old) old.remove();
+          shown = kind;
+          var box = document.createElement('div');
+          box.id = 'boot-fail';
+          box.setAttribute('role', 'alertdialog');
+          box.setAttribute('aria-labelledby', 'boot-fail-title');
+          box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;'
+            + 'max-width:min(420px,90vw);padding:24px 28px;border-radius:12px;background:#151225;color:#f2eefc;'
+            + 'border:1px solid #5b4b8a;box-shadow:0 12px 40px rgba(0,0,0,.6);font:16px/1.45 system-ui,sans-serif;text-align:center';
+          var title = document.createElement('h2');
+          title.id = 'boot-fail-title';
+          title.style.cssText = 'margin:0 0 8px;font-size:20px;letter-spacing:.06em;text-transform:uppercase';
+          title.textContent = kind === 'slow' ? 'Still loading' : 'Something broke';
+          var note = document.createElement('p');
+          note.style.cssText = 'margin:0 0 16px;opacity:.85';
+          note.textContent = kind === 'slow'
+            ? 'Sproto Duel is taking longer than usual to load. Check your connection, or reload.'
+            : 'Sproto Duel could not load. Check your connection and reload the page.';
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'Reload';
+          button.style.cssText = 'padding:8px 22px;border-radius:8px;border:0;background:#8f6bff;color:#fff;font:inherit;font-weight:700;cursor:pointer';
+          button.onclick = function () { location.reload(); };
+          box.appendChild(title);
+          box.appendChild(note);
+          box.appendChild(button);
+          document.body.appendChild(box);
+        }
+        function isCode(el) {
+          if (!el || !el.tagName) return false;
+          var tag = el.tagName.toUpperCase();
+          return tag === 'SCRIPT' || (tag === 'LINK' && /(^|\s)modulepreload(\s|$)/i.test(el.getAttribute('rel') || ''));
+        }
+        // Capture: a failed fetch fires a non-bubbling `error` at the element; uncaught errors reach window.
+        // A target with no tag is the window (an uncaught error); of elements, only code counts.
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (!t || !t.tagName || isCode(t)) show('fail');
+        }, true);
+        window.addEventListener('unhandledrejection', function () { show('fail'); });
+        var slow = setTimeout(function () { show('slow'); }, 45000);
+        window.sprotoBootGuard = {
+          done: function () {
+            started = true;
+            clearTimeout(slow);
+            if (shown === 'slow') {
+              var box = document.getElementById('boot-fail');
+              if (box) box.remove();
+            }
+          },
+        };
+      })();
+    </script>
     <title>Sproto Duel</title>
     <!-- No icon file yet: an empty one stops the browser asking for /favicon.ico (a 404 at every boot). -->
     <link rel="icon" href="data:," />

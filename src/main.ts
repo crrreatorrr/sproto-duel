@@ -15,6 +15,8 @@ import { showCrashPanel } from './ui/CrashPanel';
 // Uncaught errors and rejections share the loop's counter; the panel opens once the game pauses.
 crashGuard.install(window, document);
 crashGuard.onFatal((report) => showCrashPanel(report));
+// The entry chunk and its static imports loaded: index.html's inline boot guard steps aside.
+(window as { sprotoBootGuard?: { done(): void } }).sprotoBootGuard?.done();
 
 async function boot() {
   const container = document.getElementById('game')!;
