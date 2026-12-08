@@ -2,6 +2,7 @@ import { createHubSdk, HubSdkError, type HubRealtime, type HubSdk, type InitResu
 import { HUB_EXIT_SLUG, HUB_GAME_ID, TICKETS_PER_VERSE } from './config';
 import { openGuestRealtime } from './guestSession';
 import { planDuelWin, type DuelWin } from './report';
+import { nakamaUrl } from './nakamaUrl';
 import { pageServerKey } from './serverKey';
 
 export interface HubStatus {
@@ -402,11 +403,6 @@ export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS):
     clearTimeout(timer);
   }
   return link;
-}
-
-/** Nakama's HTTP origin (VITE_NAKAMA_URL; the compose default in dev). */
-function nakamaUrl(): string {
-  return (import.meta.env.VITE_NAKAMA_URL || 'http://127.0.0.1:7350').replace(/\/$/, '');
 }
 
 function createBrowserSdk(): HubSdk {
