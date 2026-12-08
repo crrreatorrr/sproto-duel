@@ -135,8 +135,12 @@ export default defineConfig(({ mode }) => ({
     },
   },
   test: {
-    // Agent worktrees and QA snapshots are copies of the repo: never collect their tests.
+    // Every test lives next to its code under src/. Agent worktrees, QA snapshots and ad-hoc probe
+    // folders (qa-probes/ and the like) are copies or scratch: never collect their tests.
+    include: ['src/**/*.test.ts'],
     exclude: ['**/node_modules/**', '**/.claude/**', '**/.qa-build/**', '**/dist/**'],
+    // Lets each worker's event loop turn between tests (DUEL-014): see src/testSetup.ts.
+    setupFiles: ['src/testSetup.ts'],
   },
   server: {
     port: 5173,
