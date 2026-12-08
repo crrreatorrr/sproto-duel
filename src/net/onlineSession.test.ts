@@ -96,7 +96,7 @@ describe('OnlineSession with FakeArenaServer', () => {
     expect(a.state).toBe('rematch');
     expect(b.state).toBe('rematch');
     expect(a.outcome?.status).toBe('verified');
-    expect(b.outcome?.paid).toEqual({ alice: 20 });
+    expect(b.outcome?.paid).toEqual({}) // online wins mint no Tickets, as on the hub (DUEL-017);
     expect(server.payouts).toHaveLength(1);
     // A repeat RESULT after the outcome changes nothing.
     expect(server.matches[0]?.phase ?? 'done').toBe('done');
@@ -145,7 +145,7 @@ describe('OnlineSession with FakeArenaServer', () => {
     expect(a.outcome?.status).toBe('forfeit');
     expect(a.outcome?.winnerSeat).toBe(0);
     expect(a.state).toBe('ended');
-    expect(server.payouts).toEqual([{ matchId: expect.any(String), userId: 'alice', amount: 20 }]);
+    expect(server.payouts).toEqual([{ matchId: expect.any(String), userId: 'alice', amount: 0 }]);
   });
 
   it('a guest that stops sending input forfeits (stall)', async () => {
@@ -566,7 +566,7 @@ describe('online never earns', () => {
     await verified(win, 0);
     expect(win.a.outcome?.status).toBe('verified');
     expect(win.a.outcome?.winnerSeat).toBe(0);
-    expect(win.a.outcome?.paid).toEqual({ alice: 20 });
+    expect(win.a.outcome?.paid).toEqual({});
     await charge(link, win.a.outcome!, toast);
     quiet();
 
@@ -594,7 +594,7 @@ describe('online never earns', () => {
     await verified(forfeited, 0);
     expect(forfeited.a.outcome?.status).toBe('verified');
     expect(forfeited.a.outcome?.winnerSeat).toBe(0);
-    expect(forfeited.a.outcome?.paid).toEqual({ alice: 20 });
+    expect(forfeited.a.outcome?.paid).toEqual({});
     await charge(link, forfeited.a.outcome!, toast);
     quiet();
   }, 30_000);

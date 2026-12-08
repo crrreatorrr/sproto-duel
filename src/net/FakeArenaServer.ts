@@ -28,7 +28,11 @@ export const ARENA = {
   ROUNDS_TO_WIN: 2,
   /** Round n can't be reported sooner than n * MIN_ROUND_S after START. */
   MIN_ROUND_S: 2,
-  WIN_TICKETS: 20,
+  /**
+   * Tickets for an online win: none, as on the hub (sproto_arena PVP_WIN_TICKETS = 0). The hub's
+   * outcome always carries an empty `paid`; a recorded win only counts on the sproto_wins board.
+   */
+  WIN_TICKETS: 0,
 } as const;
 
 interface Player {
@@ -354,9 +358,10 @@ export class FakeArenaMatch {
     if (this.phase === 'done') return;
     const paid: Record<string, number> = {};
     const pays = status === 'verified' || (status === 'forfeit' && this.elapsedS() >= ARENA.MIN_PLAY_S && this.rounds.length >= 1);
+    // A recorded result (the hub's result row and sproto_wins count). Like the hub, nothing goes in
+    // `paid`: online wins mint no Tickets (QA DUEL-017).
     if (pays && winnerSeat !== null) {
       const uid = this.players[winnerSeat].user.userId;
-      paid[uid] = ARENA.WIN_TICKETS;
       this.server.payouts.push({ matchId: this.id, userId: uid, amount: ARENA.WIN_TICKETS });
     }
     this.outcome = { status, winnerSeat, reason, paid };
@@ -425,6 +430,7 @@ export class FakeArenaMatch {
 export class FakeArenaServer {
   nextId = 1;
   readonly matches: FakeArenaMatch[] = [];
+  /** Recorded (counted) wins, one per match; `amount` is ARENA.WIN_TICKETS, 0 as on the hub. */
   readonly payouts: { matchId: string; userId: string; amount: number }[] = [];
   private queue: { user: NetPeer; resolve: (t: NetTransport) => void }[] = [];
   private running = false;
