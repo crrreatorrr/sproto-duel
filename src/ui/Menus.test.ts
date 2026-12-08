@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Menus, loadSettings, type MenuHandlers, type ResultData } from './Menus';
+import { Menus, loadSettings, saveSettings, type MenuHandlers, type ResultData } from './Menus';
 
 /**
  * Server and hub strings (opponent names, reasons, room codes) reach the menus. They must render as
@@ -211,6 +211,49 @@ describe('Quick Duel difficulty select', () => {
   it('falls back to Apprentice on a bad saved value', () => {
     localStorage.setItem('arcane-duel-settings', JSON.stringify({ quickDifficulty: 'nightmare', difficulty: 'hard' }));
     expect(loadSettings().quickDifficulty).toBe('easy');
+  });
+
+  it('falls back per field on wrong-typed or out-of-range saved settings', () => {
+    const defaults = loadSettings();
+    localStorage.setItem('arcane-duel-settings', JSON.stringify({
+      sensitivity: 'fast', invertY: 'yes', master: null, music: 7, sfx: -1, bloom: 1, shadows: 'false',
+      padSensitivity: Number.MAX_VALUE, padInvertY: {}, aimAssist: '0.5', rumble: [], quickDifficulty: 'hard',
+    }));
+    const s = loadSettings();
+    // Wrong types take the default; numbers outside the Settings sliders are clamped into them.
+    expect(s.sensitivity).toBe(defaults.sensitivity);
+    expect(s.invertY).toBe(defaults.invertY);
+    expect(s.master).toBe(defaults.master);
+    expect(s.music).toBe(1);
+    expect(s.sfx).toBe(0);
+    expect(s.bloom).toBe(defaults.bloom);
+    expect(s.shadows).toBe(defaults.shadows);
+    expect(s.padSensitivity).toBe(2.5);
+    expect(s.padInvertY).toBe(defaults.padInvertY);
+    expect(s.aimAssist).toBe(defaults.aimAssist);
+    expect(s.rumble).toBe(defaults.rumble);
+    // Good values next to bad ones are kept.
+    expect(s.quickDifficulty).toBe('hard');
+    for (const [key, value] of Object.entries(s)) {
+      if (typeof defaults[key as keyof typeof defaults] === 'number') expect(Number.isFinite(value), key).toBe(true);
+    }
+  });
+
+  it('keeps good saved settings and ignores unknown keys and non-object saves', () => {
+    localStorage.setItem('arcane-duel-settings', JSON.stringify({ sensitivity: 1.7, invertY: true, bloom: false, extra: 'x', difficulty: 'hard', practiceDone: true }));
+    const s = loadSettings();
+    expect(s.sensitivity).toBe(1.7);
+    expect(s.invertY).toBe(true);
+    expect(s.bloom).toBe(false);
+    expect('extra' in s).toBe(false);
+    expect('difficulty' in s).toBe(false);
+    // The campaign's device copy still reads a legacy practiceDone from this key: it survives a save.
+    saveSettings(s);
+    expect(JSON.parse(localStorage.getItem('arcane-duel-settings')!).practiceDone).toBe(true);
+    for (const raw of ['[1,2]', '"fast"', 'null', '{bad json']) {
+      localStorage.setItem('arcane-duel-settings', raw);
+      expect(Number.isFinite(loadSettings().sensitivity), raw).toBe(true);
+    }
   });
 
   it('keeps settings, help and loadout reachable from the launcher', () => {

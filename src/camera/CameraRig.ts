@@ -52,9 +52,12 @@ export class CameraRig {
   }
 
   rotate(dx: number, dy: number): void {
-    this.yaw -= dx * this.sensitivity;
-    this.pitch -= dy * this.sensitivity * (this.invertY ? -1 : 1);
-    this.pitch = clamp(this.pitch, C.minPitch, C.maxPitch);
+    const turnYaw = dx * this.sensitivity;
+    const turnPitch = dy * this.sensitivity * (this.invertY ? -1 : 1);
+    // A non-finite turn (a corrupt sensitivity, a bad delta) would make the camera NaN for good: a
+    // black screen and no movement (QA DUEL-006). Drop that axis instead.
+    if (Number.isFinite(turnYaw)) this.yaw -= turnYaw;
+    if (Number.isFinite(turnPitch)) this.pitch = clamp(this.pitch - turnPitch, C.minPitch, C.maxPitch);
   }
 
   /** Point the camera at a target instantly (round start). */

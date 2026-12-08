@@ -54,6 +54,46 @@ const DIFFICULTY_BLURB: Record<Difficulty, string> = {
 
 const STORAGE_KEY = 'arcane-duel-settings';
 
+type NumericSetting = 'sensitivity' | 'master' | 'music' | 'sfx' | 'padSensitivity' | 'aimAssist';
+
+/** The Settings sliders' ranges. A saved number outside one is clamped into it. */
+const SLIDERS: Record<NumericSetting, { min: number; max: number; step: number }> = {
+  master: { min: 0, max: 1, step: 0.05 },
+  music: { min: 0, max: 1, step: 0.05 },
+  sfx: { min: 0, max: 1, step: 0.05 },
+  sensitivity: { min: 0.3, max: 2.5, step: 0.05 },
+  padSensitivity: { min: 0.3, max: 2.5, step: 0.05 },
+  aimAssist: { min: 0, max: 1.5, step: 0.05 },
+};
+
+/**
+ * Checks a saved settings object field by field against the defaults: a number must be finite
+ * (clamped to its slider), a toggle a boolean, the rival one of the three. Anything else, and any
+ * key the game doesn't know, falls back to the default. A wrong-typed `sensitivity` used to reach
+ * the camera as NaN (QA DUEL-006: black screen, no movement).
+ */
+function sanitizeSettings(saved: unknown, defaults: Settings): Settings {
+  const out: Settings = { ...defaults };
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return out;
+  const src = saved as Record<string, unknown>;
+  const set = out as unknown as Record<string, unknown>;
+  for (const key of Object.keys(defaults) as (keyof Settings)[]) {
+    const value = src[key];
+    if (key === 'quickDifficulty') {
+      if (DIFFICULTY_ORDER.includes(value as Difficulty)) out.quickDifficulty = value as Difficulty;
+    } else if (typeof defaults[key] === 'boolean') {
+      if (typeof value === 'boolean') set[key] = value;
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      const range = SLIDERS[key as NumericSetting];
+      set[key] = range ? Math.min(range.max, Math.max(range.min, value)) : value;
+    }
+  }
+  // A legacy `practiceDone` rides along untouched: the campaign's device copy still reads it from
+  // this key (campaign/progress.ts readLegacyProgress), and saveSettings writes the object back.
+  if (src.practiceDone === true) set.practiceDone = true;
+  return out;
+}
+
 export function loadSettings(): Settings {
   const defaults: Settings = {
     sensitivity: 1,
@@ -75,11 +115,9 @@ export function loadSettings(): Settings {
       // Older saves carried a `difficulty` from before the single Rival; the choice now lives in
       // `quickDifficulty` and starts at Apprentice. `practiceDone` moved into the campaign's progress
       // store (it is progress, kept per hub account); an old value stays in the save untouched for
-      // the device copy to read.
-      const { difficulty: _legacy, ...saved } = JSON.parse(raw) as Partial<Settings> & { difficulty?: unknown };
-      const out = { ...defaults, ...saved };
-      if (!DIFFICULTY_ORDER.includes(out.quickDifficulty)) out.quickDifficulty = defaults.quickDifficulty;
-      return out;
+      // the device copy to read. sanitizeSettings keeps the known keys (and `practiceDone`) only,
+      // so `difficulty` is dropped there.
+      return sanitizeSettings(JSON.parse(raw), defaults);
     }
   } catch {
     // Storage unavailable (private mode, blocked): defaults are fine.
@@ -1173,18 +1211,21 @@ export class Menus {
     const st = this.settings;
     const percent = (key: string) => ['master', 'music', 'sfx'].includes(key);
     const format = (key: string, value: number) => percent(key) ? `${Math.round(value * 100)}%` : `${Number(value.toFixed(2))}×`;
-    const slider = (key: keyof Settings, label: string, min: number, max: number, step: number) => `
+    const slider = (key: NumericSetting, label: string) => {
+      const { min, max, step } = SLIDERS[key];
+      return `
       <label class="setting rune-slider"><span>${label}</span>
         <input type="range" min="${min}" max="${max}" step="${step}" value="${st[key]}" data-key="${key}">
         <output>${format(key, Number(st[key]))}</output></label>`;
+    };
     const toggle = (key: keyof Settings, label: string) => `<label class="setting toggle"><span>${label}</span>
       <input type="checkbox" data-key="${key}" ${st[key] ? 'checked' : ''}><i></i></label>`;
     const known = this.h.savedSpells().size;
     const categories = {
-      Audio: slider('master', 'Master volume', 0, 1, 0.05) + slider('music', 'Music', 0, 1, 0.05) + slider('sfx', 'Effects', 0, 1, 0.05),
-      Controls: slider('sensitivity', 'Mouse sensitivity', 0.3, 2.5, 0.05) + toggle('invertY', 'Invert mouse Y')
-        + slider('padSensitivity', 'Controller sensitivity', 0.3, 2.5, 0.05) + toggle('padInvertY', 'Invert controller Y')
-        + slider('aimAssist', 'Aim assist', 0, 1.5, 0.05) + toggle('rumble', 'Vibration')
+      Audio: slider('master', 'Master volume') + slider('music', 'Music') + slider('sfx', 'Effects'),
+      Controls: slider('sensitivity', 'Mouse sensitivity') + toggle('invertY', 'Invert mouse Y')
+        + slider('padSensitivity', 'Controller sensitivity') + toggle('padInvertY', 'Invert controller Y')
+        + slider('aimAssist', 'Aim assist') + toggle('rumble', 'Vibration')
         + '<button class="sheet-action" data-sys="controls">Controller bindings &amp; dead zone</button>',
       Display: toggle('bloom', 'Bloom') + toggle('shadows', 'Shadows') + (fullscreenSupported()
         ? `<button class="sheet-action" data-sys="fullscreen" aria-pressed="${isFullscreen()}">Full screen <span data-fs-state>${isFullscreen() ? 'On' : 'Off'}</span></button>` : ''),
