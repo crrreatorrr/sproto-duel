@@ -1,0 +1,73 @@
+# The slow checks that play the real client in Chromium, which ci.yml leaves out (QA DUEL-015):
+# the in-browser harness (`npm run qa:headless`, every scenario under SwiftShader, split in shards)
+# and the game -> server bundle end to end (scripts/check-game-sim-e2e.mjs). Nightly and on demand,
+# so pull requests stay fast. A red run here is a report, not a merge gate: some scenarios are known
+# to fail headless (README, next to `npm run qa:headless`).
+name: Nightly
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    name: harness shard ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # qa-headless.mjs drives Chrome over CDP itself (CHROME_BIN, default google-chrome, which the
+      # ubuntu runner image ships).
+      - name: In-browser harness
+        run: npm run qa:headless
+        env:
+          QA_SHARD: ${{ matrix.shard }}/4
+          QA_TIMEOUT_MS: '6000000'
+
+  game-sim-e2e:
+    name: game to server bundle e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      # A Quick Duel and a boss fight played in the real client: their input logs must replay on
+      # dist/duel-sim.server.js to the game's own end hash.
+      - name: Game to server bundle e2e
+        run: node scripts/check-game-sim-e2e.mjs

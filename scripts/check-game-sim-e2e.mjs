@@ -7,7 +7,8 @@
  *
  *   node scripts/check-game-sim-e2e.mjs            # both
  *   node scripts/check-game-sim-e2e.mjs quick
- * Slow under SwiftShader (a few minutes); not part of CI.
+ *   E2E_PORT=4199                                  # the Vite dev server's port (default 4199)
+ * Slow under SwiftShader (a few minutes): CI runs it nightly (.github/workflows/nightly.yml).
  */
 import fs from 'node:fs';
 import { chromium } from 'playwright';
@@ -17,7 +18,8 @@ const modes = process.argv[2] ? [process.argv[2]] : ['quick', 'boss'];
 const bundle = fs.readFileSync('dist/duel-sim.server.js', 'utf8');
 const { DuelSim, DUEL_SIM_VERSION } = new Function(bundle + '; return { DuelSim, DUEL_SIM_VERSION };')();
 
-const vite = await createServer({ server: { port: 4199, strictPort: true, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'warn' });
+const PORT = Number(process.env.E2E_PORT || 4199);
+const vite = await createServer({ server: { port: PORT, strictPort: true, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'warn' });
 await vite.listen();
 let failed = 0;
 try {
@@ -26,7 +28,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('http://127.0.0.1:4199/');
+    await page.goto(`http://127.0.0.1:${PORT}/`);
     await page.waitForFunction(() => window.__duel && window.__duel.game, null, { timeout: 180000 });
     await page.evaluate((mode) => {
       const { app, game, config } = window.__duel;
