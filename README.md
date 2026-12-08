@@ -220,14 +220,17 @@ The client never chooses scope, game, or ranked, and it never sends a secret.
 - **Netcode.** One client, the **host** (random each match), runs the fight's deterministic sim
   (`src/sim-core`, see [docs/SERVER-SIM.md](docs/SERVER-SIM.md)) and the other is a **replica**.
   After RESULT (or a forfeit) the host sends the match's input log (`OP.LOG` chunks, opcode 25) so
-  a referee can replay it with `dist/duel-sim.server.js`.
+  a referee could replay it with `dist/duel-sim.server.js`. **The hub does not do that yet:** it
+  does not vendor the Duel sim and `sproto_arena` ignores opcode 25, so online results are decided
+  by the host and the guest agreeing, not by a server replay (see [docs/SERVER-SIM.md](docs/SERVER-SIM.md)).
   The guest sends its intent frames (`src/net/intent.ts`, 30 messages/s, recent frames repeated);
   the host plays them through a jitter buffer (`RemoteInputBuffer`, 2 ticks) and streams snapshots
   at 30 Hz (`src/net/state.ts`, about 1 KB) with the fight's events. The guest interpolates both
   wizards 100 ms back and extrapolates projectiles, and re-emits the events so HUD, audio and
   effects behave as offline. The server match (`sproto_arena` in metaverse-hub) relays and referees.
-  v1 has no guest prediction: your own wizard on the guest also comes from the host (fine at up to
-  about 80 ms; spells have visible travel time).
+  The guest predicts its own wizard's movement (`GuestPredictor`, sim-core movement on each local
+  frame, reconciled against each snapshot's `ack`, corrections eased away; `PREDICTION` in
+  `src/net/OnlineController.ts`). It is visual only: the host's sim still decides the fight.
 - **Honest limits.** "Both results agree" catches a modified guest and quick-quit farming, not a
   modified host. The host is random (a cheater hosts about half the time). There is no Ticket
   payout to farm while the stake is 0. Play stays on the existing Nakama relay. This build does
@@ -394,7 +397,7 @@ spawn lane, under cover or on someone) and affects the bosses just as much as yo
 
 - **Pools** burn anyone standing in them (feet on the floor: jumping over, the Magic Carpet and
   a flyer are spared). Sahil's quicksand barely burns but halves your speed.
-- **The spring** heals whoever stands in it (9 HP/s) until it has given 40 HP; then it is dry
+- **The spring** heals whoever stands in it (14 HP/s) until it has given 60 HP; then it is dry
   until stage 3 fills it again. It does not save you from a knockout: a lethal hit in the spring
   takes the stage checkpoint like anywhere else.
 - **Vents** glow and fill red for 1.3 s, then erupt: damage and a shove that throws you clear.
@@ -402,11 +405,11 @@ spawn lane, under cover or on someone) and affects the bosses just as much as yo
 
 | Boss | Pools (stage 2) | Spring (stage 2) | Vents (stage 3) |
 |---|---|---|---|
-| Sahil | Quicksand (4/s, half speed) | Oasis | Sand Geysers (9) |
-| Bitcoin Obama & The Midget | Liquidation Pits (11/s) | Airdrop | Gas Fees (10) |
-| Broccoli Head | Toxic Runoff (12/s) | Fire Hydrant | Sewer Steam (10) |
-| Glowie | Live Wires (13/s) | Water Cooler | Server Meltdown (11) |
-| Tinubu | Magma Fissures (16/s) | Hot Spring | Eruptions (13) |
+| Sahil | Quicksand (6/s, half speed) | Oasis | Sand Geysers (14) |
+| Bitcoin Obama & The Midget | Liquidation Pits (16/s) | Airdrop | Gas Fees (15) |
+| Broccoli Head | Toxic Runoff (18/s) | Fire Hydrant | Sewer Steam (15) |
+| Glowie | Live Wires (20/s) | Water Cooler | Server Meltdown (17) |
+| Tinubu | Magma Fissures (24/s) | Hot Spring | Eruptions (20) |
 
 In the double fight the arena follows whichever boss is furthest along. The AI keeps out of pools
 and vents, and the soak's reference AI drinks from the spring when hurt. Tuning: each boss's
@@ -473,7 +476,7 @@ never cast these.
 |---|---|---|---|---|
 | Sahil | **Magic Carpet** | Z | D-pad ← | 3.5 s on a flying carpet: a burst of speed at takeoff, then 2.2× speed, hovering 0.45 m up and banking into turns (no lava or fire-ring burn; it glides up over low cover like rug piles, car hoods and carts, and skims over shockwaves and sweeping beams, the bosses' Ultimates included). Fire bolts as you fly (no other spells); fly into an enemy at speed to ram it (14 damage and a big knockback, once per enemy per ride); jump to leap off higher than a jump, keeping the carpet's speed; press it again to hop off. 12 s cooldown, 20 mana |
 | Bitcoin Obama & The Midget | **Pump It** | X | D-pad ↑ | 6 s surge: +50% spell damage and 1.5× Ultimate charge. Phones orbit you and a green chart arrow climbs over your head. 20 s cooldown, 25 mana |
-| Broccoli Head | **Vape Cloud** | V | D-pad → | A 5 m smoke screen at your feet for 6 s. Enemies inside it or looking through it lose track of you and fire at your last known spot (the arena vape-cloud perception, `Arena.obscured`). You heal 2 HP/s inside. Attacking from inside gives you away: the AI sees you for 0.5 s after each attack (`CONFIG.ai.castRevealTime`), and the healing pauses for 1 s. 22 s cooldown |
+| Broccoli Head | **Vape Cloud** | V | D-pad → | A 5 m smoke screen at your feet for 6 s. Enemies inside it or looking through it lose track of you and fire at your last known spot (the arena vape-cloud perception, `Arena.obscured`). You heal 3 HP/s inside. Attacking from inside gives you away: the AI sees you for 0.5 s after each attack (`CONFIG.ai.castRevealTime`), and the healing pauses for 1 s. 22 s cooldown |
 | Glowie | **Lock-On** | G | D-pad ↓ | 6 s of homing bolts: each bolt turns gently (2.4 rad/s) toward the nearest enemy in a 70° cone in front of you; a green reticle marks it. Rolls still slip them; shields, reflects and clashes work as usual. 20 s cooldown |
 | Tinubu | **Hellfire Breath** | T | X / □ | Channel a 6 m, 35° cone of fire from your staff for 2 s: 16 damage/s in the cone and a 4 s burn (5/s) after; you move at 35% speed. Shields block it, a roll dodges it, and cover stops it, office glass included (the flames crack a pane; three licks shatter it, like three bolts). 18 s cooldown, 30 mana |
 
@@ -722,7 +725,7 @@ prompts and specs. Drop a file at its manifest path and it replaces the placehol
 
 ## QA
 
-A QA harness runs inside the game (250 scenarios, about 1.5 to 2.5 minutes in a real-sized window). Open the browser console:
+A QA harness runs inside the game (about 280 scenarios, about 1.5 to 2.5 minutes in a real-sized window). Open the browser console:
 
 ```js
 await __duel.qa.runAll()            // deterministic scenarios over the real simulation
@@ -765,10 +768,11 @@ QA_SHARD=0/2 npm run qa:headless # half of the list
 QA_PERF=10 npm run qa:headless   # also print __duel.qa.perf(10) and draw calls first
 ```
 
-Five scenarios fail headless on `main` as well (checked against 818f14d in the same shard order):
-`duo.hud_cards_and_banners_name_both`, `ui.menus_fit_900x560` and `ui.boss_cards_fit_1280x800_and_1366x768`
-(the headless viewport), and `muzzles.fx_pooled` / `anim.root_motion_pinned` (order-dependent under
-`QA_SHARD=1/2`; both pass alone). Everything else passes.
+In the 2026-12-07 QA run, `pad.menu_navigation` failed every time, alone too (its D-pad path is
+stale since the sigil menu; real pad navigation works), and `campaign.ladder_reference_win_rates`
+(4 samples a boss) and `cinematic.new_form_readable` failed in the full run but pass alone. The
+five failures this section used to list all passed. CI does not run `qa:headless` or
+`scripts/check-game-sim-e2e.mjs`; run them by hand before a release.
 
 Unit tests (`npm test`, vitest) cover the pure parts: intent frames, snapshot codec, net events,
 protocol, the jitter and snapshot buffers, the online session against `FakeArenaServer` (the
