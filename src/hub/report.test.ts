@@ -32,14 +32,14 @@ describe('planDuelWin', () => {
     expect(planDuelWin(win({ mode: 'quick' }))).toEqual([]);
   });
 
-  it('posts one win on the ranked board', () => {
-    const calls = planDuelWin(win({ ranked: true, bossId: 'sahil' }));
-    expect(calls).toContainEqual({
-      kind: 'score',
-      boardId: WINS_BOARD,
-      value: 1,
-      meta: { matchId: 'match-1', boss: 'sahil' },
-    });
+  it('posts no client score: sproto_wins is a server-written board (QA DUEL-009)', () => {
+    // The SDK answers a client submitScore to sproto_wins with { accepted: false, reason:
+    // 'server_board' } without sending anything, and the hub refuses it too: only the referee
+    // writes it, for verified online wins. So a ranked win plans no score call at all.
+    expect(planDuelWin(win({ mode: 'quick', ranked: true }))).toEqual([]);
+    const calls = planDuelWin(win({ mode: 'gauntlet', ranked: true, bossId: 'sahil' }));
+    expect(calls.map((call) => call.kind)).toEqual(['event']);
+    expect(calls.some((call) => 'boardId' in call && call.boardId === WINS_BOARD)).toBe(false);
   });
 
   it('reports nothing for a god-mode win (no boss event, no score)', () => {
@@ -51,9 +51,9 @@ describe('planDuelWin', () => {
     expect(planDuelWin(win({ mode: 'gauntlet', bossId: 'tinubu', ranked: true, runSkipped: true }))).toEqual([]);
   });
 
-  it('reports Tinubu with a ranked score when the fight was clean', () => {
+  it('reports Tinubu with its boss event, and no score, when the fight was clean', () => {
     const kinds = planDuelWin(win({ bossId: 'tinubu', ranked: true })).map((call) => call.kind);
-    expect(kinds).toEqual(['event', 'score']);
+    expect(kinds).toEqual(['event']);
   });
 
   it('uses the same idempotency keys for the same match id', () => {

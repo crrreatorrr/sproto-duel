@@ -1,12 +1,12 @@
-import { HUB_EVENT_MAX_CHARS, STORY_BOSS_IDS, TINUBU_EVENT, WINS_BOARD } from './config';
+import { HUB_EVENT_MAX_CHARS, STORY_BOSS_IDS, TINUBU_EVENT } from './config';
 
 const STORY_BOSSES: ReadonlySet<string> = new Set(STORY_BOSS_IDS);
 
 export interface DuelWin {
   /**
    * What was played. Local Versus and online report nothing from the client: Versus could be
-   * farmed on one screen, and an online win mints no Tickets (stake is 0). Quick Duel posts a
-   * ranked score only. A Boss Gauntlet win against a story boss posts `sproto.boss_defeated`.
+   * farmed on one screen, and an online win mints no Tickets (stake is 0). Quick Duel posts
+   * nothing. A Boss Gauntlet win against a story boss posts `sproto.boss_defeated`.
    */
   mode?: 'quick' | 'gauntlet' | 'versus' | 'online';
   playerWon: boolean;
@@ -23,7 +23,10 @@ export interface DuelWin {
    * it is treated like a god-mode win: it saves nothing (README, God mode) and reports nothing.
    */
   runSkipped?: boolean;
-  /** Ranked portal sessions are the only ones that post a score. */
+  /**
+   * A ranked portal session. Kept for the caller (HubLink passes it); no call depends on it since
+   * the client stopped posting to `sproto_wins` (see planDuelWin).
+   */
   ranked: boolean;
   /** Fight length in seconds (gauntlet clock). Rounded into the event payload. */
   elapsed: number;
@@ -44,6 +47,10 @@ export interface EventCall {
   key: string;
 }
 
+/**
+ * A leaderboard post. planDuelWin no longer plans one (see there); the kind stays so HubLink,
+ * which still handles it, keeps compiling unchanged.
+ */
 export interface ScoreCall {
   kind: 'score';
   boardId: string;
@@ -58,7 +65,13 @@ export type HubCall = EventCall | ScoreCall;
  * A loss reports nothing, and so do Local Versus and online. Quick Duel posts no Tickets.
  * A Boss Gauntlet win against sahil, obama, broccoli, agent, or tinubu posts
  * `sproto.boss_defeated` with that id. The client does not mint Tickets.
- * God-mode wins report nothing (no event, no score). Unranked wins skip the leaderboard.
+ * God-mode wins report nothing.
+ *
+ * No leaderboard score is posted (QA DUEL-009). `sproto_wins` is a server-written board: the SDK
+ * answers a client `submitScore('sproto_wins')` with `{ accepted: false, reason: 'server_board' }`
+ * without a request, and the hub's leaderboard RPC refuses it as well. Only the hub's arena referee
+ * writes it, for verified online wins. Counting boss or Quick Duel wins there is a hub change: it
+ * would credit the board from the `sproto.boss_defeated` event it already receives.
  */
 export function planDuelWin(win: DuelWin): HubCall[] {
   if (!win.playerWon) return [];
@@ -82,14 +95,6 @@ export function planDuelWin(win: DuelWin): HubCall[] {
     const withLog = win.replay ? { ...plain, replay: win.replay } : null;
     const fits = withLog && JSON.stringify({ eventId: TINUBU_EVENT, data: withLog, key }).length <= HUB_EVENT_MAX_CHARS;
     calls.push({ kind: 'event', eventId: TINUBU_EVENT, data: fits ? withLog : plain, key });
-  }
-  if (win.ranked) {
-    calls.push({
-      kind: 'score',
-      boardId: WINS_BOARD,
-      value: 1,
-      meta: { matchId: win.matchId, boss: win.bossId },
-    });
   }
   return calls;
 }
