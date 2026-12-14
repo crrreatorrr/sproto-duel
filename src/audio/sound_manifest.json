@@ -577,7 +577,19 @@
         "bossCinematic.resume"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Duel start hit, big taiko drum and bright cymbal crash with a short brass-like horn stab, strong transient, quick ring-out, dry, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1.2,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "6MiFnZdRNiEMCwWaAsTh",
+        "credits": 2
+      },
       "spatial": "2d",
       "fallback": "roundStart"
     },
@@ -1854,7 +1866,19 @@
         "ultWave.travel"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Ground shockwave rolling outward, steady low rumble with rushing wind and gravel scrape, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 3,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "5cA9Jo3zt1wKJuJhLAsL",
+        "credits": 5
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -1879,7 +1903,19 @@
         "damage.ultimate"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Shockwave slams into a body, deep whump with a rushing gust, heavy punchy transient, short, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.8,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "dvw5E7cmLGDyAL64nsvc",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -1937,7 +1973,19 @@
         "notCharged.player"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Failed power-up fizzle, short descending sputter with a dull click, dry close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "jIrn3WapEibOpljlmH0s",
+        "credits": 1
+      },
       "spatial": "2d",
       "fallback": "noMana"
     },
@@ -1964,7 +2012,19 @@
         "clash"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Two energy bolts collide in mid-air, crackling snap with a bright zing, sharp punchy transient, short sizzling tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.8,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "AGVrZd0LQPiKXbwpLszK",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "clash"
     },
@@ -1988,7 +2048,19 @@
         "clash.ultimate"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Two large magic blasts collide, deep booming crack with a crackling energy burst and a short ringing tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "xWyf9eOSrWS2wwryaWs8",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "clash"
     },
@@ -2015,7 +2087,19 @@
         "dodge"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Quick dodge roll, fast cloth whoosh with a soft shuffle, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "LS7oHwQrGQ423vS4GnJR",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "dodge"
     },
@@ -2040,7 +2124,19 @@
         "dodgeEvade"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Projectile narrowly missing, fast whizzing swish, quick pass-by, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "XUlvwCChPksxxoHhpjYM",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "dodge"
     },
@@ -2642,7 +2738,19 @@
         "damage.opponent"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Cartoon character takes a hit, dull body thump with a crackle, punchy transient, short, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "iimPJg7lNCLo8D6G8OZc",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "hurt"
     },
@@ -2666,7 +2774,19 @@
         "ko.partner"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Cartoon character knocked out, heavy body fall onto stone with a cloth flop and a descending whistle, short dust tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "C6kRefr6MYBED6R9Vlry",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -2693,7 +2813,19 @@
         "damage.byPlayer"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Hit confirm tick, bright metallic tink, very short crisp transient, dry, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "yRunBswtmiXRn0VwB6ci",
+        "credits": 1
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -2716,7 +2848,19 @@
         "damage.immune"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Attack bouncing off an invulnerable target, hollow metallic clank with a dull ring, short, dry, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "8r6y9GLCeWnWtIse9BNp",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "shieldBlock"
     },
@@ -2741,7 +2885,19 @@
         "skinLaunch.rugRoll"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Rolled-up rug thrown, heavy fabric whoosh with a soft thump, quick attack, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "9QjfDgu6SzwQcsO12eWC",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "rugWhoosh"
     },
@@ -2764,7 +2920,19 @@
         "projectile.travel.skin.rugRoll"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Rolled carpet tumbling through the air, steady rhythmic fabric whoosh with soft flapping, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 2.5,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "QD2F97bOTEJr5mZ0ZQzC",
+        "credits": 4
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -2787,7 +2955,19 @@
         "skinLaunch.carpet"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Large rug flung open, big fabric snap and billowing whoosh, strong attack, short tail, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "DiSh67zOpxMxWWT9VwvK",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "rugWhoosh"
     },
@@ -2810,7 +2990,19 @@
         "projectile.travel.skin.carpet"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Large carpet flying, steady flapping cloth flutter with rushing wind, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 3,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "0zF3bPI8BajDDFj6eEuO",
+        "credits": 5
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -2835,7 +3027,19 @@
         "skinLaunch.phone"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Smartphone thrown, quick electronic blip with a plastic whoosh, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "tDIWY4K7msODXOIxb5ES",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "phoneBlip"
     },
@@ -2858,7 +3062,19 @@
         "projectile.travel.skin.phone"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Smartphone spinning through the air, steady buzzing vibration with a faint ringtone warble, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 2.5,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "46FknSvBp6MFVQSAzy2l",
+        "credits": 4
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -2883,7 +3099,19 @@
         "skinLaunch.pig"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Cartoon pig launched, surprised oink with a whoosh, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "Ooye5sPpO9ZHBS9cXG5f",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "pigOink"
     },
@@ -2906,7 +3134,19 @@
         "projectile.travel.skin.pig"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Cartoon pig flying, steady rushing wind with a sustained high squeal, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 3,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "7zjnnW6BPidOlFKxNhYl",
+        "credits": 5
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -2931,7 +3171,19 @@
         "skin.pig.ended"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Cartoon pig hits the ground, squishy thud with a squeal, punchy transient, short, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.8,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "x5WrNkJb64eorfqAgrHs",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "pigOink"
     },
@@ -2956,7 +3208,19 @@
         "skinLaunch.floret"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Broccoli floret flicked, crisp vegetable crunch with a pop, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "szNRGYF7ncP4d2UDiTiJ",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "veggieCrunch"
     },
@@ -2979,7 +3243,19 @@
         "projectile.travel.skin.floret"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Small vegetable spinning through the air, steady leafy whirr with a soft rustle, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 2.5,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "MenpuyRXEeb8G7DKRLpx",
+        "credits": 4
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -3002,7 +3278,19 @@
         "skinLaunch.broccoli"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Whole broccoli head hurled, big crunchy vegetable snap with a heavy whoosh, strong attack, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "6hGkNmKe0o52X0C5X6lB",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "veggieCrunch"
     },
@@ -3025,7 +3313,19 @@
         "projectile.travel.skin.broccoli"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Large vegetable tumbling through the air, steady low whooshing rotation with a leafy rustle, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 3,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "fH2okMMVs8LpzyjG5STy",
+        "credits": 5
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -3052,7 +3352,19 @@
         "skinLaunch.bullet"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Cartoon pistol shot, crisp snappy crack, sharp transient, short tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "7myIwpXLl8VMuqD7Gtwb",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "gunshot"
     },
@@ -3075,7 +3387,19 @@
         "projectile.travel.skin.bullet"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Bullet whizzing past, steady high whistling whine, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 2,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "uB6eY6xjUgMfyxLjBJBb",
+        "credits": 3
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -3100,7 +3424,19 @@
         "skinLaunch.grenade"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Grenade lobbed, hollow launcher thunk with a metal rattle, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "KLQJTXhAytVWKteTyOTC",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "grenadeThump"
     },
@@ -3123,7 +3459,19 @@
         "projectile.travel.skin.grenade"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Metal grenade tumbling through the air, steady spinning whir with a faint metallic rattle, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 2.5,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "xHZ39Xhb1n23O0bg6OkQ",
+        "credits": 4
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -3148,7 +3496,19 @@
         "skinLaunch.hellfire"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Fireball hurled, roaring flame whoosh with a crackle, strong attack, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "UHbctFxWNpm8YRvnpxF8",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "fireRoar"
     },
@@ -3171,7 +3531,19 @@
         "projectile.travel.skin.hellfire"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Fireball flying, steady roaring flame with crackling embers, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 2.5,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "rNAnqnelKqi5OuGxrG7P",
+        "credits": 4
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -3194,7 +3566,19 @@
         "skinLaunch.skull"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Flaming skull launched, deep fire roar with an eerie rising wail and a bony rattle, strong attack, short tail, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "hf0l1umxdLtfWavAuG0y",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "fireRoar"
     },
@@ -3217,7 +3601,19 @@
         "projectile.travel.skin.skull"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Flaming skull flying, steady low fire roar with a ghostly moaning whistle, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 3,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "ADXskdPUeF66mQQNTEhD",
+        "credits": 5
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -4764,7 +5160,18 @@
         "director.boss_p3"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Intense frantic version of a Middle Eastern bazaar boss battle theme, same oud, qanun and ney palette, full frame drum ensemble, zurna lead, whirling string ostinato, brass stabs and booming low drums, 120 BPM in a Hijaz mode, faster feel and maximum intensity, seamless loop, no intro fade, no ending.",
+        "settings": {
+          "duration_seconds": 74,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "vHkFzN816bYvRIgIJO1B",
+        "credits": 555
+      },
       "spatial": "2d",
       "fallback": null,
       "music": {
@@ -4833,13 +5240,24 @@
         "director.boss_p3"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Frantic EDM build version of a cartoon synth-funk boss battle theme, same slap bass and rally brass palette, supersaw lead, sidechained pumping synths, constant riser sweeps and alarm-like arpeggios, four-on-the-floor kick, 128 BPM, euphoric and chaotic at maximum intensity, seamless loop, no intro fade, no ending.",
+        "settings": {
+          "duration_seconds": 70,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "bTWKWDFNxqqVUbMtt0uh",
+        "credits": 525
+      },
       "spatial": "2d",
       "fallback": null,
       "music": {
         "bpm": 128,
         "beatsPerBar": 4,
-        "bars": 36
+        "bars": 32
       }
     },
     {
@@ -4902,13 +5320,24 @@
         "director.boss_p3"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Aggressive hyperpop phonk version of a lo-fi trap boss battle theme, same Rhodes and pad palette, distorted 808 cowbell melody, glittery fast arpeggios, booming distorted 808 bass, rapid hi-hats, detuned big lead, 140 BPM, chaotic and loud at maximum intensity, seamless loop, no intro fade, no ending.",
+        "settings": {
+          "duration_seconds": 71,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "ZVgXpndSc7EAiSKevdHz",
+        "credits": 532
+      },
       "spatial": "2d",
       "fallback": null,
       "music": {
         "bpm": 140,
         "beatsPerBar": 4,
-        "bars": 40
+        "bars": 36
       }
     },
     {
@@ -4971,13 +5400,24 @@
         "director.boss_p3"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Intense industrial breakbeat version of a spy thriller boss battle theme, same surf guitar and muted brass palette, hard breakbeat drums, bitcrushed glitch stutters, big-band brass hits, siren-like synth, pounding bass, 120 BPM in a minor key, urgent at maximum intensity, seamless loop, no intro fade, no ending.",
+        "settings": {
+          "duration_seconds": 74,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "NQdsT5N0W0G5uVmWpL6k",
+        "credits": 555
+      },
       "spatial": "2d",
       "fallback": null,
       "music": {
         "bpm": 120,
         "beatsPerBar": 4,
-        "bars": 36
+        "bars": 32
       }
     },
     {
@@ -5040,13 +5480,24 @@
         "director.boss_p3"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Epic climactic final boss battle music, same talking drum and choir palette, full orchestra with pounding taiko hits, chanting choir in the high register, pipe organ, distorted low guitar riffs, fast driving drum line, 100 BPM in a minor key, apocalyptic at maximum intensity, seamless loop, no intro fade, no ending.",
+        "settings": {
+          "duration_seconds": 74,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "Y2LWSCxM8xwA0MlsoVi0",
+        "credits": 555
+      },
       "spatial": "2d",
       "fallback": null,
       "music": {
         "bpm": 100,
         "beatsPerBar": 4,
-        "bars": 30
+        "bars": 28
       }
     },
     {

@@ -104,27 +104,16 @@ function playableIds(): string[] {
  */
 const SILENT_ALLOWED: readonly (readonly [reason: string, ids: readonly string[]])[] = [
   [
-    "Boss intense themes: no placeholder by design. A loop of another length must never pass for one; until they exist stages 2-3 play the base theme with musicConfig's runtime intensity steps.",
-    [
-      'mus_boss_sahil_intense', 'mus_boss_pumpdump_intense', 'mus_boss_broccoli_intense', 'mus_boss_agent_intense',
-      'mus_boss_tinubu_intense',
-    ],
-  ],
-  [
     "Loops pending generation (hazards, projectile travel, reward channels, shimmer): no legacy loop fits, and a wrong loop under a fight is worse than none.",
     [
       'sfx_brazier_loop', 'sfx_spring_loop', 'sfx_hazard_pool_loop', 'sfx_boss_sahil_quicksand_loop',
       'sfx_boss_pumpdump_liquidation_pit_loop', 'sfx_boss_pumpdump_block_slide_loop',
       'sfx_boss_broccoli_toxic_runoff_loop', 'sfx_boss_agent_live_wires_loop', 'sfx_boss_tinubu_magma_loop',
       'sfx_boss_broccoli_hotbox_loop', 'sfx_staff_momentum_trail_loop', 'sfx_reward_carpet_ride_loop',
-      'sfx_reward_vape_cloud_loop', 'sfx_reward_breath_loop', 'sfx_ticket_hover_loop', 'sfx_ult_wave_loop',
+      'sfx_reward_vape_cloud_loop', 'sfx_reward_breath_loop', 'sfx_ticket_hover_loop',
       'sfx_staff_sproto_travel_loop', 'sfx_staff_momentum_travel_loop', 'sfx_staff_moonward_travel_loop',
       'sfx_staff_nobu_travel_loop', 'sfx_staff_fighters_might_travel_loop', 'sfx_staff_alien_ray_travel_loop',
-      'sfx_staff_shooter_travel_loop', 'sfx_staff_fighter_travel_loop', 'sfx_skin_rugroll_travel_loop',
-      'sfx_skin_carpet_travel_loop', 'sfx_skin_phone_travel_loop', 'sfx_skin_pig_travel_loop',
-      'sfx_skin_floret_travel_loop', 'sfx_skin_broccoli_travel_loop', 'sfx_skin_bullet_travel_loop',
-      'sfx_skin_grenade_travel_loop', 'sfx_skin_hellfire_travel_loop', 'sfx_skin_skull_travel_loop',
-      'sfx_reward_shimmer_loop',
+      'sfx_staff_shooter_travel_loop', 'sfx_staff_fighter_travel_loop', 'sfx_reward_shimmer_loop',
     ],
   ],
   [
@@ -163,7 +152,7 @@ const SILENT_ALLOWED: readonly (readonly [reason: string, ids: readonly string[]
   [
     "One-shots pending generation with no fitting legacy placeholder.",
     [
-      'sfx_fire_ring_close', 'sfx_ult_wave_hit', 'sfx_opponent_ko', 'sfx_hit_confirm', 'sfx_wizard_ko',
+      'sfx_fire_ring_close', 'sfx_wizard_ko',
       'sfx_cover_debris', 'sfx_reward_pump_end', 'sfx_reward_vape_heal_tick', 'sfx_reward_lockon_end',
       'sfx_reward_breath_end', 'sfx_bolt_flyby',
     ],

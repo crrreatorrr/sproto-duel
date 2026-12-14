@@ -8,11 +8,11 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 - **Built:** in the code and wired.
 - **Partly built:** some of it is in the code.
 - **Not built:** no code for it.
-- **Waiting on generation:** the code is done and the sound files are not. 23 of the 449 SFX nodes on flow
-  `KajBrTVZhK3MS5fJBaHF` are generated and delivered; the other 423 are queued (daily Flows limit). The 5 intense boss
-  themes are waiting on the user's OK. Today 33 ids have real files (7 music, 23 SFX, 3 shared-pack), 194 play a legacy
-  placeholder and 98 are silent (93 SFX and stingers plus the 5 intense themes), each listed with a reason in
-  `coverage.test.ts` `SILENT_ALLOWED`.
+- **Waiting on generation:** the code is done and the sound files are not. 56 of the 449 SFX nodes on flow
+  `KajBrTVZhK3MS5fJBaHF` are generated and delivered; the other 390 are queued (daily Flows limit). All 12 music loops,
+  the 5 intense boss themes included, are delivered. Today 71 ids have real files (12 music, 56 SFX and stingers,
+  3 shared-pack), 175 play a legacy placeholder and 79 are silent, each listed with a reason in `coverage.test.ts`
+  `SILENT_ALLOWED`.
 
 ---
 
@@ -43,9 +43,9 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | §4 Fallback: missing file → legacy sound, else silent, logged once in dev | Built | `loader.ts` |
 | §5 Director states menu, explore/stage, combat, boss_intro, boss_p1, boss_p2, low_health, victory, defeat | Built | `DirectorState` (duel ≈ combat; boss_p3 added) |
 | §5 Transitions quantised to bar/beat, else 1.5 s crossfade | Built | Director `nextBar`, `switchTrack` (see §2 below) |
-| §5 Each boss has a base and an intense theme, crossfaded on phase change | Waiting on generation | Code built (`startStageTrack`, `onBossEvolve`). 5 base themes delivered; 5 intense themes await approval. Until then stages 2–3 use the runtime intensity fallback (`PROCESSING`) |
+| §5 Each boss has a base and an intense theme, crossfaded on phase change | Built | `startStageTrack`, `onBossEvolve`. 5 base and 5 intense themes delivered. The runtime intensity fallback (`PROCESSING`) covers an intense file that is missing or still loading |
 | §5 Boss intro: dip to −18 dB, intro sting, deep impact, theme on the downbeat | Waiting on generation | Code built (`matchBegin`, `onRoundStart`). `sting_boss_<id>_intro` files are silent until generated; the slam plays its placeholder |
-| §5 Phase change: riser into a hit, then the intense theme | Waiting on generation | Code built (`transformStart`/`Burst`/`Resume`). The generic riser and burst are delivered (shared pack); per-boss risers and hits play placeholders; intense themes pending |
+| §5 Phase change: riser into a hit, then the intense theme | Waiting on generation | Code built (`transformStart`/`Burst`/`Resume`). The generic riser and burst are delivered (shared pack); per-boss risers and hits play placeholders; intense themes delivered |
 | §5 Low health: music low-pass and a heartbeat loop on the sfx bus | Built | `pollHealth`, `tuneHeartbeat`: 25 % / 30 %, 1.2 kHz low-pass, shared heartbeat `sfx_wizard_low_health_loop` (delivered, `status: existing`) speeding up to 1.3× |
 | §5 Final blow: near-silence, then boss death and victory stinger | Built | `finalBlow` + `bossSounds.onRoundEnd`, §9 values (see §2 below) |
 | §5 Stingers: level start, checkpoint, victory, defeat | Waiting on generation | Code built. `sting_round_intro`, boss intro tags and `sting_ko_hit` are silent; checkpoint, victory, defeat play placeholders |
@@ -108,7 +108,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | B. Architecture → `SOUND_ARCHITECTURE.md` | Built | Rewritten to match the code |
 | C. Sound map + manifest covering movement, attacks, hits, deaths, abilities, pickups, UI, animation-synced, ambience, boss sounds, music, stingers | Built | `SOUND_MAP.md`, `sound_manifest.json` (325 ids) |
 | D. Prompts → `prompts.json` | Built | 449 SFX prompts + music prompts |
-| E. Generate and process | Waiting on generation | Music base themes done; 23 SFX delivered, 423 queued; intense themes await approval |
+| E. Generate and process | Waiting on generation | All 12 music loops done (intense themes included); 56 SFX delivered, 390 queued |
 | F. Implement | Built | See SOUND_ARCHITECTURE.md |
 | G. Test | Partly built | See §8 rows above |
 | Report | Built | `docs/audio/REPORT.md` |
@@ -133,7 +133,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | Stinger: match point | Waiting on generation | `sting_match_point` / `sting_final_round` (director `handleRoundIntro`; silent) |
 | Stinger: defeat | Waiting on generation | `sting_defeat` via final blow or `matchEnd` (placeholder) |
 | Each gauntlet boss: base theme | Built | 5 `mus_boss_<id>_base` delivered (sahil, pumpdump, broccoli, agent, tinubu) |
-| Each gauntlet boss: intense theme | Waiting on generation | Awaiting the user's approval (~2,722 credits). Runtime intensity fallback runs meanwhile |
+| Each gauntlet boss: intense theme | Built | Delivered (approved; 2,722 credits). Runtime intensity fallback covers a missing or late file |
 | Each gauntlet boss: signature-spell tell | Waiting on generation | `POWER_IDS` per fighter (tell, lock, fire, end, loop); a strike's tell follows its reticle and every tell stops on `fire`. Generic `sfx_power_<kind>_*` placeholders play meanwhile |
 | Each gauntlet boss: phase change | Waiting on generation | Per-boss riser/burst/slam, style cues, per-boss exit effects (`BOSS_TENSION`). Placeholders play |
 | Big earned-spell reward moment | Waiting on generation | Director `reward` screen (music dip and filter, `sting_spell_learned`, the spell's own tag) + uiSounds reveal (whoosh, impact on the icon pop, shimmer loop). The spell-learned sting plays its placeholder; the three reveal layers are silent |
@@ -152,7 +152,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 6. Own bolt impacts for sproto, momentum and fighter (manifest ids and `OWN_IMPACT`), if wanted.
 
 **Needs generated files**
-1. The 423 SFX nodes still paused (every remaining SFX, UI, stinger and ambience id), then `apply-sources.mjs` and asset
+1. The 390 SFX nodes still queued (every remaining SFX, UI, stinger and ambience id), then `apply-sources.mjs` and asset
    QA. Each id that lands must leave `SILENT_ALLOWED`.
 2. The 5 intense boss themes (user approval).
 3. The intro impact (`sfx_boss_transform_slam`), from the shared pack or our own queue.
