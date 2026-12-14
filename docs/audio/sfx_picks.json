@@ -95,6 +95,138 @@
     "sfx_ult_ready#1": {
       "generation": "EJAkTwqY4jy1wrcklnv6",
       "node": "bEgufV9I1IiXJzZ1phpC"
+    },
+    "sfx_ult_wave_loop#1": {
+      "generation": "5cA9Jo3zt1wKJuJhLAsL",
+      "node": "PXvm9zdocytZlRzkkelG"
+    },
+    "sfx_ult_wave_hit#1": {
+      "generation": "dvw5E7cmLGDyAL64nsvc",
+      "node": "pNJtjsvVt2Y7peVPxpCP"
+    },
+    "sfx_ult_not_charged#1": {
+      "generation": "jIrn3WapEibOpljlmH0s",
+      "node": "D8qjLqse7DDh960zozly"
+    },
+    "sfx_spell_clash#1": {
+      "generation": "AGVrZd0LQPiKXbwpLszK",
+      "node": "qETJVsYfwgHLfVR653pp"
+    },
+    "sfx_spell_clash_heavy#1": {
+      "generation": "xWyf9eOSrWS2wwryaWs8",
+      "node": "V43UpXqVIYtfo9fFMnJH"
+    },
+    "sfx_dodge_roll#1": {
+      "generation": "LS7oHwQrGQ423vS4GnJR",
+      "node": "F01DkJtrU8ZKjfsgXzN2"
+    },
+    "sfx_dodge_evade#1": {
+      "generation": "XUlvwCChPksxxoHhpjYM",
+      "node": "DbHgusqDYcEfsUjYEVzJ"
+    },
+    "sfx_opponent_hurt#1": {
+      "generation": "iimPJg7lNCLo8D6G8OZc",
+      "node": "RcVY2uWLrPuXvsU0mVdh"
+    },
+    "sfx_opponent_ko#1": {
+      "generation": "C6kRefr6MYBED6R9Vlry",
+      "node": "GjKwDNBY7RDiZAEGiti8"
+    },
+    "sfx_hit_confirm#1": {
+      "generation": "yRunBswtmiXRn0VwB6ci",
+      "node": "eQlUUWH61L37cugjhhGN"
+    },
+    "sfx_hit_immune#1": {
+      "generation": "8r6y9GLCeWnWtIse9BNp",
+      "node": "A5ssqaW1XgCvN7GEwz6I"
+    },
+    "sfx_skin_rugroll_launch#1": {
+      "generation": "9QjfDgu6SzwQcsO12eWC",
+      "node": "6C758P1OOFZABojyglQh"
+    },
+    "sfx_skin_rugroll_travel_loop#1": {
+      "generation": "QD2F97bOTEJr5mZ0ZQzC",
+      "node": "8vDyu4jTwjWJzIfMVd35"
+    },
+    "sfx_skin_carpet_launch#1": {
+      "generation": "DiSh67zOpxMxWWT9VwvK",
+      "node": "cqLywJ59krs1QBajNrUr"
+    },
+    "sfx_skin_carpet_travel_loop#1": {
+      "generation": "0zF3bPI8BajDDFj6eEuO",
+      "node": "ZNxgpP3SjpOXuaJKtVJP"
+    },
+    "sfx_skin_phone_launch#1": {
+      "generation": "tDIWY4K7msODXOIxb5ES",
+      "node": "nMzfzmYLWFTVcmwITYVL"
+    },
+    "sfx_skin_phone_travel_loop#1": {
+      "generation": "46FknSvBp6MFVQSAzy2l",
+      "node": "EQDZMgLF01WFP5JcnAVS"
+    },
+    "sfx_skin_pig_launch#1": {
+      "generation": "Ooye5sPpO9ZHBS9cXG5f",
+      "node": "znytjaIL9esDBxxjlqac"
+    },
+    "sfx_skin_pig_travel_loop#1": {
+      "generation": "7zjnnW6BPidOlFKxNhYl",
+      "node": "ixl3rXiXve4sLHVF8pGx"
+    },
+    "sfx_skin_pig_impact#1": {
+      "generation": "x5WrNkJb64eorfqAgrHs",
+      "node": "VPiZKjQ6akyds9PO1Vu5"
+    },
+    "sfx_skin_floret_launch#1": {
+      "generation": "szNRGYF7ncP4d2UDiTiJ",
+      "node": "jWlfC1nxuYkeU3dSSU7s"
+    },
+    "sfx_skin_floret_travel_loop#1": {
+      "generation": "MenpuyRXEeb8G7DKRLpx",
+      "node": "41KNTQd0e9q7PNKcC9MP"
+    },
+    "sfx_skin_broccoli_launch#1": {
+      "generation": "6hGkNmKe0o52X0C5X6lB",
+      "node": "2UxBG9g0AX3FDf8FuZ4O"
+    },
+    "sfx_skin_broccoli_travel_loop#1": {
+      "generation": "fH2okMMVs8LpzyjG5STy",
+      "node": "p9M1NihviOSkf2tS5XSC"
+    },
+    "sfx_skin_bullet_launch#1": {
+      "generation": "7myIwpXLl8VMuqD7Gtwb",
+      "node": "pyjCIeeKGkBr3Ycw4GzG"
+    },
+    "sfx_skin_bullet_travel_loop#1": {
+      "generation": "uB6eY6xjUgMfyxLjBJBb",
+      "node": "aD5VJkglQexTtm8M1aAm"
+    },
+    "sfx_skin_grenade_launch#1": {
+      "generation": "KLQJTXhAytVWKteTyOTC",
+      "node": "Deybk08q7xWDvkpAikfO"
+    },
+    "sfx_skin_grenade_travel_loop#1": {
+      "generation": "xHZ39Xhb1n23O0bg6OkQ",
+      "node": "mwJurr03brz21Nqv9b3g"
+    },
+    "sfx_skin_hellfire_launch#1": {
+      "generation": "UHbctFxWNpm8YRvnpxF8",
+      "node": "PO5pk4QTr55FpHgvIURr"
+    },
+    "sfx_skin_hellfire_travel_loop#1": {
+      "generation": "rNAnqnelKqi5OuGxrG7P",
+      "node": "l7KMR6nw0bIQTF8ezgu1"
+    },
+    "sfx_skin_skull_launch#1": {
+      "generation": "hf0l1umxdLtfWavAuG0y",
+      "node": "MQacKpr7Zwh15aHwnSmK"
+    },
+    "sfx_skin_skull_travel_loop#1": {
+      "generation": "ADXskdPUeF66mQQNTEhD",
+      "node": "6YaPrT0nzF1VTUN3fmwY"
+    },
+    "sting_countdown_go#1": {
+      "generation": "6MiFnZdRNiEMCwWaAsTh",
+      "node": "U7LuSatoQEzKoUUJoVPu"
     }
   }
 }
