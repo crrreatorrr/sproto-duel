@@ -330,6 +330,8 @@ export class WizardVisual {
   mountedStaffId: string | null = null;
   private staffDef: EquippedStaff | null = null;
   private staffProp: PropInstance | null = null;
+  /** The staff a staff-holding model carries with none equipped (built once, recoloured per look). */
+  private plainStaff: THREE.Group | null = null;
   private staffObject: THREE.Object3D | null = null;
   private staffMixer: THREE.AnimationMixer | null = null;
   private staffGlow: THREE.MeshStandardMaterial | null = null;
@@ -492,6 +494,14 @@ export class WizardVisual {
     const def = this.staffDef;
     if (!def) {
       this.showPlaceholderStaff(true);
+      // A staff-holding model with no staff equipped (the offline rival): a plain staff in its spell colour.
+      const socket = this.usesModel && this.holdsStaff ? this.body.getObjectByName('socket_staff') : null;
+      if (socket) {
+        this.plainStaff ??= this.proceduralStaff(this.team.spell);
+        ((this.plainStaff.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(this.team.spell);
+        socket.add(this.plainStaff);
+        this.staffObject = this.plainStaff;
+      }
       return;
     }
     const socket = this.staffSocket();
@@ -500,7 +510,7 @@ export class WizardVisual {
       if (this.holdsStaff) console.warn('[staff] player model has no socket_staff');
       return;
     }
-    const root = this.staffProp?.root ?? this.proceduralStaff(def);
+    const root = this.staffProp?.root ?? this.proceduralStaff(def.boltColor);
     if (!this.staffProp) this.staffProp = { root, animations: [] };
     root.position.set(0, 0, 0);
     root.quaternion.identity();
@@ -563,12 +573,12 @@ export class WizardVisual {
     if (held) held.visible = show;
   }
 
-  /** Cylinder along +Y, grip at the origin, used when the staff GLB failed to load. */
-  private proceduralStaff(def: EquippedStaff): THREE.Group {
+  /** Cylinder along +Y, grip at the origin: the staff GLB failed to load, or none is equipped. */
+  private proceduralStaff(orbColor: number): THREE.Group {
     const g = new THREE.Group();
     g.name = 'staff_fallback';
     const shaftMat = new THREE.MeshStandardMaterial({ color: 0x6b4632, roughness: 0.7 });
-    const orbMat = new THREE.MeshBasicMaterial({ color: def.boltColor, toneMapped: false });
+    const orbMat = new THREE.MeshBasicMaterial({ color: orbColor, toneMapped: false });
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.894, 8), shaftMat);
     shaft.position.y = (-1.093 + 0.801) / 2;
     shaft.castShadow = true;
