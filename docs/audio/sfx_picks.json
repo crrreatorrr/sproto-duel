@@ -227,6 +227,70 @@
     "sting_countdown_go#1": {
       "generation": "6MiFnZdRNiEMCwWaAsTh",
       "node": "U7LuSatoQEzKoUUJoVPu"
+    },
+    "sfx_bolt_flyby#1": {
+      "generation": "fFqnFXkceiRgRw8D6xjd",
+      "node": "JCJEL8jUavBhVw3oH7IK"
+    },
+    "sting_countdown_tick#1": {
+      "generation": "UCITgS82jGFRLmTvesKV",
+      "node": "1eIwiymK5bfdDcmk9wxf"
+    },
+    "sting_round_intro#1": {
+      "generation": "uApe4ZfTna16offfEyS9",
+      "node": "olExbNdqTX8afcz1KUhi"
+    },
+    "sting_match_point#1": {
+      "generation": "1SbEqjtVwKiqFecHr1Er",
+      "node": "LZELfVofd4L4HZwTGHqZ"
+    },
+    "sting_final_round#1": {
+      "generation": "3FGUNiV38BwvRDqkUpKS",
+      "node": "DTQ5Dti4ucRQfFIP3ErR"
+    },
+    "sting_round_won#1": {
+      "generation": "E4LeqSUPoRA1wzEfxbq2",
+      "node": "lGa03iy9mYy3NdpnRYKy"
+    },
+    "sting_round_lost#1": {
+      "generation": "ldkT9QOiPXDpGWev5zx0",
+      "node": "Q1iVfI9qzPqc1wM0Yzxu"
+    },
+    "sting_draw#1": {
+      "generation": "AzDr3BgJetN4iOpuGRmY",
+      "node": "mEm1hMgk34yIrcC2xOTt"
+    },
+    "sting_time_up#1": {
+      "generation": "eGJyqviD2R4KOt7kvEF4",
+      "node": "HplV2CcqkczBIyJVhPN0"
+    },
+    "sting_victory#1": {
+      "generation": "pip5BGP2KqFNUP2dd5f7",
+      "node": "t7ugNFtD2E8PHMo7ATRr"
+    },
+    "sting_defeat#1": {
+      "generation": "DyZEaKzJYCX7dVuiWWMl",
+      "node": "W3cQiupcnkvz6Lr6S8Uo"
+    },
+    "sting_sudden_death#1": {
+      "generation": "NOpJSznXdzUROePLDERc",
+      "node": "rHpkLa8v8VAOovlgDur9"
+    },
+    "sting_fight_cap#1": {
+      "generation": "sTqkKHKR3a887wtAXHJv",
+      "node": "1nR2vSJrTsoEdeiImPCA"
+    },
+    "sting_clock_tick#1": {
+      "generation": "MYmKSnUFLLYUXxpk8Xmy",
+      "node": "xTuJnqACNSVggNzi4q5i"
+    },
+    "sting_ko_hit#1": {
+      "generation": "Bx5nK6ylp5QhaenoLgpu",
+      "node": "DtKFPOrshufwbjW0Waas"
+    },
+    "sting_spell_learned#1": {
+      "generation": "SKr3QpOOWD0RK61Dg550",
+      "node": "SdtdcHLiB9OvLSQPGvvn"
     }
   }
 }

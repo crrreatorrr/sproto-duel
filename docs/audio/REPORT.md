@@ -1,9 +1,9 @@
 # Sproto Duel audio overhaul: report
 
-Branch `claude/audio-immersive-sound-82ea69` (not pushed). ElevenLabs flow `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio").
-Status at 2026-12-14 (third pass): the engine, director and every binding are built, hardened to AUDIO_SPEC §9 and tested.
-All 12 music loops are real, including the 5 intense boss themes (approved by the user). 56 SFX plus 3 shared-pack sounds are
-delivered. The other 390 SFX nodes are queued on the flow. Generation runs only when the orchestrator gives this game its
+The first two passes merged as PR #76 and the third as PR #77; this fourth pass is on `claude/audio-sfx-batch-4` (not pushed). ElevenLabs flow `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio").
+Status at 2026-12-14 (fourth pass): the engine, director and every binding are built, hardened to AUDIO_SPEC §9 and tested.
+All 12 music loops are real, including the 5 intense boss themes (approved by the user). 72 SFX and stingers plus 3 shared-pack sounds are
+delivered. The other 374 SFX nodes are queued on the flow. Generation runs only when the orchestrator gives this game its
 turn, because the account shares ElevenLabs' daily Flows limit; this turn ended on that limit.
 
 ## What was added
@@ -11,14 +11,14 @@ turn, because the account shares ElevenLabs' daily Flows limit; this turn ended 
 | Item | Count |
 |---|---|
 | Sound ids in `src/audio/sound_manifest.json` | 325: 262 SFX, 22 UI, 23 stingers, 12 music loops, 6 ambience |
-| Prompt entries in `docs/audio/prompts.json` (variants included) | 449, estimated at 1,626 credits; all 449 nodes are built on the flow. 56 have run; 390 are queued in priority order (`sfx_wizard_low_health_loop`, `sfx_boss_transform_riser` and `sfx_boss_transform_burst` are covered by the shared pack and dropped from the queue) |
+| Prompt entries in `docs/audio/prompts.json` (variants included) | 449, estimated at 1,626 credits; all 449 nodes are built on the flow. 72 have run; 374 are queued in priority order (`sfx_wizard_low_health_loop`, `sfx_boss_transform_riser` and `sfx_boss_transform_burst` are covered by the shared pack and dropped from the queue) |
 | Real music delivered (`public/assets/audio/music/`, Opus + AAC) | 7 loops: `mus_menu`, `mus_duel_moonlit`, and base themes for sahil, pumpdump, broccoli, agent, tinubu. All pass `process-audio.mjs --check --loop` (−16 LUFS, peak ≤ −1.1 dBTP, whole bars) |
 | Intense boss themes (`public/assets/audio/music/`) | 5 of 5, one take each with the base theme as a style reference, 2,722 credits. Loops: sahil 36 bars, pumpdump 32, broccoli 36, agent 32, tinubu 28 (shorter than the target where the take fades or ends early; the manifest's `music.bars` matches each file). All pass `process-audio.mjs --check --loop` with a 1-bar crossfade; see `docs/audio/music_picks.json` |
-| Generated SFX delivered (`public/assets/audio/sfx/`) | 56. Third pass (33): ult wave loop and hit, ult not charged, spell clash and heavy clash, dodge roll and evade, opponent hurt and KO, hit confirm, immune hit, launch and travel loops for the rugroll, carpet, phone, pig, floret, broccoli, bullet, grenade, hellfire and skull skins, pig impact, and `sting_countdown_go`. Second pass (23): bolt impacts (wizard, cover, fizzle, timeout), blast (windup, cast, travel loop, explode), shield (up, block, heavy, beam, perfect, reflect, expire), stun (windup, beam, hit, beam end, recover), ult (windup, release, ready). Ids with several variants have `_01` only so far |
+| Generated SFX delivered (`public/assets/audio/sfx/`) | 72. Fourth pass (16): `sfx_bolt_flyby`, the countdown and clock ticks, and the match stingers (round intro, match point, final round, round won and lost, draw, time up, victory, defeat, sudden death, fight cap, KO hit, spell learned); 11 of them are short orchestral cues on the music model. Third pass (33): ult wave loop and hit, ult not charged, spell clash and heavy clash, dodge roll and evade, opponent hurt and KO, hit confirm, immune hit, launch and travel loops for the rugroll, carpet, phone, pig, floret, broccoli, bullet, grenade, hellfire and skull skins, pig impact, and `sting_countdown_go`. Second pass (23): bolt impacts (wizard, cover, fizzle, timeout), blast (windup, cast, travel loop, explode), shield (up, block, heavy, beam, perfect, reflect, expire), stun (windup, beam, hit, beam end, recover), ult (windup, release, ready). Ids with several variants have `_01` only so far |
 | Shared generic pack (`status: existing`, 0 credits here) | 3: heartbeat → `sfx_wizard_low_health_loop` (−8 dB), boss riser → `sfx_boss_transform_riser`, phase hit → `sfx_boss_transform_burst` |
-| Ids with real files | 71 (12 music, 56 SFX and stingers, 3 shared pack) |
-| Ids that play a legacy placeholder until generated | 175 |
-| Ids that are silent until generated | 79, each listed with a reason in `coverage.test.ts`'s `SILENT_ALLOWED` |
+| Ids with real files | 87 (12 music, 72 SFX and stingers, 3 shared pack) |
+| Ids that play a legacy placeholder until generated | 169 |
+| Ids that are silent until generated | 69, each listed with a reason in `coverage.test.ts`'s `SILENT_ALLOWED` |
 
 ## Architecture changes
 
@@ -118,9 +118,10 @@ browser fetches only one of the two.
   or is explicitly pending, every module id is in the manifest, every `GameEvents` name is handled or ignored), the director
   (state flow, bar quantising, intense present vs fallback, low-health hysteresis, double fight, final blow, late loads),
   combat, staffs, projectiles, bosses, UI and ambience.
-- `npm run typecheck`: clean. `npm test`: 88 files, 785 tests pass (after the second pass; 82 files and 671 tests after
-  the first). `npm run build` (including the prod debug-globals check), `npm run check:assets` and `npm run check:server-sim`
-  (version 11cc9625d6ceefae, unchanged) pass.
+- `npm run typecheck`: clean. `npm test`: 88 files, 785 tests pass (after the fourth pass, as after the second; 82 files and 671 tests
+  after the first). `npm run build` (including the prod debug-globals check), `npm run check:assets` and
+  `npm run check:server-sim` pass. The sim version is now e930d606c48508b6: main's asset batch changed it (see
+  `docs/ASSET-QA-BATCH-1.md`), and the audio passes do not touch the sim.
 - Second-pass browser check on the dev server:
   - no console errors and no 404s;
   - audio starts on the first click and the menu music plays;
@@ -143,10 +144,10 @@ browser fetches only one of the two.
 
 ## Credits (from the ledger)
 
-10,706 of 15,799 spent: 7,874 on the 14 base music takes (7 themes × 2 takes), 2,722 on the 5 intense themes (525–555 each;
-the flow's `estimate_only` had quoted 4,991, so measure one take before trusting an estimate) and 110 on 56 SFX. The shared
-pack's 28 credits are logged under `phase0`. Still to spend: the 390 queued SFX nodes (at the measured ~2.3 credits per node,
-about 900). 5,093 credits are left.
+11,017 of 15,799 spent: 7,874 on the 14 base music takes (7 themes × 2 takes), 2,722 on the 5 intense themes (525–555 each;
+the flow's `estimate_only` had quoted 4,991, so measure one take before trusting an estimate) and 421 on 72 SFX and stingers (the 11 music-model stingers cost 22–45 each, as estimated; sound-effect nodes cost about 2). The shared
+pack's 28 credits are logged under `phase0`. Still to spend: the 374 queued nodes (2 music-model stingers at about 68, and 372 sound-effect nodes at
+the measured ~2.2 credits each, so about 850 in all). 4,782 credits are left.
 
 ## Replaced placeholder files
 
@@ -166,7 +167,7 @@ veggieCrunch, victory (all `.mp3`).
 ## Left undone
 
 1. **Generate the rest of the SFX.**
-   - Run the 390 queued nodes in `docs/audio/sfx_queue.json` when the orchestrator gives this game its turn, in batches of 5
+   - Run the 374 queued nodes in `docs/audio/sfx_queue.json` when the orchestrator gives this game its turn, in batches of 5
      with a ledger check before each batch. The queue is in priority order: spells and ult, projectiles, stingers, staffs, UI, movement, rewards,
      bosses, arena, ambience, with every first variant before the extra variants.
    - Process each take with `process-audio.mjs` (loops with `--loop`) into `public/assets/audio/{sfx,ui,ambience,music}/`.

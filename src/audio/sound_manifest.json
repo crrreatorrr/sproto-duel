@@ -553,7 +553,19 @@
         "bossCinematic.count"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Countdown beat, deep wooden drum hit with a short metallic bell ping on top, tight transient, short decay, dry, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "UCITgS82jGFRLmTvesKV",
+        "credits": 1
+      },
       "spatial": "2d",
       "fallback": "countdown"
     },
@@ -612,7 +624,18 @@
         "roundIntro"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Short orchestral fantasy stinger, snare roll building into two bold brass chords and a timpani hit, confident and expectant, 3 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 3,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "uApe4ZfTna16offfEyS9",
+        "credits": 22
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -635,7 +658,18 @@
         "roundIntro.matchPoint"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Tense orchestral stinger, low string tremolo rising into a sharp brass accent and a single timpani hit, suspenseful, 3 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 3,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "1SbEqjtVwKiqFecHr1Er",
+        "credits": 22
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -658,7 +692,18 @@
         "roundIntro.finalRound"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Dramatic orchestral stinger, pounding taiko and timpani with a rising brass fanfare and a cymbal swell, high stakes and intense, 4 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 4,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "3FGUNiV38BwvRDqkUpKS",
+        "credits": 30
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -681,7 +726,18 @@
         "roundEnd.win"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Bright cartoon orchestral win stinger, quick ascending brass and pizzicato flourish ending on a major chord with a cymbal tap, cheerful, 3 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 3,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "E4LeqSUPoRA1wzEfxbq2",
+        "credits": 22
+      },
       "spatial": "2d",
       "fallback": "roundWin"
     },
@@ -704,7 +760,18 @@
         "roundEnd.lose"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Cartoon orchestral lose stinger, short descending muted brass phrase with a soft bassoon and a low pizzicato ending, deflated but light, 3 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 3,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "ldkT9QOiPXDpGWev5zx0",
+        "credits": 22
+      },
       "spatial": "2d",
       "fallback": "roundLose"
     },
@@ -728,7 +795,18 @@
         "matchEnd.draw"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Neutral orchestral stinger, two unresolved suspended brass chords over a soft timpani roll, inconclusive, 3 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 3,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "AzDr3BgJetN4iOpuGRmY",
+        "credits": 22
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -751,7 +829,19 @@
         "roundEnd.time"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Time up buzzer, bright brass horn blast with a sharp bell clang, short, dry, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "eGJyqviD2R4KOt7kvEF4",
+        "credits": 2
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -774,7 +864,18 @@
         "matchEnd.win"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Triumphant whimsical orchestral fanfare, bold brass melody over driving strings and timpani, sparkling celesta and a cymbal swell, ascending to a big major final chord, joyful, 5 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 5,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "pip5BGP2KqFNUP2dd5f7",
+        "credits": 37
+      },
       "spatial": "2d",
       "fallback": "victory"
     },
@@ -797,7 +898,18 @@
         "matchEnd.lose"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Sombre cartoon orchestral defeat stinger, slow descending minor brass line over low strings, a soft harp glissando and a final low timpani note, gentle and sad, 4 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 4,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "DyZEaKzJYCX7dVuiWWMl",
+        "credits": 30
+      },
       "spatial": "2d",
       "fallback": "defeat"
     },
@@ -820,7 +932,18 @@
         "suddenDeath"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Urgent orchestral alarm stinger, fast staccato strings and stabbing brass over a pounding drum, rising in pitch, tense, 3 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 3,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "NOpJSznXdzUROePLDERc",
+        "credits": 22
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -843,7 +966,18 @@
         "fightCap"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Ominous orchestral warning stinger, deep brass swell and a low choir-like pad over rumbling timpani, building to one heavy hit, dangerous, 4 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 4,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "sTqkKHKR3a887wtAXHJv",
+        "credits": 30
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -868,7 +1002,19 @@
         "clock.lastSeconds"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Clock tick, crisp wooden tick, sharp tight transient, dry close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "MYmKSnUFLLYUXxpk8Xmy",
+        "credits": 1
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -891,7 +1037,19 @@
         "ko.final"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Final knockout impact, massive deep boom with a whip crack and a sharp crashing cymbal, heavy sub-bass weight, long low rumble tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "Bx5nK6ylp5QhaenoLgpu",
+        "credits": 2
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -937,7 +1095,18 @@
         "reward.reveal"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_music_v2_5",
+        "prompt": "Grand magical orchestral reward fanfare, shimmering celesta and harp run into a soaring brass melody over an airy choir-like pad and a timpani roll, resolving on a big major chord, wondrous and triumphant, 6 seconds, clear ending.",
+        "settings": {
+          "duration_seconds": 6,
+          "instrumental": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "SKr3QpOOWD0RK61Dg550",
+        "credits": 45
+      },
       "spatial": "2d",
       "fallback": "spellLearned"
     },
@@ -8554,7 +8723,19 @@
         "projectile.flyby"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Small energy projectile flying past close by, whooshing zip with a fizzing tail, quick doppler pass-by, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "fFqnFXkceiRgRw8D6xjd",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": null
     },
