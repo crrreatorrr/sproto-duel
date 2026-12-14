@@ -211,6 +211,8 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
   const hover = new Map<number, VoiceHandle>();
   const clouds = new Map<Wizard, VoiceHandle>();
   const lastStunImpact = { t: -1e9, pos: { x: 0, y: 0, z: 0 } as Vec3Like };
+  /** The last 0-damage hit: the sim emits 'damage' before its bolt's 'impact', so the impact can stay silent. */
+  const lastImmune = { t: -1e9, pos: { x: 0, y: 0, z: 0 } as Vec3Like };
   let combo = 0;
   let lastConfirm = -1e9;
 
@@ -353,6 +355,8 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
     const by = src ? { local: src.local } : null;
     const group = by ? (by.local ? 'player' : 'enemy') : 'world';
     if (e.surface === 'wizard') {
+      // An IMMUNE hit already played sfx_hit_immune on 'damage'; no flesh impact on top of it.
+      if (engine.now() - lastImmune.t < 0.02 && dist(lastImmune.pos, e.pos) < 1.5) return;
       const id = src && src.skin !== 'orb' ? skinImpactId(src.skin as ObjectSkin) : boltImpactId(src?.staff ?? null);
       play(id, { pos: v3(e.pos), spatial: 'combat', group });
     } else if (e.surface === 'pillar') {
@@ -428,6 +432,8 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
     const tLocal = local(t);
     if (e.amount <= 0) {
       // IMMUNE (an evolving boss, god mode...): a dull tink, never a hurt.
+      lastImmune.t = engine.now();
+      lastImmune.pos = v3(e.point);
       play(ID.hitImmune, at(e.point, null, { group: 'enemy' }));
       return;
     }

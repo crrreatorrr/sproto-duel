@@ -134,6 +134,17 @@ describe('combatSounds: damage and match end', () => {
     expect(t.engine.plays[0].opts.pos).toBeDefined();
   });
 
+  it("does not add the bolt's wizard impact to a 0-damage hit (the sim sends damage, then impact)", () => {
+    const t = setup();
+    t.emit('damage', { target: t.enemy, source: t.player, amount: 0, point: at(0, 1, -15), kind: 'bolt' });
+    t.emit('impact', { pos: at(0, 1, -15), spell: 'bolt', surface: 'wizard' });
+    expect(t.engine.playedIds()).toEqual([ID.hitImmune]);
+    t.engine.run(0.1);
+    t.emit('damage', { target: t.enemy, source: t.player, amount: 10, point: at(0, 1, -15), kind: 'bolt' });
+    t.emit('impact', { pos: at(0, 1, -15), spell: 'bolt', surface: 'wizard' });
+    expect(t.engine.playedIds().filter((id) => id.includes('impact'))).toHaveLength(1);
+  });
+
   it('splits own hurt (2D) from opponent hurt (3D) with a hit confirm for the attacker', () => {
     const t = setup();
     t.emit('damage', { target: t.player, source: t.enemy, amount: 8, point: at(), kind: 'bolt' });

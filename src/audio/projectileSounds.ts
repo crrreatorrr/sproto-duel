@@ -218,7 +218,7 @@ export class ProjectileVoices {
       v.pos.x = cx + dx * r;
       v.pos.z = cz + dz * r;
       v.seen = n;
-      if (!v.voice) {
+      if (!v.voice && this.engine.has(ULT_WAVE_LOOP)) {
         const owner = sim?.seats?.[wv.owner.index] ?? null;
         const w = v;
         v.voice = this.sfx.play(ULT_WAVE_LOOP, {

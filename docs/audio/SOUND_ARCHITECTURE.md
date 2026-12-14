@@ -145,7 +145,7 @@ changes the server bundle. `master`, `sfx` and `music` remain the slider default
 | fireBurn → `sfx_fire_burn` | lockBeep → `sfx_reward_lockon_cast` |
 | fireLoop → `amb_fire_ring_loop` | breathRoar → `sfx_reward_breath_cast` |
 | countdown → `ui_countdown` | spellLearned → `sting_spell_learned` |
-| roundStart → `sting_round_start` | musicMenu → `mus_menu` |
+| roundStart → `sting_countdown_go` (uiSounds) | musicMenu → `mus_menu` |
 | roundWin / roundLose → `sting_round_won` / `sting_round_lost` | musicBattle → `mus_duel_moonlit` |
 | victory / defeat → `sting_victory` / `sting_defeat` | |
 
@@ -388,7 +388,7 @@ Inputs:
 | p3 processing | entering boss_p3 | intense + trackGain +1.5 dB + high-shelf +2.5 dB @ 5 kHz + `sfx_pulse_<boss>` (falling back to `sfx_pulse_hit`) at −12 dB on every bar downbeat (100 ms lookahead scheduler). Low-health LPF becomes 1.6 kHz |
 | menu → duel | `matchBegin({kind:'duel'})` | `mus_menu` fades out over 1.5 s. Ambience only through the intro |
 | duel | `roundIntro` | Match point / final round from `match()` (same test as `HUD.ts:418`): both on `roundsToWin−1` → `sting_final_round`; one side → `sting_match_point`. Skipped when `single` or practice. Arms `duel_final_round` |
-| → duel / duel_final_round | `roundStart` | Round 1: `mus_duel_moonlit` starts at bar 0 on roundStart, with `sting_round_start`. Later rounds: the track keeps playing and un-ducks. Final round: p3-style processing from the next bar |
+| → duel / duel_final_round | `roundStart` | Round 1: `mus_duel_moonlit` starts at bar 0 on roundStart; uiSounds plays `sting_countdown_go` ("Duel!") on the same beat. Later rounds: the track keeps playing and un-ducks. Final round: p3-style processing from the next bar |
 | duel* / boss_p* | `suddenDeath` / `fightCap` | `sting_sudden_death`. `urgency` modifier: p3 processing from the next bar |
 | any match | `roundEnd`, not decided | `sting_round_won` / `_lost` / `_draw` (+ `ui_time_buzzer` if reason `time`). Track ducked −9 dB until the next roundStart |
 | any match | `roundEnd`, decided (`wins[i] ≥ roundsToWin`, `Match.ts:189`) | **Final blow** (§7.5) |
@@ -825,3 +825,14 @@ Priority order inside each package is top to bottom.
 - Depends on: `AudioEngine`, `SfxPort`, `UiCue`, `AmbienceMode`.
 
 **Merge order:** phase 0 → WP2, WP3 and WP4 in any order → WP1 integration and coverage → full verification (§10).
+
+---
+
+## Implementation notes (after integration)
+
+The sound ids in `src/audio/sound_manifest.json` are authoritative. Where this document's earlier tables use other names,
+`docs/audio/SOUND_MAP.md` lists the mapping. Scopes are `boot`, `match`, `gauntlet`, `arena:<theme>` and `boss:<id>`.
+Music bar counts come from the manifest's `music.bars`. The director retries tracks and stingers that are still decoding:
+a late track joins on the bar grid it would have had, and a late stinger plays only within 300 ms of its moment. Boss
+intense themes have no placeholder fallback. Until the real files exist, stages 2–3 run the base theme with the runtime
+intensity steps in `musicConfig.ts`.

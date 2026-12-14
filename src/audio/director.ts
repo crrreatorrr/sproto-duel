@@ -378,11 +378,10 @@ class Director implements MusicDirectorDev {
     const need = m.roundsToWin - 1;
     const a = need > 0 && m.wins[0] >= need;
     const b = need > 0 && m.wins[1] >= need;
-    if (a && b) {
-      this.sting(STING.finalRound);
-      this.finalRound = true;
-    } else if (a || b) this.sting(STING.matchPoint);
-    else this.sting(STING.roundIntro);
+    const id = a && b ? STING.finalRound : a || b ? STING.matchPoint : STING.roundIntro;
+    if (a && b) this.finalRound = true;
+    this.sting(id);
+    this.pushLog(this.st, `roundIntro ${li.round}: ${id}`);
   }
 
   private onRoundStart(): void {
@@ -412,6 +411,7 @@ class Director implements MusicDirectorDev {
       this.finalBlow(e);
       return;
     }
+    this.pushLog(this.st, `roundEnd (${e.reason}${e.winner ? '' : ', draw'})`);
     const now = this.engine.now();
     let delay = 0;
     if (e.reason === 'time') {

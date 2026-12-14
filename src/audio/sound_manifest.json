@@ -4481,7 +4481,7 @@
       "status": "new",
       "source": null,
       "spatial": "2d",
-      "fallback": "musicBattle",
+      "fallback": null,
       "music": {
         "bpm": 120,
         "beatsPerBar": 4,
@@ -4550,7 +4550,7 @@
       "status": "new",
       "source": null,
       "spatial": "2d",
-      "fallback": "musicBattle",
+      "fallback": null,
       "music": {
         "bpm": 128,
         "beatsPerBar": 4,
@@ -4619,7 +4619,7 @@
       "status": "new",
       "source": null,
       "spatial": "2d",
-      "fallback": "musicBattle",
+      "fallback": null,
       "music": {
         "bpm": 140,
         "beatsPerBar": 4,
@@ -4688,7 +4688,7 @@
       "status": "new",
       "source": null,
       "spatial": "2d",
-      "fallback": "musicBattle",
+      "fallback": null,
       "music": {
         "bpm": 120,
         "beatsPerBar": 4,
@@ -4757,7 +4757,7 @@
       "status": "new",
       "source": null,
       "spatial": "2d",
-      "fallback": "musicBattle",
+      "fallback": null,
       "music": {
         "bpm": 100,
         "beatsPerBar": 4,

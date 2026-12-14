@@ -145,6 +145,8 @@ export class PointLoops {
       this.voices.delete(key);
     }
     const now = this.engine.now();
+    // No file (and no placeholder) yet: nothing can sound, so don't ask again every retry.
+    if (!this.engine.has(id)) return;
     for (const p of chosen) {
       const v = this.voices.get(p.key);
       if (v?.h?.alive) {
