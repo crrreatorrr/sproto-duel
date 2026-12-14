@@ -16,7 +16,7 @@ import { BOSSES, bossDisplayName, type BossDef } from './campaign/levels';
 import { DoubleTap } from './core/DoubleTap';
 import { awayNotice, stallForfeit, STALL_FORFEIT, STAY_HINT, watchAway } from './core/onlineAway';
 import { events } from './core/events';
-import { bindRumble, connectedPadIndices, GamepadInput, padsHolding, rewardLabels, spellLabels } from './core/Gamepad';
+import { bindRumble, connectedPadIndices, GamepadInput, PAD_BUTTONS, padsHolding, rewardLabels, spellLabels } from './core/Gamepad';
 import { bossModelKeys, nearestStanding, type Game } from './core/Game';
 import { Match } from './core/Match';
 import { GAUNTLET, ONLINE, PRACTICE, QUICK, VERSUS, type MatchRules } from './core/rules';
@@ -176,6 +176,8 @@ export class App {
   /** The character skin the player wears now, and the latest pending wear (models load async). */
   private wornSkin = DEFAULT_SKIN;
   private skinToken = 0;
+  /** The "Sound is off" toast for gamepad players went up (once per session). */
+  private audioHintShown = false;
   /** When the last pause happened (ms); the Esc that released pointer lock must not also resume. */
   private pausedAt = 0;
   /**
@@ -202,7 +204,10 @@ export class App {
     this.syncLearned();
     game.input.mouseNeedsLock = this.requireLock;
     this.match = new Match(game);
+    // Saved volumes and mute go in before anything can sound (the context only exists after the
+    // first gesture; applySettings below repeats this with the rest of Settings).
     this.audio = new AudioManager();
+    this.audio.applySettings(this.settings);
     this.audio.bind(game);
     this.ai = new AIController(game.enemy, game.player, game.spells, game.physics, game.arena, 'normal');
     this.partnerAi = new AIController(game.partner, game.player, game.spells, game.physics, game.arena, 'normal');
@@ -521,15 +526,9 @@ export class App {
       // Menus and results: Esc backs out (leaves an online search, declines a match, Back).
       if (back && !this.escapeOnline()) this.menus.back();
     });
-    // Browsers only start audio after a gesture.
-    const firstGesture = () => {
-      this.audio.unlock();
-      if (this.state === 'menu') this.audio.screen('menu');
-      window.removeEventListener('pointerdown', firstGesture);
-      window.removeEventListener('keydown', firstGesture);
-    };
-    window.addEventListener('pointerdown', firstGesture);
-    window.addEventListener('keydown', firstGesture);
+    // Browsers only start audio after a gesture: AudioManager listens for pointerdown, keydown,
+    // touchend and click itself (never removed, so an iOS interruption resumes on the next tap), and
+    // re-enters the menu music once the boot sounds decode. Gamepad presses: padFrame.
     this.bindGamepad();
   }
 
@@ -566,12 +565,28 @@ export class App {
     g.onFrame((dt) => this.padFrame(dt));
   }
 
+  /**
+   * A pad press while audio is not running: try to unlock. Most browsers do not count a pad press
+   * as a gesture, so if sound is still off shortly after, a quiet toast (once) says what will.
+   */
+  private padAudioUnlock(): void {
+    // QA injects synthetic pads: no hint toast in its scenarios.
+    if (!this.audio.gamepadGesture() || this.audioHintShown || this.game.qaMode) return;
+    this.audioHintShown = true;
+    setTimeout(() => {
+      if (this.audio.available && !this.audio.running) this.menus.toast('Sound is off', 'Click, tap or press a key to turn it on');
+      else this.audioHintShown = false;
+    }, 800);
+  }
+
   /** Per-frame controller handling outside gameplay: Start toggles pause; menus get pad navigation. */
   padFrame(dt: number): void {
     const pad = this.game.input.pad;
     pad.update();
     const split = this.game.split;
     if (split) this.p2Pad.update();
+    // Gamepad-only players: a button press is a gesture attempt for audio (browsers send no event).
+    if (!this.audio.running && (pad.wasPressed(PAD_BUTTONS) || (split && this.p2Pad.wasPressed(PAD_BUTTONS)))) this.padAudioUnlock();
     // The feedback window is up: Start and pad menu navigation would act on what is under it.
     if (this.feedbackOpen) return;
     // Controller Settings is waiting for a button: it takes the press, Start included.
@@ -1088,8 +1103,7 @@ export class App {
     g.rig.sensitivity = CONFIG.camera.sensitivity * s.sensitivity;
     g.rig.invertY = s.invertY;
     g.renderer.setQuality({ bloom: s.bloom, shadows: s.shadows });
-    this.audio.setVolumes(s.master, s.sfx, s.music);
-    this.audio.setMuted(s.mute);
+    this.audio.applySettings(s);
     g.playerController.applyPadSettings(s);
     this.p2Source?.applyPadSettings(s);
     for (const r of g.rigs) r.sensitivity = CONFIG.camera.sensitivity * s.sensitivity;

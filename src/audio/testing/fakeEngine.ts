@@ -11,7 +11,7 @@
 import type { GameEvents, Emitter } from '../../core/events';
 import type {
   AudioEngine, BusControl, BusId, BusOn, DuckSpec, MusicMeta, PlayOpts, ScopeId, SfxPort, SoundId, TrackHandle,
-  TrackOpts, Vec3Like, VoiceHandle,
+  TrackOpts, UserVolumeBus, Vec3Like, VoiceHandle,
 } from '../types';
 
 export interface EngineCall {
@@ -245,6 +245,14 @@ export class FakeEngine implements AudioEngine {
   unduck(key: string, releaseMs?: number): void {
     this.record('unduck', [key, releaseMs]);
     this.ducks.delete(key);
+  }
+
+  /** User volumes set through `setBusVolume` (linear 0..1). */
+  readonly volumes: Partial<Record<UserVolumeBus, number>> = {};
+
+  setBusVolume(bus: UserVolumeBus, linear: number): void {
+    this.record('setBusVolume', [bus, linear]);
+    this.volumes[bus] = linear;
   }
 
   listener(): { pos: Vec3Like; forward: Vec3Like; up: Vec3Like } {

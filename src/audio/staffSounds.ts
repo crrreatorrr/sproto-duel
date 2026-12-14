@@ -29,7 +29,7 @@ type MissingStaff = Exclude<StaffId, (typeof STAFFS)[number]>;
 const staffsComplete: MissingStaff extends never ? true : never = true;
 void staffsComplete;
 
-/** Every object skin, with whether it uses a boss skin set (`sfx_skin_*`) or a staff's set. */
+/** Every object skin (a `Record` so a new `ProjectileSkin` fails typecheck until listed). */
 const SKINS: Record<ObjectSkin, true> = {
   rugRoll: true, carpet: true, phone: true, pig: true, floret: true, broccoli: true,
   bullet: true, grenade: true, hellfire: true, skull: true, missile: true,

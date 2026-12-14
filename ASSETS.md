@@ -23,8 +23,8 @@ Tuning per asset, all in `src/assets/manifest.ts`:
 | `rigged` | A skinned, animated version of the model (`models/rigged/`), used instead when on disk. See *Rigged characters*. |
 | `motion` | Procedural motion style: `weight` (heavier, slower) and `menace` (a looming sway), 0..1. Boss stages get heavier each stage. |
 
-Audio and textures may use any common extension: list `audio/bolt_cast.mp3`, save
-`audio/bolt_cast.wav`, it is still found.
+Textures may use any common extension: list `textures/foo.png`, save `textures/foo.webp`, it is
+still found. Audio is listed in `src/audio/sound_manifest.json` instead (see *Sounds*).
 
 The shipped textures and UI images are WebP (`node scripts/convert-images-webp.mjs` re-encodes new
 PNG/JPG files at the same resolution and replaces them only when the WebP stays within 38 dB PSNR
@@ -339,67 +339,19 @@ them, built-in vector glyphs are used.
 
 ## Sounds
 
-MP3 or OGG preferred (WAV works). Keep effects short and dry: the game adds pitch variation,
-distance falloff and stereo panning. Loops must start and end seamlessly.
+Sound is not made in Higgsfield. It is generated with ElevenLabs and processed to Opus `.ogg` plus
+AAC `.m4a` at the loudness targets in `~/games/audio-overhaul/AUDIO_SPEC.md`.
 
-| Key | File | Length | Prompt |
-|---|---|---|---|
-| `boltCast` | `audio/bolt_cast.mp3` | 0.15 s | Quick magical zap, bright electric snap with a short airy whoosh |
-| `boltHit` | `audio/bolt_hit.mp3` | 0.25 s | Small magic impact, crisp crackle with a soft punchy thud |
-| `fizzle` | `audio/fizzle.mp3` | 0.2 s | Spell fizzling out against stone, soft hissing sparkle |
-| `blastCharge` | `audio/blast_charge.mp3` | 0.3 s | Rising magical charge-up hum, energy building fast |
-| `blastCast` | `audio/blast_cast.mp3` | 0.4 s | Heavy magic orb launched, deep whoosh with a resonant hum |
-| `blastExplode` | `audio/blast_explode.mp3` | 1 s | Powerful magical explosion, deep boom with crackling arcane debris |
-| `shieldUp` | `audio/shield_up.mp3` | 0.5 s | Magic barrier snapping into place, shimmering glassy chime |
-| `shieldBlock` | `audio/shield_block.mp3` | 0.4 s | Spell deflected off a magic shield, metallic ringing clang |
-| `shieldPerfect` | `audio/shield_perfect.mp3` | 0.8 s | Perfectly timed magic parry, bright triumphant bell strike with a sparkling ring-out |
-| `stunCharge` | `audio/stun_charge.mp3` | 0.25 s | Freezing spell charging, crackling frost with a rising tone |
-| `stunBeam` | `audio/stun_beam.mp3` | 0.4 s | Ice beam fired, sharp crystalline zap with a cold hiss |
-| `stunHit` | `audio/stun_hit.mp3` | 0.6 s | Target freezing solid, ice crackling and crystallizing quickly |
-| `ultReady` | `audio/ult_ready.mp3` | 0.7 s | Ultimate power ready notification, rising magical arpeggio chime |
-| `ultCharge` | `audio/ult_charge.mp3` | 0.45 s | Massive magic power gathering, deep rumbling swell rising sharply |
-| `ultWave` | `audio/ult_wave.mp3` | 1.8 s | Enormous arcane shockwave released, earth-shaking boom with a sweeping wind blast |
-| `clash` | `audio/clash.mp3` | 0.6 s | Two spells colliding mid-air, explosive crack with clashing metallic resonance |
-| `dodge` | `audio/dodge.mp3` | 0.3 s | Quick dodge roll, cloth whoosh and a light thump |
-| `hurt` | `audio/hurt.mp3` | 0.3 s | Wizard hit by magic, short pained grunt with a soft impact |
-| `noMana` | `audio/no_mana.mp3` | 0.2 s | Spell failing from lack of mana, dull muted puff |
-| `pillarHit` | `audio/pillar_hit.mp3` | 0.25 s | Magic striking a stone pillar, rocky knock with small chips |
-| `pillarCrumble` | `audio/pillar_crumble.mp3` | 1.5 s | Stone column collapsing, heavy crumbling rocks and rumbling |
-| `fireBurn` | `audio/fire_burn.mp3` | 0.35 s | Magic fire burn, sharp sizzle and crackle |
-| `fireLoop` | `audio/fire_loop.mp3` | 4 s, loop | Ring of magical fire, steady crackling flames ambience, seamless loop |
-| `countdown` | `audio/countdown.mp3` | 0.2 s | Round countdown tick, clean mystical beep |
-| `roundStart` | `audio/round_start.mp3` | 1.8 s | Duel begins, deep resonant gong strike |
-| `roundWin` | `audio/round_win.mp3` | 0.9 s | Round won, short bright rising fanfare |
-| `roundLose` | `audio/round_lose.mp3` | 1 s | Round lost, short descending minor phrase |
-| `victory` | `audio/victory.mp3` | 2.2 s | Match victory, heroic orchestral fantasy fanfare |
-| `defeat` | `audio/defeat.mp3` | 2.2 s | Match defeat, somber low strings and fading choir |
-| `uiHover` | `audio/ui_hover.mp3` | 0.05 s | Subtle magical UI hover tick |
-| `uiClick` | `audio/ui_click.mp3` | 0.1 s | Magical UI button click, soft chime |
-| `gunshot` | `audio/gunshot.mp3` | 0.4 s | Single pistol gunshot, sharp crack with a short punchy tail (Glowie's bullets) |
-| `grenadeThump` | `audio/grenade_thump.mp3` | 0.45 s | Grenade launcher firing, hollow low thoomp with a metallic click |
-| `rugWhoosh` | `audio/rug_whoosh.mp3` | 0.4 s | Heavy rug thrown through the air, cloth whoosh with a quick flap (rugs, flying carpets) |
-| `phoneBlip` | `audio/phone_blip.mp3` | 0.3 s | Smartphone notification blip, two quick bright tones over a buzz |
-| `pigOink` | `audio/pig_oink.mp3` | 0.4 s | Cartoon pig oink rising into a short squeal |
-| `veggieCrunch` | `audio/veggie_crunch.mp3` | 0.35 s | Squelchy crunch of fresh broccoli being torn, wet and crisp |
-| `fireRoar` | `audio/fire_roar.mp3` | 0.7 s | Fireball whoomp, roaring flame burst with crackles (hellfire, burning skulls) |
-| `ticketSpawn` | `audio/ticket_spawn.mp3` | 0.8 s | A golden ticket appearing, soft single bell ding with a short sparkle |
-| `ticketPickup` | `audio/ticket_pickup.mp3` | 1.3 s | Golden ticket collected, bright rising magical chime arpeggio with a shimmering tail |
-| `ticketExpire` | `audio/ticket_expire.mp3` | 0.7 s | Magic fading away, soft falling tone (a ticket vanishing, or your mana boost running out) |
-| `carpetWhoosh` | `audio/carpet_whoosh.mp3` | 0.9 s | A magic carpet swooping into the air, big cloth whoosh and flap with a rising shimmer |
-| `pumpCoin` | `audio/pump_coin.mp3` | 1 s | Cash register ka-ching followed by a rising synth sweep, "number go up" |
-| `vapePuff` | `audio/vape_puff.mp3` | 1.1 s | A long breathy exhale, a thick cloud of vapour blooming and hanging in the air |
-| `lockBeep` | `audio/lock_beep.mp3` | 0.75 s | Targeting system acquiring a lock, beeps speeding up into a solid lock tone |
-| `breathRoar` | `audio/breath_roar.mp3` | 2.3 s | A demon breathing fire for two seconds, whoomp then roaring flames with crackles, fading tail |
-| `spellLearned` | `audio/spell_learned.mp3` | 2.2 s | A new spell learned, triumphant magical arpeggio into a held shimmering chord |
-| `musicMenu` | `audio/music_menu.mp3` | 30-90 s, loop | Mysterious fantasy menu music, slow ethereal pads, distant choir, harp, A minor, seamless loop |
-| `musicBattle` | `audio/music_battle.mp3` | 60-120 s, loop | Intense fantasy duel battle music, driving percussion, staccato strings, 120 BPM, D minor, seamless loop |
+- `src/audio/sound_manifest.json` lists every sound id: bus, group, variants, gain, scope, fallback
+  and, once generated, its `source` record (prompt, settings, flow and generation id, credits).
+- `docs/audio/SOUND_MAP.md` maps game events to ids; `docs/audio/prompts.json` and
+  `docs/audio/prompts_music.json` hold the prompts.
+- Files go in `public/assets/audio/{sfx,ui,ambience,music}/<id>[_NN].{ogg,m4a}`.
+- `public/assets/audio/placeholder/<key>.mp3` are the old synth placeholders. They are only a
+  fallback for ids whose real files are not generated yet (`fallback` in the manifest); delete the
+  folder once every id has a file.
 
-Volumes are set per sound in `src/assets/manifest.ts` (`volume`), and globally in the in-game
-Settings. To regenerate the placeholders after changing the synth script: `npm run gen:audio` (it
-writes `audio/placeholder/<key>.mp3` through ffmpeg, or `.wav` where ffmpeg is missing).
-
-Only the menu's sounds (`uiClick`, `uiHover`, `musicMenu`) load with the page. The rest load once the
-first menu is idle, or when a match starts (`AudioManager.loadAll`).
+See `docs/audio/SOUND_ARCHITECTURE.md` for how the engine plays them.
 
 ## Spell effects
 

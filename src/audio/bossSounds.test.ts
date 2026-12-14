@@ -6,6 +6,7 @@ import type { BossDef, BossFighter, PowerDef } from '../campaign/levels';
 import type { Wizard } from '../wizard/Wizard';
 import { FakeEngine, busOnFrom } from './testing/fakeEngine';
 import { IDS, bindBossSounds, bossScopeIds } from './bossSounds';
+import { ALL_GAME_EVENTS } from './eventCoverage';
 
 const manifest = JSON.parse(readFileSync(new URL('./sound_manifest.json', import.meta.url), 'utf8')) as { sounds: { id: string }[] };
 const MANIFEST = new Set(manifest.sounds.map((s) => s.id));
@@ -230,5 +231,70 @@ describe('bossSounds: ids', () => {
       for (const x of ids) expect(MANIFEST.has(x), x).toBe(true);
       expect(ids).toContain(`sfx_boss_${id}_death`);
     }
+  });
+});
+
+describe('bossSounds: per-frame soak and robustness', () => {
+  it('follow getters run every frame without allocating, and tells do not pile up', () => {
+    const t = setup({ fighters: [['agent', 'glitch']] });
+    const boss = t.bosses[0];
+    const strike = t.power('strike', 'Strike');
+    const sweep = t.power('sweep', 'Suppressing Fire');
+    t.hazards.push({ active: true, id: 4, kind: 'sweep', power: sweep, owner: boss, at: v(0, 0, 0), angle: 0, radius: 10, index: 0 });
+    t.hazards.push({ active: true, id: 5, kind: 'zone', power: strike, owner: boss, at: v(1, 0, 1), angle: 0, radius: 2, index: 0 });
+    t.pw(boss, strike, 'cast');
+    t.pw(boss, sweep, 'fire', 4);
+    const follows = t.engine.plays.map((p) => p.opts.follow).filter((f): f is NonNullable<typeof f> => !!f);
+    expect(follows).toHaveLength(2);
+    const points = follows.map((f) => f());
+    const plays = t.engine.plays.length;
+    for (let i = 0; i < 1200; i++) {
+      t.hazards[0].angle += 0.01;
+      t.hazards[1].at.x += 0.001;
+      t.engine.advance(1 / 60);
+      follows.forEach((f, j) => expect(f()).toBe(points[j]));
+    }
+    expect(t.engine.plays.length).toBe(plays);
+    // Many casts of one-shot tells that never fire: dead ones are forgotten.
+    for (let i = 0; i < 40; i++) {
+      t.pw(boss, t.power('cone', `cone ${i}`), 'cast');
+      t.engine.run(1.5);
+    }
+    expect(t.dispose.stats().tells).toBeLessThanOrEqual(2);
+    t.emit('roundEnd', { winner: null, reason: 'time' });
+    expect(t.dispose.stats()).toEqual({ tells: 0, loops: 0 });
+  });
+
+  it('dispose stops every tell and hazard loop', () => {
+    const t = setup({ fighters: [['broccoli', 'vape']] });
+    const boss = t.bosses[0];
+    t.hazards.push({ active: true, id: 7, kind: 'cloud', power: t.power('cloud', 'Hotbox'), owner: boss, at: v(2, 0, 2), angle: 0, radius: 3, index: 0 });
+    t.pw(boss, t.power('strike', 'Strike'), 'cast');
+    t.pw(boss, t.power('cloud', 'Hotbox'), 'fire', 7);
+    const loops = t.engine.plays.filter((p) => p.opts.loop || p.opts.follow);
+    expect(loops.map((p) => p.id)).toEqual(['sfx_power_strike_tell', 'sfx_boss_broccoli_hotbox_loop']);
+    t.dispose();
+    for (const p of loops) expect(p.handle!.opsOf('stop'), p.id).toHaveLength(1);
+    expect(t.dispose.stats()).toEqual({ tells: 0, loops: 0 });
+  });
+
+  it('never throws on null wizards, missing powers or positions', () => {
+    const t = setup();
+    for (const k of ALL_GAME_EVENTS) {
+      expect(() => t.emit(k, {} as never), k).not.toThrow();
+      for (const phase of ['cast', 'lock', 'fire', 'end', 'start', 'preburst', 'slam', 'count', 'resume']) {
+        const e = { wizard: null, loser: null, boss: null, power: t.power('strike'), phase, beat: phase, pos: undefined, hazard: 1, cue: 'rise' };
+        expect(() => t.emit(k, e as never), k).not.toThrow();
+        const own = { ...e, wizard: t.bosses[0], loser: t.bosses[0], boss: { id: 'sahil' } };
+        expect(() => t.emit(k, own as never), `${k} ${phase}`).not.toThrow();
+      }
+    }
+    (t.bosses[0] as unknown as { pos: unknown }).pos = undefined;
+    t.hazards.push(null as never);
+    expect(() => {
+      t.emit('ko', { loser: t.bosses[0], winner: t.player });
+      t.emit('roundEnd', { winner: t.player, reason: 'ko' });
+      t.engine.run(1);
+    }).not.toThrow();
   });
 });

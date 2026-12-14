@@ -42,7 +42,10 @@ describe('bus graph', () => {
     h.engine.unlock();
     const lim = h.ctx.nodesOf<FakeDynamicsCompressorNode>('compressor')[0];
     expect(lim.isConnectedTo(h.ctx.destination)).toBe(true);
-    expect([lim.threshold.value, lim.knee.value, lim.ratio.value, lim.attack.value, lim.release.value]).toEqual([-6, 3, 8, 0.003, 0.25]);
+    expect([lim.threshold.value, lim.knee.value, lim.ratio.value, lim.attack.value, lim.release.value]).toEqual([-6, 0, 8, 0.003, 0.25]);
+    // Nothing but the limiter feeds the destination.
+    const feeders = h.ctx.nodes.filter((n) => n.isConnectedTo(h.ctx.destination));
+    expect(feeders).toEqual([lim]);
     const master = h.engine.busNodes('master')!;
     const sfx = h.engine.busNodes('sfx')!;
     const music = h.engine.busNodes('music')!;
@@ -93,7 +96,7 @@ describe('ducks', () => {
     const duck = h.engine.busNodes('musicTrack')!.duck;
     h.engine.duck('impact', AUDIO_CONFIG.ducks.impact);
     h.engine.duck('sting', { ...AUDIO_CONFIG.ducks.sting, holdMs: 100 });
-    expect(gainAt(duck, 0.5)).toBeCloseTo(dbToGain(-9), 2);
+    expect(gainAt(duck, 0.5)).toBeCloseTo(dbToGain(AUDIO_CONFIG.ducks.sting.db), 2);
     // Sting ends first (0.05 + 0.1 s): the impact duck (−4 dB) remains.
     h.ctx.advance(0.2);
     h.engine.frame(0.2);
@@ -236,7 +239,11 @@ describe('music placeholders', () => {
     h.engine.play('sfx_ko');
     const vg = h.ctx.sources[0].connections[0] as unknown as FakeGainNode;
     const sfx = h.engine.busNodes('sfx')!;
-    expect(vg.connections[0]).not.toBe(sfx.in as unknown as FakeGainNode);
-    expect((vg.connections[0] as unknown as FakeGainNode).isConnectedTo(sfx.focusIn as unknown as FakeGainNode)).toBe(true);
+    // voice gain → focus trim → focus group duck → sfx.focusIn (past the sfx duck).
+    const trim = vg.connections[0] as unknown as FakeGainNode;
+    expect(trim).not.toBe(sfx.in as unknown as FakeGainNode);
+    const gduck = trim.connections[0] as unknown as FakeGainNode;
+    expect(gduck).toBe(h.engine.groupDuckNode('focus') as unknown as FakeGainNode);
+    expect(gduck.isConnectedTo(sfx.focusIn as unknown as FakeGainNode)).toBe(true);
   });
 });

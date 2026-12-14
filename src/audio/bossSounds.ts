@@ -13,6 +13,7 @@ import type { GameEvents } from '../core/events';
 import type { BossDef, BossFighter, PowerDef } from '../campaign/levels';
 import type { AudioEngine, BusOn, Disposer, MatchView, PlayOpts, SfxPort, SoundId, Vec3Like, VoiceHandle } from './types';
 import { bossMusicId, isFinalBlow } from './director';
+import { isLocal } from './projectileSounds';
 import {
   BOSS_IDS, BOSS_MUSIC_IDS, BOSS_TENSION, CINE_CUES, COUNT_RATES, CUE_FALLBACK, DIRECTOR, GENERIC, MUSIC, POWER_IDS,
   POWER_KINDS, SHIFT_IDS, STING, STYLE_CUES, VOLLEY_IDS, cueId, fighterMusicId, genericPowerIds, type PowerIds,
@@ -50,9 +51,12 @@ export function bossScopeIds(boss: BossDef): SoundId[] {
   return uniq(ids);
 }
 
-export function bindBossSounds(engine: AudioEngine, sfx: SfxPort, game: Game, on: BusOn): Disposer {
+/** The disposer, plus `stats()` (tracked tells and hazard loops) for leak checks. */
+export type BossSoundsBinding = Disposer & { stats(): { tells: number; loops: number } };
+
+export function bindBossSounds(engine: AudioEngine, sfx: SfxPort, game: Game, on: BusOn): BossSoundsBinding {
   const b = new BossSounds(engine, sfx, game, on);
-  return () => b.dispose();
+  return Object.assign(() => b.dispose(), { stats: () => b.stats() });
 }
 
 type Vec = { x: number; y: number; z: number };
@@ -69,7 +73,7 @@ class BossSounds {
   private readonly loops = new Map<number, Owned>();
   /** Resume-count ticks heard this cinematic, per boss wizard. */
   private readonly counts = new Map<number, number>();
-  private lastKo: { loser: number; bm: ReturnType<typeof fighterMusicId>; pos: Vec; t: number } | null = null;
+  private lastKo: { loser: number; bm: ReturnType<typeof fighterMusicId>; pos: Vec | undefined; t: number } | null = null;
 
   constructor(private readonly engine: AudioEngine, private readonly sfx: SfxPort, private readonly game: Game, on: BusOn) {
     this.unsubs.push(
@@ -89,9 +93,14 @@ class BossSounds {
     this.stopAll();
   }
 
+  stats(): { tells: number; loops: number } {
+    return { tells: this.tells.size, loops: this.loops.size };
+  }
+
   // ---------------------------------------------------------------- powers
 
   private onPower(e: GameEvents['bossPower']): void {
+    if (!e.wizard || !e.power) return;
     const f = this.fighterOf(e.wizard);
     const kind = e.power.kind;
     const own = f ? POWER_IDS[f.id]?.[kind] : undefined;
@@ -101,10 +110,11 @@ class BossSounds {
     switch (e.phase) {
       case 'cast': {
         this.stopTell(key, 30);
+        this.pruneEnded();
         const id = pick('tell');
         if (!id) return;
         // A strike's tell rides the reticle while it tracks the player.
-        const follow = kind === 'strike' ? this.followPower(e.wizard.index, e.power, e.pos) : undefined;
+        const follow = kind === 'strike' && e.pos ? this.followPower(e.wizard.index, e.power, e.pos) : undefined;
         const h = this.sfx.play(id, { pos: e.pos, follow, priority: 95 });
         if (h) this.tells.set(key, { owner: e.wizard.index, h });
         return;
@@ -120,8 +130,8 @@ class BossSounds {
         const id = pick('fire');
         const opts: PlayOpts = { pos: e.pos };
         if (kind === 'strike' || kind === 'cone' || kind === 'flash') opts.duck = 'impact';
-        if (kind === 'sweep') opts.follow = this.followHazard(e.hazard, e.pos, 'tip');
-        if (kind === 'seekers') opts.follow = this.followHazard(e.hazard, e.pos, 'at');
+        if (kind === 'sweep' && e.pos) opts.follow = this.followHazard(e.hazard, e.pos, 'tip');
+        if (kind === 'seekers' && e.pos) opts.follow = this.followHazard(e.hazard, e.pos, 'at');
         if (kind === 'march') {
           // Each eruption a semitone up the line (Green Candles; any march).
           const i = Math.min(12, this.hazardOf(e.hazard)?.index ?? 0);
@@ -129,7 +139,7 @@ class BossSounds {
           opts.exactPitch = true;
         }
         if (id) this.sfx.play(id, opts);
-        if (kind === 'cloud' && own?.loop && this.engine.has(own.loop) && !this.loops.has(e.hazard)) {
+        if (kind === 'cloud' && e.pos && own?.loop && this.engine.has(own.loop) && !this.loops.has(e.hazard)) {
           const h = this.sfx.play(own.loop, { pos: e.pos, loop: true, fadeInMs: 200, follow: this.followHazard(e.hazard, e.pos, 'at', true) });
           if (h) this.loops.set(e.hazard, { owner: e.wizard.index, h });
         }
@@ -148,6 +158,7 @@ class BossSounds {
   }
 
   private onVolley(e: GameEvents['volley']): void {
+    if (!e.wizard) return;
     const f = this.fighterOf(e.wizard);
     const id = this.engine.firstOf(...uniq([f ? VOLLEY_IDS[f.id] : undefined, GENERIC.volley]));
     if (id) this.sfx.play(id, { pos: e.pos });
@@ -156,6 +167,7 @@ class BossSounds {
   // ---------------------------------------------------------------- cinematic
 
   private onBeat(e: GameEvents['bossCinematic']): void {
+    if (!e.wizard || !e.boss) return;
     const bm = fighterMusicId(e.boss.id);
     const w = e.wizard.index;
     switch (e.beat) {
@@ -203,11 +215,12 @@ class BossSounds {
   }
 
   private onKo(e: GameEvents['ko']): void {
+    if (!e.loser) return;
     const f = this.fighterOf(e.loser);
     if (!f) return;
     this.stopOwner(e.loser.index);
     const bm = fighterMusicId(f.id);
-    const partnerFights = this.game.enemies.some((w) => w !== e.loser && w.alive);
+    const partnerFights = (this.game.enemies ?? []).some((w) => !!w && w !== e.loser && w.alive);
     if (partnerFights) {
       // A double fight's first fall: his death now and the partner-down tag (the round goes on).
       const death = this.engine.firstOf(BOSS_IDS.death(bm), GENERIC.death);
@@ -219,7 +232,7 @@ class BossSounds {
       return;
     }
     // The last boss down: the death waits for the final-blow silence (roundEnd, same tick).
-    this.lastKo = { loser: e.loser.index, bm, pos: vec(e.loser.pos), t: this.engine.now() };
+    this.lastKo = { loser: e.loser.index, bm, pos: e.loser.pos ? vec(e.loser.pos) : undefined, t: this.engine.now() };
   }
 
   private onRoundEnd(e: GameEvents['roundEnd']): void {
@@ -239,19 +252,22 @@ class BossSounds {
 
   // ---------------------------------------------------------------- helpers
 
-  private fighterOf(w: GameEvents['bossPower']['wizard']): BossFighter | null {
-    return this.game.stagesOf(w)?.boss ?? null;
+  private fighterOf(w: GameEvents['bossPower']['wizard'] | null | undefined): BossFighter | null {
+    return w ? this.game.stagesOf(w)?.boss ?? null : null;
   }
 
   private isLocal(w: GameEvents['infected']['wizard']): boolean {
-    const g = this.game;
-    return !!w && g.localSeats.some((i) => g.wizards[i] === w);
+    return isLocal(this.game, w);
   }
 
+  /** Called by `follow` getters every frame: an indexed scan, no iterator. */
   private hazardOf(id: number): { at: Vec3Like; angle: number; radius: number; index: number; kind: string } | null {
     const list = this.game.spells?.powers?.hazards;
     if (!list) return null;
-    for (const h of list) if (h.active && h.id === id) return h;
+    for (let i = 0; i < list.length; i++) {
+      const h = list[i];
+      if (h?.active && h.id === id && h.at) return h;
+    }
     return null;
   }
 
@@ -290,8 +306,9 @@ class BossSounds {
     return () => {
       const list = this.game.spells?.powers?.hazards;
       if (list) {
-        for (const h of list) {
-          if (h.active && h.power === power && h.owner?.index === owner) {
+        for (let i = 0; i < list.length; i++) {
+          const h = list[i];
+          if (h?.active && h.power === power && h.owner?.index === owner && h.at) {
             v.x = h.at.x;
             v.y = h.at.y;
             v.z = h.at.z;
@@ -301,6 +318,11 @@ class BossSounds {
       }
       return v;
     };
+  }
+
+  /** Forgets tells whose voice already ended without a `fire` (one-shot tells, cancelled powers). */
+  private pruneEnded(): void {
+    for (const [k, t] of this.tells) if (!t.h.alive) this.tells.delete(k);
   }
 
   private stopTell(key: string, fadeMs: number): void {

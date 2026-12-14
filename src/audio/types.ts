@@ -60,7 +60,13 @@ export interface BusControl {
   setLowpass(hz: number | null, rampMs?: number, at?: number): void;   // musicTrack only
   setHighShelf(db: number, rampMs?: number, at?: number): void;        // musicTrack only
 }
-export interface DuckSpec { bus: BusId | BusId[]; db: number; attackMs: number; holdMs: number; releaseMs: number; lowpassHz?: number }
+export interface DuckSpec {
+  bus: BusId | BusId[]; db: number; attackMs: number; holdMs: number; releaseMs: number; lowpassHz?: number;
+  /** Optional (additive): with bus 'sfx', duck only these sfx groups (e.g. not the local player's). */
+  groups?: readonly VoiceGroup[];
+}
+/** Buses with a user volume (linear 0..1). `ambience` and `ui` also follow the sfx (Effects) volume. */
+export type UserVolumeBus = 'master' | 'music' | 'sfx' | 'ambience' | 'ui' | 'voice';
 
 export interface AudioEngine {
   readonly ready: boolean;
@@ -81,6 +87,8 @@ export interface AudioEngine {
   unduck(key: string, releaseMs?: number): void;
   listener(): { pos: Vec3Like; forward: Vec3Like; up: Vec3Like };
   onFrame(fn: (dt: number) => void): () => void;   // runs after the listener update, skipped while paused
+  /** Optional (additive): one user volume, linear 0..1. `setVolumes` covers master, sfx and music. */
+  setBusVolume?(bus: UserVolumeBus, linear: number): void;
 }
 
 /** Late-bound facade play, so the QA harness's monkey-patch sees every binding play. */

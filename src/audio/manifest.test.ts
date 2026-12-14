@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SOUNDS } from '../assets/manifest';
+import { LEGACY_KEYS } from './legacy';
 import { MANIFEST, Manifest } from './manifest';
 
 const RAW = JSON.parse(fs.readFileSync(path.resolve('src/audio/sound_manifest.json'), 'utf8')) as { sounds: Record<string, unknown>[] };
@@ -46,7 +46,7 @@ describe('sound_manifest.json', () => {
   it('every fallback is a legacy SoundKey whose placeholder exists', () => {
     for (const e of MANIFEST.entries()) {
       if (!e.fallback) continue;
-      expect(Object.keys(SOUNDS), e.id).toContain(e.fallback);
+      expect(LEGACY_KEYS, e.id).toContain(e.fallback);
       expect(fs.existsSync(path.resolve(`public/assets/audio/placeholder/${e.fallback}.mp3`)), e.id).toBe(true);
     }
   });

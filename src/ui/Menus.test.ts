@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CONFIG } from '../config';
 import { Menus, buttonCue, loadSettings, sanitizeSettings, saveSettings, type MenuHandlers, type ResultData } from './Menus';
 import type { MenuCue } from '../audio/uiSounds';
 
@@ -363,6 +364,49 @@ describe('Menus audio: mute setting and UI cues', () => {
     saveSettings({ ...defaults, mute: true, master: 0.3, music: 0.2, sfx: 0.6 });
     const back = loadSettings();
     expect([back.mute, back.master, back.music, back.sfx]).toEqual([true, 0.3, 0.2, 0.6]);
+  });
+
+  it('volume defaults: the CONFIG gains as squared-slider positions on the 5 % grid, Ambience and Interface full', () => {
+    const d = loadSettings();
+    expect(d.master).toBe(0.9); // √0.8 ≈ 0.894
+    expect(d.music).toBe(0.65); // √0.4 ≈ 0.632
+    expect(d.sfx).toBe(1);
+    expect([d.ambience, d.ui, d.mute, d.volumeCurve]).toEqual([1, 1, false, 2]);
+    // Within half a dB of the old linear defaults.
+    expect(Math.abs(20 * Math.log10((d.music * d.music) / CONFIG.audio.music))).toBeLessThan(0.5);
+    expect(Math.abs(20 * Math.log10((d.master * d.master) / CONFIG.audio.master))).toBeLessThan(0.5);
+  });
+
+  it('every volume and mute round-trip through storage', () => {
+    const s = { ...loadSettings(), master: 0.35, music: 0.2, sfx: 0.75, ambience: 0.4, ui: 0.55, mute: true };
+    saveSettings(s);
+    const back = loadSettings();
+    expect([back.master, back.music, back.sfx, back.ambience, back.ui, back.mute]).toEqual([0.35, 0.2, 0.75, 0.4, 0.55, true]);
+  });
+
+  it('a save from the linear sliders keeps its loudness (√v) once, and mute stays as it was', () => {
+    localStorage.setItem('arcane-duel-settings', JSON.stringify({ master: 0.64, music: 0.25, sfx: 1, mute: true }));
+    const s = loadSettings();
+    expect([s.master, s.music, s.sfx, s.mute, s.volumeCurve]).toEqual([0.8, 0.5, 1, true, 2]);
+    expect(s.ambience).toBe(1);
+    saveSettings(s);
+    expect(loadSettings().master).toBe(0.8);
+  });
+
+  it('the Audio tab has Ambience and Interface sliders that save like the others', () => {
+    const { menus, cues } = withCues();
+    menus.showSettings(() => {});
+    const keys = [...parent.querySelectorAll<HTMLInputElement>('[data-pane="Audio"] input[data-key]')].map((i) => i.dataset.key);
+    expect(keys).toEqual(['mute', 'master', 'music', 'sfx', 'ambience', 'ui']);
+    for (const key of ['ambience', 'ui']) {
+      const input = parent.querySelector<HTMLInputElement>(`input[data-key="${key}"]`)!;
+      expect(input.closest('label')!.classList.contains('rune-slider')).toBe(true);
+      input.value = '0.3';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(input.parentElement!.querySelector('output')!.textContent).toBe('30%');
+      expect(cues.at(-1)).toBe('slider');
+    }
+    expect([loadSettings().ambience, loadSettings().ui]).toEqual([0.3, 0.3]);
   });
 
   it('the Audio tab\'s mute toggle saves, tells the app and keeps the sliders', () => {

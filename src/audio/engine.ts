@@ -5,23 +5,31 @@
  *
  * Graph (§2.3):
  *   voice: source → voiceGain → [air LPF → Panner | StereoPanner] → group/bus input
- *   sfx groups (player/enemy/boss/world) → sfx.in → sfx.duck → sfx.out ┐  (focus skips sfx.duck)
+ *   sfx groups: group trim → group duck → sfx.in → sfx.duck → sfx.out ┐  (focus skips sfx.duck)
  *   ambience, ui, voice: in → duck → out ───────────────────────────────┤
  *   musicTrack: in → duck → duckLPF → LPF → highShelf → out ┐            │
  *   musicSting: in → duck → out ────────────────────────────┴→ music ───┤
  *   master: in → out (Master slider) → muteGain → hiddenGain → DynamicsCompressor → destination
+ *   (the limiter is the only node connected to `ctx.destination`)
  *
  * Every bus is `in` (BusControl gain) → `duck` (engine ducks) → `out` (trim × slider).
+ *
+ * Robustness (AUDIO_SPEC §1 "never broken"):
+ * - No Web Audio, or a context that cannot be created: the engine stays a silent no-op.
+ * - No public method throws into the caller; errors are logged at most once per
+ *   `errorLogIntervalMs` per call site. Each `onFrame` listener is isolated.
+ * - The context is resumed on the next gesture, on visibility and on `statechange` whenever it is
+ *   `suspended` or `interrupted` (iOS) while the tab is visible.
  */
 import { AUDIO_CONFIG, audioDebug, dbToGain } from './audioConfig';
 import { fallbackLevel } from './legacy';
 import type { AudioLoader } from './loader';
 import type { Manifest, SoundEntry } from './manifest';
-import { Spatializer, type ListenerState, type SpatialChain } from './spatial';
+import { NodePool, Spatializer, copyListener, defaultVoiceCap, type ListenerState, type SpatialChain } from './spatial';
 import { VoicePool, type PooledVoice } from './voices';
 import type {
   AudioEngine, BusControl, BusId, DuckSpec, MusicMeta, PlayOpts, ScopeId, SoundId, SpatialPreset, TrackHandle, TrackOpts,
-  Vec3Like, VoiceGroup, VoiceHandle,
+  UserVolumeBus, Vec3Like, VoiceGroup, VoiceHandle,
 } from './types';
 
 /** The one AudioContext of the page (§2.1). Never closed. */
@@ -35,13 +43,35 @@ export function resetSharedAudioContext(): void {
   sharedCtx = null;
 }
 
+/** Thrown when the page has no Web Audio at all (the engine then stops trying). */
+class NoWebAudio extends Error {}
+
 function createContext(): AudioContext {
   if (sharedCtx) return sharedCtx;
   const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }).AudioContext
     ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) throw new Error('Web Audio is not available');
+  if (typeof Ctor !== 'function') throw new NoWebAudio('Web Audio is not available');
   sharedCtx = new Ctor({ latencyHint: 'interactive' });
   return sharedCtx;
+}
+
+/** `ctx.resume()` that never throws or rejects. */
+function safeResume(ctx: AudioContext): void {
+  try {
+    const p = ctx.resume();
+    if (p && typeof p.catch === 'function') p.catch(() => undefined);
+  } catch {
+    /* iOS may throw while interrupted; the next gesture or statechange retries */
+  }
+}
+
+function safeSuspend(ctx: AudioContext): void {
+  try {
+    const p = ctx.suspend();
+    if (p && typeof p.catch === 'function') p.catch(() => undefined);
+  } catch {
+    /* ignore */
+  }
 }
 
 interface BusNodes {
@@ -66,6 +96,10 @@ interface ActiveDuck {
 }
 
 const DUCKABLE: readonly BusId[] = ['music', 'musicTrack', 'musicSting', 'ambience', 'sfx', 'voice'];
+const USER_BUSES: readonly UserVolumeBus[] = ['master', 'music', 'sfx', 'ambience', 'ui', 'voice'];
+
+const targetsBus = (spec: DuckSpec, id: BusId): boolean => spec.bus === id || (Array.isArray(spec.bus) && spec.bus.includes(id));
+const finiteMs = (ms: number | undefined, d: number): number => (typeof ms === 'number' && ms >= 0 && Number.isFinite(ms) ? ms : d);
 const SFX_GROUPS: readonly VoiceGroup[] = ['player', 'enemy', 'boss', 'world', 'focus'];
 const OPEN_HZ = 22000;
 
@@ -78,6 +112,12 @@ export interface EngineOptions {
   gestures?: Pick<Window, 'addEventListener'> | null;
   rand?: () => number;
   hrtfBudget?: number;
+  /** Global voice cap (default 32 on desktop, `globalCapLow` on low-end devices). */
+  voiceCap?: number;
+  /** Error log (default `console.warn`). Rate-limited per call site. */
+  log?: (msg: string) => void;
+  /** Wall clock in ms for the error rate limit (default `Date.now`). */
+  clock?: () => number;
 }
 
 export class WebAudioEngine implements AudioEngine {
@@ -89,26 +129,39 @@ export class WebAudioEngine implements AudioEngine {
 
   private readonly buses = new Map<BusId, BusNodes>();
   private readonly groupIn = new Map<VoiceGroup, GainNode>();
+  /** Per sfx group duck (DuckSpec.groups), between the group trim and the sfx bus. */
+  private readonly groupDuck = new Map<VoiceGroup, { node: GainNode; db: number }>();
   private muteGain: GainNode | null = null;
   private hiddenGain: GainNode | null = null;
   limiter: DynamicsCompressorNode | null = null;
   spatial: Spatializer | null = null;
   readonly pool: VoicePool;
-  private readonly live = new Set<EngineVoice>();
+  /** Live voices; each knows its index (`liveIndex`) for O(1) swap-removal. Iterated by index: no iterator per frame. */
+  private readonly live: EngineVoice[] = [];
   private readonly ducks = new Map<string, ActiveDuck>();
+  /** Copy-on-write: `frame` iterates the array it read, so (un)subscribing mid-frame is safe. */
   private frameFns: ((dt: number) => void)[] = [];
-  private sliders = { master: 1, sfx: 1, music: 1 };
+  /** User volumes, linear 0..1. */
+  private readonly volumes: Record<UserVolumeBus, number> = { master: 1, sfx: 1, music: 1, ambience: 1, ui: 1, voice: 1 };
   private readonly listenerState: ListenerState = {
     pos: { x: 0, y: 0, z: 0 }, forward: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 },
   };
   private readonly controls = new Map<BusId, BusControl>();
+  /** No Web Audio on this page: every call is a no-op. */
+  unavailable = false;
+  private listenersInstalled = false;
+  private hideToken = 0;
+  private readonly errorAt = new Map<string, number>();
+  /** Errors caught (tests, dev log). */
+  errors = 0;
+  nodes: NodePool | null = null;
 
   constructor(
     readonly manifest: Manifest,
     readonly loader: AudioLoader,
     private readonly opts: EngineOptions = {},
   ) {
-    this.pool = new VoicePool(AUDIO_CONFIG.voices, opts.rand ?? Math.random);
+    this.pool = new VoicePool(AUDIO_CONFIG.voices, opts.rand ?? Math.random, opts.voiceCap ?? defaultVoiceCap());
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -119,44 +172,126 @@ export class WebAudioEngine implements AudioEngine {
 
   /**
    * Creates (once) and resumes the context, builds the graph and starts decoding. Call from a user
-   * gesture. Safe to repeat.
+   * gesture. Idempotent, safe before and after creation, and never throws: without Web Audio the
+   * engine stays a silent no-op.
    */
   unlock(): void {
-    if (this.ctx) {
-      if (this.ctx.state !== 'running' && !this.hidden) void this.ctx.resume().catch(() => undefined);
-      return;
-    }
-    let ctx: AudioContext;
     try {
-      ctx = (this.opts.createContext ?? createContext)();
-    } catch (err) {
-      this.loader.logOnce('noctx', `no AudioContext: ${String(err)}`);
-      return;
-    }
-    this.ctx = ctx;
-    this.build(ctx);
-    this.loader.attach(ctx);
-    // iOS: let WebAudio play with the ringer switch off.
-    const nav = (typeof navigator !== 'undefined' ? navigator : null) as { audioSession?: { type: string } } | null;
-    if (nav?.audioSession) {
-      try {
-        nav.audioSession.type = 'playback';
-      } catch {
-        /* read-only in some versions */
+      if (this.ctx) {
+        this.tryResume();
+        return;
       }
+      if (this.unavailable) return;
+      let ctx: AudioContext;
+      try {
+        ctx = (this.opts.createContext ?? createContext)();
+        if (!ctx) throw new Error('no context');
+      } catch (err) {
+        if (err instanceof NoWebAudio) this.unavailable = true;
+        this.loader.logOnce('noctx', `no AudioContext: ${String(err)}`);
+        return;
+      }
+      try {
+        this.build(ctx);
+      } catch (err) {
+        // A graph we cannot build is as good as no audio: stay silent rather than half-wired.
+        this.ctx = null;
+        this.spatial = null;
+        this.nodes = null;
+        this.buses.clear();
+        this.groupIn.clear();
+        this.groupDuck.clear();
+        this.unavailable = true;
+        this.fail('build', err);
+        return;
+      }
+      this.ctx = ctx;
+      try {
+        this.loader.attach(ctx);
+      } catch (err) {
+        this.fail('attach', err);
+      }
+      // The iOS ringer (silent) switch is respected: no `navigator.audioSession.type` override (AUDIO_SPEC §9).
+      this.installListeners(ctx);
+      if (this.hidden) this.applyHidden();
+      else safeResume(ctx);
+    } catch (err) {
+      this.fail('unlock', err);
     }
-    void ctx.resume().catch(() => undefined);
+  }
+
+  /** Gesture, visibility and `statechange` hooks (once per engine). */
+  private installListeners(ctx: AudioContext): void {
+    if (this.listenersInstalled) return;
+    this.listenersInstalled = true;
+    const onState = () => this.onStateChange();
+    const target = ctx as unknown as { addEventListener?: (t: string, fn: () => void) => void; onstatechange: unknown };
+    try {
+      if (typeof target.addEventListener === 'function') target.addEventListener('statechange', onState);
+      else if (!target.onstatechange) target.onstatechange = onState;
+    } catch {
+      /* no statechange: gestures and visibility still resume */
+    }
     const g = this.opts.gestures === undefined ? (typeof window !== 'undefined' ? window : null) : this.opts.gestures;
     if (g) {
-      const kick = () => {
-        if (this.ctx && this.ctx.state !== 'running' && !this.hidden) void this.ctx.resume().catch(() => undefined);
-      };
-      for (const t of ['pointerdown', 'keydown', 'touchend']) g.addEventListener(t, kick, { passive: true });
+      const kick = () => this.tryResume();
+      // Never removed: iOS can interrupt the context at any time, and the next gesture resumes it.
+      for (const t of ['pointerdown', 'keydown', 'touchend', 'click']) {
+        try {
+          g.addEventListener(t, kick, { passive: true });
+        } catch {
+          /* ignore */
+        }
+      }
     }
     const doc = this.opts.doc === undefined ? (typeof document !== 'undefined' ? document : null) : this.opts.doc;
     if (doc) {
-      doc.addEventListener('visibilitychange', () => this.setHidden(doc.hidden));
-      if (doc.hidden) this.setHidden(true);
+      try {
+        doc.addEventListener('visibilitychange', () => this.setHidden(!!doc.hidden));
+        if (doc.hidden) this.hidden = true;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  /** Resumes the context whenever `state !== 'running'` (covers iOS 'interrupted') while the tab is visible. Never throws. */
+  private tryResume(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.hidden) return;
+    const st = ctx.state as string;
+    if (st === 'running' || st === 'closed') return;
+    safeResume(ctx);
+  }
+
+  /** `statechange`: iOS interrupts (calls, Siri, other apps) and may suspend on its own. */
+  private onStateChange(): void {
+    try {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const st = ctx.state as string;
+      if (st === 'running') {
+        // Make sure the hidden fade is where visibility says, whatever happened while stopped.
+        if (!this.hidden && this.hiddenGain) setGain(this.hiddenGain.gain, 1, ctx.currentTime, AUDIO_CONFIG.visibleFadeInMs / 3000);
+      } else if (st === 'suspended' || st === 'interrupted') this.tryResume();
+    } catch (err) {
+      this.fail('statechange', err);
+    }
+  }
+
+  /** Logs `err` for `where`, at most once per `errorLogIntervalMs`. */
+  fail(where: string, err: unknown): void {
+    this.errors++;
+    try {
+      const now = (this.opts.clock ?? Date.now)();
+      const last = this.errorAt.get(where);
+      if (last !== undefined && now - last < AUDIO_CONFIG.errorLogIntervalMs) return;
+      this.errorAt.set(where, now);
+      const msg = `${where} failed: ${err instanceof Error ? err.message : String(err)}`;
+      if (this.opts.log) this.opts.log(msg);
+      else console.warn(`[audio] ${msg}`);
+    } catch {
+      /* logging must not throw either */
     }
   }
 
@@ -172,6 +307,7 @@ export class WebAudioEngine implements AudioEngine {
     lim.connect(ctx.destination);
     this.limiter = lim;
     this.hiddenGain = ctx.createGain();
+    this.hiddenGain.gain.setValueAtTime(this.hidden ? 0 : 1, now);
     this.hiddenGain.connect(lim);
     this.muteGain = ctx.createGain();
     this.muteGain.gain.setValueAtTime(this.muted ? 0 : 1, now);
@@ -215,12 +351,24 @@ export class WebAudioEngine implements AudioEngine {
     for (const g of SFX_GROUPS) {
       const n = ctx.createGain();
       n.gain.setValueAtTime(dbToGain(AUDIO_CONFIG.groupTrim[g] ?? 0), now);
-      n.connect(g === 'focus' ? sfx.focusIn! : sfx.in);
+      const d = ctx.createGain();
+      n.connect(d);
+      d.connect(g === 'focus' ? sfx.focusIn! : sfx.in);
       this.groupIn.set(g, n);
+      this.groupDuck.set(g, { node: d, db: 0 });
     }
+    this.ctx = ctx;
     this.applySliders(true);
-    this.spatial = new Spatializer(ctx, this.opts.hrtfBudget);
+    this.nodes = new NodePool(ctx);
+    this.spatial = new Spatializer(ctx, this.opts.hrtfBudget, this.nodes);
     this.spatial.setListener(this.listenerState, true);
+    // Ducks (e.g. pause) set before the context existed.
+    for (const b of this.buses.values()) {
+      b.duckDb = 0;
+      b.duckHz = null;
+    }
+    for (const gd of this.groupDuck.values()) gd.db = 0;
+    this.applyDucks(0, 0);
   }
 
   /** Bus nodes (tests and the dev log). */
@@ -230,74 +378,123 @@ export class WebAudioEngine implements AudioEngine {
 
   // ---------------------------------------------------------------- mix
 
+  /** The three Settings sliders, linear 0..1 (non-finite values count as 1). */
   setVolumes(master: number, sfx: number, music: number): void {
-    this.sliders = { master: clamp01(master), sfx: clamp01(sfx), music: clamp01(music) };
-    this.applySliders(false);
+    try {
+      this.volumes.master = clamp01(master);
+      this.volumes.sfx = clamp01(sfx);
+      this.volumes.music = clamp01(music);
+      this.applySliders(false);
+    } catch (err) {
+      this.fail('setVolumes', err);
+    }
+  }
+
+  /**
+   * One user volume, linear 0..1. `ambience` and `ui` multiply on top of the sfx (Effects) volume,
+   * so a future Ambience or UI slider needs no other change; `voice` follows only master.
+   */
+  setBusVolume(bus: UserVolumeBus, linear: number): void {
+    try {
+      if (!USER_BUSES.includes(bus)) return;
+      this.volumes[bus] = clamp01(linear);
+      this.applySliders(false);
+    } catch (err) {
+      this.fail('setBusVolume', err);
+    }
+  }
+
+  /** Current user volumes (tests, settings UI). */
+  userVolumes(): Readonly<Record<UserVolumeBus, number>> {
+    return this.volumes;
   }
 
   private applySliders(immediate: boolean): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const t = AUDIO_CONFIG.buses;
-    const s = this.sliders;
-    const level: Record<BusId, number> = {
-      master: dbToGain(t.master) * s.master,
-      music: dbToGain(t.music) * s.music,
-      musicTrack: dbToGain(t.musicTrack),
-      musicSting: dbToGain(t.musicSting),
-      sfx: dbToGain(t.sfx) * s.sfx,
-      ambience: dbToGain(t.ambience) * s.sfx,
-      ui: dbToGain(t.ui) * s.sfx,
-      voice: dbToGain(t.voice),
-    };
-    for (const [id, b] of this.buses) setGain(b.out.gain, level[id], now, immediate ? 0 : 0.02);
+    const s = this.volumes;
+    for (const [id, b] of this.buses) {
+      let level: number;
+      switch (id) {
+        case 'master': level = dbToGain(t.master) * s.master; break;
+        case 'music': level = dbToGain(t.music) * s.music; break;
+        case 'sfx': level = dbToGain(t.sfx) * s.sfx; break;
+        case 'ambience': level = dbToGain(t.ambience) * s.sfx * s.ambience; break;
+        case 'ui': level = dbToGain(t.ui) * s.sfx * s.ui; break;
+        case 'voice': level = dbToGain(t.voice) * s.voice; break;
+        default: level = dbToGain(t[id]);
+      }
+      setGain(b.out.gain, level, now, immediate ? 0 : 0.02);
+    }
   }
 
   setMuted(m: boolean): void {
-    this.muted = m;
-    if (this.muteGain && this.ctx) setGain(this.muteGain.gain, m ? 0 : 1, this.ctx.currentTime, AUDIO_CONFIG.muteRampMs / 3000);
+    try {
+      this.muted = !!m;
+      if (this.muteGain && this.ctx) setGain(this.muteGain.gain, this.muted ? 0 : 1, this.ctx.currentTime, AUDIO_CONFIG.muteRampMs / 3000);
+    } catch (err) {
+      this.fail('setMuted', err);
+    }
   }
 
-  /** Tab hidden: fade out, then suspend; visible: resume, then fade in (§3). */
+  /** Tab hidden: fade out, then suspend; visible: resume and fade in (§3). Voices and ducks survive. */
   setHidden(hidden: boolean): void {
-    if (hidden === this.hidden) return;
-    this.hidden = hidden;
+    try {
+      hidden = !!hidden;
+      if (hidden === this.hidden) return;
+      this.hidden = hidden;
+      this.applyHidden();
+    } catch (err) {
+      this.fail('setHidden', err);
+    }
+  }
+
+  private applyHidden(): void {
     const ctx = this.ctx;
     if (!ctx || !this.hiddenGain) return;
     const g = this.hiddenGain.gain;
-    if (hidden) {
+    const token = ++this.hideToken;
+    if (this.hidden) {
       setGain(g, 0, ctx.currentTime, AUDIO_CONFIG.hiddenFadeOutMs / 3000);
-      setTimeout(() => {
-        if (this.hidden) void ctx.suspend().catch(() => undefined);
-      }, AUDIO_CONFIG.hiddenFadeOutMs + 10);
+      const suspend = () => {
+        if (this.hidden && token === this.hideToken) safeSuspend(ctx);
+      };
+      if (typeof setTimeout === 'function') setTimeout(suspend, AUDIO_CONFIG.hiddenFadeOutMs + 10);
+      else suspend();
     } else {
-      void ctx.resume().then(
-        () => {
-          if (!this.hidden) setGain(g, 1, ctx.currentTime, AUDIO_CONFIG.visibleFadeInMs / 3000);
-        },
-        () => undefined,
-      );
+      // Fade in from wherever the fade-out got to. While the context is still suspended its clock
+      // is frozen, so the glide starts when it runs again. Scheduled even if resume() fails (iOS),
+      // so the next successful resume (gesture, statechange) is never left at silence.
+      setGain(g, 1, ctx.currentTime, AUDIO_CONFIG.visibleFadeInMs / 3000);
+      this.tryResume();
     }
   }
 
   /**
    * Pause (§3): the sfx bus fades to silence and every one-shot sfx voice stops (80 ms); loops keep
    * running silently; music is ducked −8 dB with a 900 Hz lowpass; ambience −10 dB. UI is untouched.
-   * `onFrame` callbacks are skipped while paused. Resume fades back in over 120 ms.
+   * `onFrame` callbacks are skipped while paused. Resume fades back in over 120 ms. Tracks are never
+   * stopped, and the pause ducks are keyed, so resume always clears them.
    */
   setPaused(p: boolean): void {
-    if (p === this.paused) return;
-    this.paused = p;
-    const D = AUDIO_CONFIG.ducks;
-    if (p) {
-      this.duck('pause:track', D.pauseTrack);
-      this.duck('pause:sfx', D.pauseSfx);
-      this.duck('pause:amb', D.pauseAmb);
-      for (const v of [...this.live]) if (v.bus === 'sfx' && !v.loop) v.stop(D.pauseSfx.attackMs);
-    } else {
-      this.unduck('pause:track', D.pauseTrack.releaseMs);
-      this.unduck('pause:sfx', D.pauseSfx.releaseMs);
-      this.unduck('pause:amb', D.pauseAmb.releaseMs);
+    try {
+      p = !!p;
+      if (p === this.paused) return;
+      this.paused = p;
+      const D = AUDIO_CONFIG.ducks;
+      if (p) {
+        this.duck('pause:track', D.pauseTrack);
+        this.duck('pause:sfx', D.pauseSfx);
+        this.duck('pause:amb', D.pauseAmb);
+        for (const v of this.live.slice()) if (v.bus === 'sfx' && !v.loop) v.stop(D.pauseSfx.attackMs);
+      } else {
+        this.unduck('pause:track', D.pauseTrack.releaseMs);
+        this.unduck('pause:sfx', D.pauseSfx.releaseMs);
+        this.unduck('pause:amb', D.pauseAmb.releaseMs);
+      }
+    } catch (err) {
+      this.fail('setPaused', err);
     }
   }
 
@@ -308,16 +505,28 @@ export class WebAudioEngine implements AudioEngine {
       const at = (t?: number) => Math.max(t ?? 0, this.now());
       c = {
         setGainDb: (db, rampMs = 0, t) => {
-          const b = node();
-          if (b && this.ctx) setGain(b.in.gain, dbToGain(db), at(t), rampMs / 3000);
+          try {
+            const b = node();
+            if (b && this.ctx) setGain(b.in.gain, dbToGain(db), at(t), finiteMs(rampMs, 0) / 3000);
+          } catch (err) {
+            this.fail(`bus.${id}.setGainDb`, err);
+          }
         },
         setLowpass: (hz, rampMs = 0, t) => {
-          const b = node();
-          if (b?.lpf && this.ctx) setGain(b.lpf.frequency, hz ?? OPEN_HZ, at(t), rampMs / 3000);
+          try {
+            const b = node();
+            if (b?.lpf && this.ctx) setGain(b.lpf.frequency, hz ?? OPEN_HZ, at(t), finiteMs(rampMs, 0) / 3000);
+          } catch (err) {
+            this.fail(`bus.${id}.setLowpass`, err);
+          }
         },
         setHighShelf: (db, rampMs = 0, t) => {
-          const b = node();
-          if (b?.shelf && this.ctx) setGain(b.shelf.gain, db, at(t), rampMs / 3000);
+          try {
+            const b = node();
+            if (b?.shelf && this.ctx) setGain(b.shelf.gain, db, at(t), finiteMs(rampMs, 0) / 3000);
+          } catch (err) {
+            this.fail(`bus.${id}.setHighShelf`, err);
+          }
         },
       };
       this.controls.set(id, c);
@@ -327,21 +536,35 @@ export class WebAudioEngine implements AudioEngine {
 
   /**
    * Keyed ducks (§3): per bus the deepest active duck wins (they do not add up); re-triggering a key
-   * extends its hold. `holdMs: Infinity` holds until `unduck`.
+   * extends its hold. `holdMs: Infinity` holds until `unduck`. A bus moving deeper glides with the
+   * attack of the duck that now wins; a bus coming back up glides with the release of the duck that
+   * left. Every move is a `setTargetAtTime` glide from the value reached (cancelAndHoldAtTime, with
+   * a fallback), so overlapping ducks never click or zipper.
    */
   duck(key: string, spec: DuckSpec): void {
-    const now = this.now();
-    const until = spec.holdMs === Infinity ? Infinity : now + (spec.attackMs + spec.holdMs) / 1000;
-    const prev = this.ducks.get(key);
-    this.ducks.set(key, { spec, until: prev ? Math.max(prev.until, until) : until });
-    this.applyDucks(spec.attackMs);
+    try {
+      if (!spec || !Number.isFinite(spec.db) && spec.db !== -Infinity) return;
+      const now = this.now();
+      const attack = finiteMs(spec.attackMs, 0);
+      const hold = spec.holdMs === Infinity ? Infinity : finiteMs(spec.holdMs, 0);
+      const until = hold === Infinity ? Infinity : now + (attack + hold) / 1000;
+      const prev = this.ducks.get(key);
+      this.ducks.set(key, { spec, until: prev ? Math.max(prev.until, until) : until });
+      this.applyDucks(attack, finiteMs(spec.releaseMs, 0));
+    } catch (err) {
+      this.fail('duck', err);
+    }
   }
 
   unduck(key: string, releaseMs?: number): void {
-    const d = this.ducks.get(key);
-    if (!d) return;
-    this.ducks.delete(key);
-    this.applyDucks(releaseMs ?? d.spec.releaseMs);
+    try {
+      const d = this.ducks.get(key);
+      if (!d) return;
+      this.ducks.delete(key);
+      this.applyDucks(finiteMs(d.spec.attackMs, 0), finiteMs(releaseMs, finiteMs(d.spec.releaseMs, 0)));
+    } catch (err) {
+      this.fail('unduck', err);
+    }
   }
 
   /** Active duck keys (tests, dev log). */
@@ -349,33 +572,80 @@ export class WebAudioEngine implements AudioEngine {
     return [...this.ducks.keys()];
   }
 
-  private expireDucks(): void {
-    const now = this.now();
-    for (const [k, d] of this.ducks) if (d.until <= now) this.unduck(k, d.spec.releaseMs);
+  /** Current duck depth (dB) of a bus (tests, dev log). */
+  duckDepth(id: BusId): number {
+    return this.buses.get(id)?.duckDb ?? 0;
   }
 
-  private applyDucks(tauMs: number): void {
+  /** Current duck depth (dB) of one sfx group (tests, dev log). */
+  groupDuckDepth(g: VoiceGroup): number {
+    return this.groupDuck.get(g)?.db ?? 0;
+  }
+
+  /** The duck gain node of an sfx group (tests). */
+  groupDuckNode(g: VoiceGroup): GainNode | undefined {
+    return this.groupDuck.get(g)?.node;
+  }
+
+  private expireDucks(): void {
+    if (this.ducks.size === 0) return;
+    this.expireAt = this.now();
+    this.ducks.forEach(this.expireOne);
+  }
+
+  private expireAt = 0;
+  /** Bound once: `forEach` with it allocates nothing per frame. Deleting during forEach is safe. */
+  private readonly expireOne = (d: ActiveDuck, k: string): void => {
+    if (d.until <= this.expireAt) this.unduck(k, d.spec.releaseMs);
+  };
+
+  /** Retargets every duckable bus: deeper → `attackMs` of the winning duck, shallower → `releaseMs`. */
+  private applyDucks(attackMs: number, releaseMs: number): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const now = ctx.currentTime;
+    const minMs = AUDIO_CONFIG.minDuckRampMs;
     for (const id of DUCKABLE) {
       const b = this.buses.get(id);
       if (!b) continue;
       let db = 0;
       let hz: number | null = null;
+      let winAttack = attackMs;
       for (const { spec } of this.ducks.values()) {
-        const targets = Array.isArray(spec.bus) ? spec.bus : [spec.bus];
-        if (!targets.includes(id)) continue;
-        db = Math.min(db, spec.db);
-        if (spec.lowpassHz) hz = hz === null ? spec.lowpassHz : Math.min(hz, spec.lowpassHz);
+        if (!targetsBus(spec, id) || (id === 'sfx' && spec.groups)) continue;
+        if (spec.db < db) {
+          db = spec.db;
+          winAttack = finiteMs(spec.attackMs, attackMs);
+        }
+        if (spec.lowpassHz && spec.lowpassHz > 0) hz = hz === null ? spec.lowpassHz : Math.min(hz, spec.lowpassHz);
       }
       if (db !== b.duckDb) {
+        const ms = Math.max(minMs, db < b.duckDb ? winAttack : releaseMs);
         b.duckDb = db;
-        setGain(b.duck.gain, dbToGain(db), now, tauMs / 3000);
+        setGain(b.duck.gain, dbToGain(db), now, ms / 3000);
       }
       if (b.duckLpf && hz !== b.duckHz) {
+        const closing = hz !== null && (b.duckHz === null || hz < b.duckHz);
+        const ms = Math.max(minMs, closing ? winAttack : releaseMs);
         b.duckHz = hz;
-        setGain(b.duckLpf.frequency, hz ?? OPEN_HZ, now, tauMs / 3000);
+        setGain(b.duckLpf.frequency, hz ?? OPEN_HZ, now, ms / 3000);
+      }
+    }
+    // sfx ducks limited to some groups (e.g. final blow: every group but the local player's).
+    for (const [g, gd] of this.groupDuck) {
+      let db = 0;
+      let winAttack = attackMs;
+      for (const { spec } of this.ducks.values()) {
+        if (!spec.groups || !targetsBus(spec, 'sfx') || !spec.groups.includes(g)) continue;
+        if (spec.db < db) {
+          db = spec.db;
+          winAttack = finiteMs(spec.attackMs, attackMs);
+        }
+      }
+      if (db !== gd.db) {
+        const ms = Math.max(minMs, db < gd.db ? winAttack : releaseMs);
+        gd.db = db;
+        setGain(gd.node.gain, dbToGain(db), now, ms / 3000);
       }
     }
   }
@@ -424,41 +694,78 @@ export class WebAudioEngine implements AudioEngine {
     return this.listenerState;
   }
 
+  /** Per frame. Copies into the engine's own listener state: no allocation. */
   setListener(l: ListenerState): void {
-    this.listenerState.pos = { ...l.pos };
-    this.listenerState.forward = { ...l.forward };
-    this.listenerState.up = { ...l.up };
-    this.spatial?.setListener(l);
+    try {
+      copyListener(this.listenerState, l);
+      this.spatial?.setListener(this.listenerState);
+    } catch (err) {
+      this.fail('setListener', err);
+    }
   }
 
   /** Live voices (tests, dev log). */
   voices(): readonly EngineVoice[] {
-    return [...this.live];
+    return this.live.slice();
   }
 
   loadScope(scope: ScopeId, ids: readonly SoundId[]): Promise<void> {
-    return this.loader.loadScope(scope, ids);
+    try {
+      return this.loader.loadScope(scope, ids).catch((err: unknown) => this.fail(`loadScope ${scope}`, err));
+    } catch (err) {
+      this.fail(`loadScope ${scope}`, err);
+      return Promise.resolve();
+    }
   }
 
   unloadScope(scope: ScopeId): void {
-    this.loader.unloadScope(scope);
+    try {
+      this.loader.unloadScope(scope);
+    } catch (err) {
+      this.fail(`unloadScope ${scope}`, err);
+    }
   }
 
   onFrame(fn: (dt: number) => void): () => void {
-    this.frameFns.push(fn);
+    this.frameFns = [...this.frameFns, fn];
     return () => {
       this.frameFns = this.frameFns.filter((f) => f !== fn);
     };
   }
 
-  /** Per frame, after the listener update: moving voices, duck expiry, then `onFrame` (not while paused). */
+  /**
+   * Per frame, after the listener update: duck expiry, moving voices, then `onFrame` (not while
+   * paused). Allocation-free. A throwing voice or listener is logged (rate-limited) and skipped;
+   * the rest still run.
+   */
   frame(dt: number): void {
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
     if (this.ctx) {
-      this.expireDucks();
-      for (const v of [...this.live]) v.frame(dt);
+      try {
+        this.expireDucks();
+      } catch (err) {
+        this.fail('frame.ducks', err);
+      }
+      // Backwards: a voice that ends mid-loop is swap-removed with one already visited.
+      for (let i = this.live.length - 1; i >= 0; i--) {
+        const v = this.live[i];
+        if (!v) continue;
+        try {
+          v.frame(dt);
+        } catch (err) {
+          this.fail(`voice ${v.id}`, err);
+        }
+      }
     }
     if (this.paused) return;
-    for (const fn of this.frameFns.slice()) fn(dt);
+    const fns = this.frameFns;
+    for (let i = 0; i < fns.length; i++) {
+      try {
+        fns[i](dt);
+      } catch (err) {
+        this.fail(`onFrame #${i}`, err);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- play
@@ -495,6 +802,15 @@ export class WebAudioEngine implements AudioEngine {
   }
 
   play(id: SoundId, opts: PlayOpts = {}): VoiceHandle | null {
+    try {
+      return this.playInner(id, opts ?? {});
+    } catch (err) {
+      this.fail(`play ${id}`, err);
+      return null;
+    }
+  }
+
+  private playInner(id: SoundId, opts: PlayOpts): VoiceHandle | null {
     const ctx = this.ctx;
     const e = this.manifest.get(id);
     if (!e) {
@@ -525,29 +841,50 @@ export class WebAudioEngine implements AudioEngine {
       this.now(),
     );
     if (!adm.ok) return null;
-    this.pool.evict(adm.victims);
+    // Victims are stopped only once the new voice exists (AUDIO_SPEC §9).
+    const victims = adm.victims;
 
     const vi = opts.variant !== undefined
       ? Math.max(0, Math.min(loaded.buffers.length - 1, opts.variant))
       : this.pool.pickVariant(id, loaded.buffers.length);
     const buffer = loaded.buffers[vi];
     const fb = loaded.fallback ? fallbackLevel(id, loaded.fallback) : null;
-    const baseDb = (fb ? fb.gainDb : e.gainDb) + (opts.gainDb ?? 0) + (opts.noGainJitter || e.pitchJitter === 0 ? 0 : this.pool.gainJitter());
-    const baseRate = (fb ? fb.rate : 1) * (opts.exactPitch ? 1 : this.pool.pitchJitter(e.pitchJitter)) * (opts.rate ?? 1);
-    const when = Math.max(opts.when ?? ctx.currentTime, ctx.currentTime);
+    // Jitter (AUDIO_SPEC §4): pitch ± manifest `pitchJitter`, gain ± gainJitterDb. `exactPitch` and
+    // `noGainJitter` turn them off; ids with pitchJitter 0 are exact and get no gain jitter either.
+    const jitterDb = opts.noGainJitter || e.pitchJitter <= 0 ? 0 : this.pool.gainJitter();
+    const jitterRate = opts.exactPitch ? 1 : this.pool.pitchJitter(e.pitchJitter);
+    const baseDb = (fb ? fb.gainDb : e.gainDb) + finiteOr(opts.gainDb, 0) + jitterDb;
+    const baseRate = (fb ? fb.rate : 1) * jitterRate * positiveOr(opts.rate, 1);
+    const when = Math.max(finiteOr(opts.when, ctx.currentTime), ctx.currentTime);
     const chain = this.spatial.create(preset, pos, opts.hrtf ?? false);
     const dest = this.destination(bus, group);
-    const v = new EngineVoice(this, ctx, {
-      id, group, bus, priority: opts.priority ?? e.priority, loop, buffer, gain: dbToGain(baseDb), rate: baseRate, when,
-      offset: opts.offset ?? 0, fadeInMs: opts.fadeInMs ?? 0, chain, dest, follow: opts.follow ?? null, pos, meta: null,
-    });
+    let v: EngineVoice;
+    try {
+      v = new EngineVoice(this, ctx, {
+        id, group, bus, priority: opts.priority ?? e.priority, loop, buffer, gain: dbToGain(baseDb), rate: baseRate, when,
+        offset: Math.max(0, finiteOr(opts.offset, 0)), fadeInMs: finiteMs(opts.fadeInMs, 0), chain, dest, follow: opts.follow ?? null,
+        pos, meta: null,
+      });
+    } catch (err) {
+      chain?.release();   // give back the HRTF slot and nodes; the victims keep playing
+      throw err;
+    }
     v.distance = dist;
-    this.live.add(v);
+    this.pool.evict(victims);
+    this.addLive(v);
     this.pool.add(v);
     if (opts.duck === 'impact') this.duck('impact', AUDIO_CONFIG.ducks.impact);
     if (bus === 'musicSting') {
       const s = AUDIO_CONFIG.ducks.sting;
-      this.duck('sting', { ...s, holdMs: Math.max(0, (buffer.duration / baseRate) * 1000 - 300) });
+      // Held for the stinger (AUDIO_SPEC §9): the hold counts from the start of the attack, which
+      // lands on the stinger's own start time (`when`), not on this call.
+      const spec = { ...s, holdMs: Math.max(0, (buffer.duration / baseRate) * 1000 - s.attackMs) };
+      const lead = (when - ctx.currentTime) * 1000 - s.attackMs;
+      if (lead > 20) {
+        setTimeout(() => {
+          if (v.alive) this.duck('sting', spec);
+        }, lead);
+      } else this.duck('sting', spec);
     } else if (bus === 'voice') {
       const s = AUDIO_CONFIG.ducks.voice;
       this.duck('voice', { ...s, holdMs: Math.max(0, (buffer.duration / baseRate) * 1000) });
@@ -556,6 +893,15 @@ export class WebAudioEngine implements AudioEngine {
   }
 
   playTrack(id: SoundId, opts: TrackOpts = {}): TrackHandle | null {
+    try {
+      return this.playTrackInner(id, opts ?? {});
+    } catch (err) {
+      this.fail(`playTrack ${id}`, err);
+      return null;
+    }
+  }
+
+  private playTrackInner(id: SoundId, opts: TrackOpts): TrackHandle | null {
     const ctx = this.ctx;
     const e = this.manifest.get(id);
     if (!e) {
@@ -570,14 +916,15 @@ export class WebAudioEngine implements AudioEngine {
     }
     const buffer = loaded.buffers[0];
     const fb = loaded.fallback ? fallbackLevel(id, loaded.fallback) : null;
-    const meta = loaded.fallback ? null : e.music;
-    const when = Math.max(opts.when ?? ctx.currentTime, ctx.currentTime);
+    const meta = loaded.fallback ? null : decodedMeta(e.music, buffer.duration);
+    const when = Math.max(finiteOr(opts.when, ctx.currentTime), ctx.currentTime);
     const v = new EngineVoice(this, ctx, {
+      equalPower: true,
       id, group: 'sting', bus: 'musicTrack', priority: 100, loop: true, buffer,
-      gain: dbToGain((fb ? fb.gainDb : e.gainDb) + (opts.gainDb ?? 0)), rate: fb ? fb.rate : 1, when, offset: opts.offset ?? 0,
-      fadeInMs: opts.fadeInMs ?? 0, chain: null, dest: this.destination('musicTrack', 'sting'), follow: null, pos: null, meta,
+      gain: dbToGain((fb ? fb.gainDb : e.gainDb) + finiteOr(opts.gainDb, 0)), rate: fb ? fb.rate : 1, when,
+      offset: Math.max(0, finiteOr(opts.offset, 0)), fadeInMs: finiteMs(opts.fadeInMs, 0), chain: null, dest: this.destination('musicTrack', 'sting'), follow: null, pos: null, meta,
     });
-    this.live.add(v);
+    this.addLive(v);
     return v;
   }
 
@@ -589,9 +936,22 @@ export class WebAudioEngine implements AudioEngine {
     return this.buses.get(bus)!.in;
   }
 
+  private addLive(v: EngineVoice): void {
+    v.liveIndex = this.live.length;
+    this.live.push(v);
+  }
+
   /** Called by a voice when it ends. */
   released(v: EngineVoice): void {
-    this.live.delete(v);
+    const i = v.liveIndex;
+    if (i >= 0 && this.live[i] === v) {
+      const last = this.live.pop()!;
+      if (last !== v) {
+        this.live[i] = last;
+        last.liveIndex = i;
+      }
+      v.liveIndex = -1;
+    }
     this.pool.remove(v);
   }
 
@@ -603,10 +963,14 @@ export class WebAudioEngine implements AudioEngine {
       paused: this.paused,
       muted: this.muted,
       hidden: this.hidden,
-      voices: this.live.size,
-      byBus: countBy([...this.live], (v) => v.bus),
+      voices: this.live.length,
+      byBus: countBy(this.live, (v) => v.bus),
       ducks: this.duckKeys(),
       hrtf: this.spatial ? this.spatial.hrtfUsed + this.spatial.hrtfBossUsed : 0,
+      nodes: this.nodes ? { created: this.nodes.created, reused: this.nodes.reused, free: this.nodes.free } : null,
+      dropped: { ...this.pool.dropped },
+      errors: this.errors,
+      volumes: { ...this.volumes },
       scopes: this.loader.scopes(),
       buffers: this.loader.bufferCount(),
       ogg: this.loader.preferred(),
@@ -631,6 +995,41 @@ interface VoiceInit {
   follow: (() => Vec3Like | null) | null;
   pos: Vec3Like | null;
   meta: MusicMeta | null;
+  /** Equal-power fade in and out (music tracks, AUDIO_SPEC §9); linear otherwise. */
+  equalPower?: boolean;
+}
+
+/**
+ * The tempo grid a track really plays on (AUDIO_SPEC §9: the decoded length is the source of truth).
+ * When the decoded buffer is within 1.5 % of bpm × bars, the loop is the whole buffer and the beat
+ * is stretched to fit, so the grid never drifts across wraps; a longer buffer (a tail past the last
+ * bar) keeps the nominal grid and loops at the last bar line.
+ */
+export function decodedMeta(meta: MusicMeta | null, duration: number): MusicMeta | null {
+  if (!meta || !(meta.loopSeconds > 0) || !(duration > 0)) return meta;
+  if (Math.abs(duration - meta.loopSeconds) / meta.loopSeconds > 0.015) return meta;
+  const beats = meta.loopBars * meta.beatsPerBar;
+  return { ...meta, bpm: (beats * 60) / duration, loopSeconds: duration };
+}
+
+/** An equal-power curve from `from` to `to` (sin/cos law), for setValueCurveAtTime. */
+export function equalPowerCurve(from: number, to: number, n = 33): Float32Array {
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i / (n - 1);
+    out[i] = from * Math.cos((x * Math.PI) / 2) + to * Math.sin((x * Math.PI) / 2);
+  }
+  return out;
+}
+
+/** Ramps `param` to `to` over `dur` from `t` on an equal-power curve; falls back to setGain. */
+function equalPowerRamp(param: AudioParam, from: number, to: number, t: number, dur: number): void {
+  try {
+    param.cancelScheduledValues(t);
+    param.setValueCurveAtTime(equalPowerCurve(from, to), t, dur);
+  } catch {
+    setGain(param, to, t, dur / 3);
+  }
 }
 
 /** A playing buffer. Tracks (`playTrack`) are voices with a tempo grid. */
@@ -648,12 +1047,16 @@ export class EngineVoice implements VoiceHandle, PooledVoice, TrackHandle {
   readonly chain: SpatialChain | null;
   distance = 0;
   endTime: number;
+  /** Slot in the engine's live list (-1 once released). */
+  liveIndex = -1;
   private ended = false;
+  private equalPower = false;
   private readonly baseGain: number;
   private readonly baseRate: number;
   private rateMul = 1;
   private readonly follow: (() => Vec3Like | null) | null;
-  private pos: Vec3Like | null;
+  /** Own copy of the position (setPosition writes into it: no per-frame allocation). */
+  private readonly pos: { x: number; y: number; z: number } | null;
   private appliedDoppler = 1;
 
   constructor(private readonly engine: WebAudioEngine, private readonly ctx: BaseAudioContext, o: VoiceInit) {
@@ -666,7 +1069,7 @@ export class EngineVoice implements VoiceHandle, PooledVoice, TrackHandle {
     this.meta = o.meta;
     this.chain = o.chain;
     this.follow = o.follow;
-    this.pos = o.pos;
+    this.pos = o.pos ? { x: o.pos.x, y: o.pos.y, z: o.pos.z } : o.follow ? { x: 0, y: 0, z: 0 } : null;
     this.baseGain = o.gain;
     this.baseRate = o.rate;
 
@@ -683,10 +1086,14 @@ export class EngineVoice implements VoiceHandle, PooledVoice, TrackHandle {
       } else if (o.buffer.duration > 0) offset = offset % o.buffer.duration;
     }
     this.t0 = o.when - o.offset;
-    const g = ctx.createGain();
+    const g = engine.nodes ? engine.nodes.gain() : ctx.createGain();
+    this.equalPower = o.equalPower === true;
     if (o.fadeInMs > 0) {
-      g.gain.setValueAtTime(0, o.when);
-      g.gain.linearRampToValueAtTime(o.gain, o.when + o.fadeInMs / 1000);
+      if (this.equalPower) equalPowerRamp(g.gain, 0, o.gain, o.when, o.fadeInMs / 1000);
+      else {
+        g.gain.setValueAtTime(0, o.when);
+        g.gain.linearRampToValueAtTime(o.gain, o.when + o.fadeInMs / 1000);
+      }
     } else g.gain.setValueAtTime(o.gain, o.when);
     src.connect(g);
     if (this.chain) {
@@ -705,19 +1112,27 @@ export class EngineVoice implements VoiceHandle, PooledVoice, TrackHandle {
   }
 
   stop(fadeMs = 0, at?: number): void {
-    if (this.ended) return;
-    const now = this.ctx.currentTime;
-    const t = Math.max(at ?? now, now);
-    const end = t + Math.max(0, fadeMs) / 1000;
-    if (end >= this.endTime) return;
-    if (fadeMs > 0) setGain(this.gainNode.gain, 0, t, fadeMs / 3000);
     try {
-      this.source.stop(end + (fadeMs > 0 ? 0.01 : 0));
-    } catch {
-      /* not started */
+      if (this.ended) return;
+      const now = this.ctx.currentTime;
+      const t = Math.max(finiteOr(at, now), now);
+      const fade = finiteMs(fadeMs, 0);
+      const end = t + fade / 1000;
+      if (end >= this.endTime) return;
+      if (fade > 0) {
+        if (this.equalPower) equalPowerRamp(this.gainNode.gain, this.gainNode.gain.value, 0, t, fade / 1000);
+        else setGain(this.gainNode.gain, 0, t, fade / 3000);
+      }
+      try {
+        this.source.stop(end + (fade > 0 ? 0.01 : 0));
+      } catch {
+        /* not started */
+      }
+      this.endTime = end;
+      this.engine.pool.remove(this);
+    } catch (err) {
+      this.engine.fail(`stop ${this.id}`, err);
     }
-    this.endTime = end;
-    this.engine.pool.remove(this);
   }
 
   steal(fadeMs: number): void {
@@ -726,27 +1141,44 @@ export class EngineVoice implements VoiceHandle, PooledVoice, TrackHandle {
 
   /** Gain relative to the voice's start level (0 dB = as started). */
   setGainDb(db: number, rampMs = 0, at?: number): void {
-    if (this.ended) return;
-    const t = Math.max(at ?? 0, this.ctx.currentTime);
-    setGain(this.gainNode.gain, this.baseGain * dbToGain(db), t, rampMs / 3000);
+    try {
+      if (this.ended) return;
+      const t = Math.max(finiteOr(at, 0), this.ctx.currentTime);
+      setGain(this.gainNode.gain, this.baseGain * dbToGain(db), t, finiteMs(rampMs, 0) / 3000);
+    } catch (err) {
+      this.engine.fail(`setGainDb ${this.id}`, err);
+    }
   }
 
   /** Playback rate relative to the start rate (1 = as started), ramped linearly over `rampMs`. */
   setRate(rate: number, rampMs = 0, at?: number): void {
-    if (this.ended) return;
-    this.rateMul = rate;
-    const t = Math.max(at ?? 0, this.ctx.currentTime);
-    const p = this.source.playbackRate;
-    const target = this.baseRate * rate * this.appliedDoppler;
-    if (rampMs > 0) {
-      p.setValueAtTime(p.value, t);
-      p.linearRampToValueAtTime(target, t + rampMs / 1000);
-    } else p.setValueAtTime(target, t);
+    try {
+      if (this.ended || !(rate > 0) || !Number.isFinite(rate)) return;
+      this.rateMul = rate;
+      const t = Math.max(finiteOr(at, 0), this.ctx.currentTime);
+      const p = this.source.playbackRate;
+      const target = this.baseRate * rate * this.appliedDoppler;
+      const ms = finiteMs(rampMs, 0);
+      if (ms > 0) {
+        p.setValueAtTime(p.value, t);
+        p.linearRampToValueAtTime(target, t + ms / 1000);
+      } else p.setValueAtTime(target, t);
+    } catch (err) {
+      this.engine.fail(`setRate ${this.id}`, err);
+    }
   }
 
   setPosition(p: Vec3Like): void {
-    this.pos = { x: p.x, y: p.y, z: p.z };
-    this.chain?.place(this.pos, 0);
+    try {
+      if (this.ended || !p || !this.pos) return;
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
+      this.pos.x = p.x;
+      this.pos.y = p.y;
+      this.pos.z = p.z;
+      this.chain?.place(this.pos, 0);
+    } catch (err) {
+      this.engine.fail(`setPosition ${this.id}`, err);
+    }
   }
 
   nextBoundary(grid: 'bar' | 'beat', after: number = this.ctx.currentTime): number {
@@ -760,15 +1192,20 @@ export class EngineVoice implements VoiceHandle, PooledVoice, TrackHandle {
   /** Frame update: follow, listener-relative placement, Doppler. */
   frame(dt: number): void {
     if (this.ended || !this.chain) return;
+    if (!this.pos) return;
     if (this.follow) {
       const p = this.follow();
       if (!p) {
         this.stop(AUDIO_CONFIG.followEndFadeMs);
         return;
       }
-      this.pos = p;
-    } else if (!this.pos) return;
-    this.chain.place(this.pos!, dt > 0 ? dt : 1 / 60);
+      if (Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) {
+        this.pos.x = p.x;
+        this.pos.y = p.y;
+        this.pos.z = p.z;
+      }
+    }
+    this.chain.place(this.pos, dt > 0 ? dt : 1 / 60);
     this.distance = this.chain.distance;
     const dop = this.chain.doppler;
     if (Math.abs(dop - this.appliedDoppler) > 1e-4) {
@@ -782,25 +1219,46 @@ export class EngineVoice implements VoiceHandle, PooledVoice, TrackHandle {
     this.ended = true;
     this.endTime = Math.min(this.endTime, this.ctx.currentTime);
     try {
-      this.gainNode.disconnect();
+      this.source.onended = null;
       this.source.disconnect();
     } catch {
       /* already */
+    }
+    // The source is single-use; the gain and spatial nodes go back to the pool.
+    if (this.engine.nodes) this.engine.nodes.putGain(this.gainNode);
+    else {
+      try {
+        this.gainNode.disconnect();
+      } catch {
+        /* already */
+      }
     }
     this.chain?.release();
     this.engine.released(this);
   }
 }
 
-function setGain(param: AudioParam, v: number, t: number, tau: number): void {
-  // Hold the value reached at `t` (cancelScheduledValues alone would jump back mid-ramp).
+/**
+ * Glides `param` to `v` from time `t` with time constant `tau` (s), or steps it when `tau` is 0.
+ * Holds the value reached at `t` first, so a new target never jumps back to an old ramp's start:
+ * `cancelAndHoldAtTime` where available, else (Firefox) cancel and re-pin the current value.
+ * Non-finite values or times are ignored (AudioParam methods would throw).
+ */
+export function setGain(param: AudioParam, v: number, t: number, tau: number): void {
+  if (!Number.isFinite(v) || !Number.isFinite(t)) return;
   if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(t);
-  else param.cancelScheduledValues(t);
-  if (tau > 0) param.setTargetAtTime(v, t, tau);
+  else {
+    const held = param.value;
+    param.cancelScheduledValues(t);
+    if (Number.isFinite(held)) param.setValueAtTime(held, t);
+  }
+  if (tau > 0 && Number.isFinite(tau)) param.setTargetAtTime(v, t, tau);
   else param.setValueAtTime(v, t);
 }
 
 const clamp01 = (x: number) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 1);
+const finiteOr = (x: number | undefined, d: number): number => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+const positiveOr = (x: number | undefined, d: number): number => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : d);
 
 function countBy<T>(xs: readonly T[], key: (x: T) => string): Record<string, number> {
   const out: Record<string, number> = {};

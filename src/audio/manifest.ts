@@ -31,7 +31,7 @@ export interface SoundEntry {
   /** `boot`, `match`, `arena:<theme>`, `boss:<id>`. */
   readonly scope: string;
   readonly spatial: '2d' | '3d';
-  /** Legacy camelCase key (src/assets/manifest.ts `SOUNDS`) played while the new file is missing. */
+  /** Legacy camelCase key (legacy.ts `SoundKey`) whose placeholder plays while the new file is missing. */
   readonly fallback: string | null;
   readonly music: MusicMeta | null;
   readonly status: string;

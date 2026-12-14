@@ -16,6 +16,7 @@
 import type { Vector3 } from 'three';
 import type { Game } from '../core/Game';
 import { CONFIG } from '../config';
+import { isLocal } from './projectileSounds';
 import type { AmbienceMode, AudioEngine, BusOn, Disposer, SfxPort, SoundId, SpatialPreset, Vec3Like, VoiceHandle } from './types';
 
 /** Themes with a bed in the manifest. */
@@ -103,16 +104,56 @@ function themeScopeIds(theme: string): SoundId[] {
 export const IDS: readonly SoundId[] = [...new Set(BED_THEMES.flatMap((t) => themeScopeIds(t)))]
   .filter((id) => !Object.values(THEME_FOOTSTEPS).includes(id));
 
-interface Point { key: unknown; pos: Vec3Like }
+export interface Point { key: unknown; pos: Vec3Like }
 
+type MutVec = { x: number; y: number; z: number };
 const dist2 = (a: Vec3Like, b: Vec3Like) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2;
+
+/**
+ * This frame's emitter points, rebuilt every frame without allocating: `begin()`, then `add()` per
+ * point; `list[0..count)` are the points (the objects are reused frame to frame).
+ */
+export class PointBuffer {
+  readonly list: { key: unknown; pos: MutVec }[] = [];
+  count = 0;
+
+  begin(): void {
+    this.count = 0;
+  }
+
+  add(key: unknown, x: number, y: number, z: number): void {
+    let p = this.list[this.count];
+    if (!p) {
+      p = { key, pos: { x, y, z } };
+      this.list.push(p);
+    }
+    p.key = key;
+    p.pos.x = x;
+    p.pos.y = y;
+    p.pos.z = z;
+    this.count++;
+  }
+
+  /** Drops the keys past `count` so stale features can be collected. */
+  release(): void {
+    for (let i = this.count; i < this.list.length; i++) this.list[i].key = null;
+  }
+}
+
+interface Emitter { h: VoiceHandle | null; readonly at: MutVec; retryAt: number; mark: number }
 
 /**
  * Loops at the nearest `max` of a set of points: started (random offset) when a point enters the
  * set, faded out when it leaves, moved when its point moves. Refused starts are retried.
+ * `sync` allocates only when a voice starts.
  */
 export class PointLoops {
-  private readonly voices = new Map<unknown, { h: VoiceHandle | null; at: { x: number; y: number; z: number }; retryAt: number }>();
+  private readonly voices = new Map<unknown, Emitter>();
+  /** The chosen points, nearest first when there are more than `max`: `pick[0..picked)`. */
+  private readonly pick: Point[] = [];
+  private readonly pickD: number[] = [];
+  private picked = 0;
+  private mark = 0;
 
   constructor(
     private readonly engine: AudioEngine,
@@ -125,30 +166,25 @@ export class PointLoops {
     return this.voices.size;
   }
 
-  /** Keys with a live voice. */
-  liveKeys(): unknown[] {
-    return [...this.voices].filter(([, v]) => v.h?.alive).map(([k]) => k);
-  }
-
-  sync(points: readonly Point[], listener: Vec3Like, id: SoundId | null): void {
+  /** `points[0..count)` are this frame's points (default: all of them). */
+  sync(points: readonly Point[], listener: Vec3Like, id: SoundId | null, count: number = points.length): void {
     if (!id) {
       this.clear();
       return;
     }
-    const chosen = points.length <= this.max
-      ? points
-      : [...points].sort((a, b) => dist2(a.pos, listener) - dist2(b.pos, listener)).slice(0, this.max);
-    const keep = new Set(chosen.map((p) => p.key));
-    for (const [key, v] of this.voices) {
-      if (keep.has(key)) continue;
-      v.h?.stop(AMBIENCE_TUNING.emitterFadeMs);
-      this.voices.delete(key);
+    this.choose(points, Math.min(count, points.length), listener);
+    const mark = ++this.mark;
+    for (let i = 0; i < this.picked; i++) {
+      const v = this.voices.get(this.pick[i].key);
+      if (v) v.mark = mark;
     }
-    const now = this.engine.now();
+    if (this.voices.size) this.voices.forEach(this.dropUnpicked);
     // No file (and no placeholder) yet: nothing can sound, so don't ask again every retry.
     if (!this.engine.has(id)) return;
-    for (const p of chosen) {
-      const v = this.voices.get(p.key);
+    const now = this.engine.now();
+    for (let i = 0; i < this.picked; i++) {
+      const p = this.pick[i];
+      let v = this.voices.get(p.key);
       if (v?.h?.alive) {
         if (dist2(v.at, p.pos) > 1e-4) {
           v.h.setPosition(p.pos);
@@ -165,15 +201,69 @@ export class PointLoops {
         fadeInMs: AMBIENCE_TUNING.emitterFadeMs,
         offset: len ? Math.random() * len : 0,
       });
-      this.voices.set(p.key, { h, at: { x: p.pos.x, y: p.pos.y, z: p.pos.z }, retryAt: now + AMBIENCE_TUNING.retrySeconds });
+      if (!v) {
+        v = { h, at: { x: 0, y: 0, z: 0 }, retryAt: 0, mark };
+        this.voices.set(p.key, v);
+      }
+      v.h = h;
+      v.at.x = p.pos.x; v.at.y = p.pos.y; v.at.z = p.pos.z;
+      v.retryAt = now + AMBIENCE_TUNING.retrySeconds;
     }
+    // Drop the references to this frame's points.
+    for (let i = 0; i < this.picked; i++) this.pick[i] = NO_POINT;
   }
 
+  /**
+   * All points when they fit, else the `max` nearest (a stable insertion selection, so equal
+   * distances keep the list's order, like a stable sort).
+   */
+  private choose(points: readonly Point[], count: number, listener: Vec3Like): void {
+    const pick = this.pick;
+    const pickD = this.pickD;
+    if (count <= this.max) {
+      for (let i = 0; i < count; i++) pick[i] = points[i];
+      this.picked = count;
+      return;
+    }
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      const p = points[i];
+      const d = dist2(p.pos, listener);
+      if (n === this.max && d >= pickD[n - 1]) continue;
+      let j = n < this.max ? n++ : n - 1;
+      while (j > 0 && pickD[j - 1] > d) {
+        pick[j] = pick[j - 1];
+        pickD[j] = pickD[j - 1];
+        j--;
+      }
+      pick[j] = p;
+      pickD[j] = d;
+    }
+    this.picked = n;
+  }
+
+  private readonly dropUnpicked = (v: Emitter, key: unknown): void => {
+    if (v.mark === this.mark) return;
+    v.h?.stop(AMBIENCE_TUNING.emitterFadeMs);
+    this.voices.delete(key);
+  };
+
+  private clearFade = 0;
+  private readonly stopEmitter = (v: Emitter): void => {
+    v.h?.stop(this.clearFade);
+  };
+
   clear(fadeMs: number = AMBIENCE_TUNING.emitterFadeMs): void {
-    for (const v of this.voices.values()) v.h?.stop(fadeMs);
+    if (!this.voices.size) return;
+    this.clearFade = fadeMs;
+    this.voices.forEach(this.stopEmitter);
     this.voices.clear();
   }
 }
+
+const NO_POINT: Point = { key: null, pos: { x: 0, y: 0, z: 0 } };
+const NO_FEATURES: readonly { kind: string; x: number; z: number }[] = [];
+const NO_MOVERS: readonly { position: Vec3Like }[] = [];
 
 export class Ambience {
   private theme: string | null = null;
@@ -193,7 +283,14 @@ export class Ambience {
   readonly pools: PointLoops;
   readonly springs: PointLoops;
   readonly movers: PointLoops;
+  /** Scratch reused every frame: brazier vectors (filled by the arena) and emitter points. */
   private readonly brazierPos: Vector3[] = [];
+  private readonly brazierPts = new PointBuffer();
+  private readonly poolPts = new PointBuffer();
+  private readonly springPts = new PointBuffer();
+  private readonly moverPts = new PointBuffer();
+  /** Where the ring voice was last placed. */
+  private readonly ringAt = { x: 0, y: 0, z: 0 };
   private readonly moverLast = new Map<unknown, { x: number; z: number; still: number }>();
   private readonly offs: Disposer[] = [];
 
@@ -216,11 +313,11 @@ export class Ambience {
       on('ventErupt', (e) => {
         if (!this.live()) return;
         const own = this.theme ? THEME_SHIFT[this.theme]?.erupt : undefined;
-        const id = (own && this.engine.isLoaded(own) ? own : null) ?? VENT_ERUPT;
+        const id = own && this.engine.isLoaded(own) ? own : VENT_ERUPT;
         this.sfx.play(id, { pos: e.pos, spatial: 'world' });
       }),
       on('springHeal', (e) => {
-        if (this.live() && this.game.localSeats.some((i) => this.game.wizards[i] === e.wizard)) this.sfx.play(SPRING_HEAL);
+        if (this.live() && isLocal(this.game, e.wizard)) this.sfx.play(SPRING_HEAL);
       }),
     );
   }
@@ -359,6 +456,7 @@ export class Ambience {
 
   private updateRing(dt: number, listener: Vec3Like): void {
     const arena = this.game.arena;
+    if (!arena) return;
     const r = arena.fireRadius;
     const len = Math.hypot(listener.x, listener.z);
     const dx = len > 1e-3 ? listener.x / len : 0;
@@ -376,8 +474,11 @@ export class Ambience {
       if (this.engine.now() < this.ringRetryAt) return;
       this.ringRetryAt = this.engine.now() + AMBIENCE_TUNING.retrySeconds;
       const length = this.engine.duration(RING_LOOP);
+      this.ringAt.x = this.ringPos.x;
+      this.ringAt.y = this.ringPos.y;
+      this.ringAt.z = this.ringPos.z;
       this.ring = this.sfx.play(RING_LOOP, {
-        pos: { ...this.ringPos },
+        pos: { x: this.ringPos.x, y: this.ringPos.y, z: this.ringPos.z },
         spatial: 'world',
         loop: true,
         gainDb: db,
@@ -389,7 +490,13 @@ export class Ambience {
       this.ringRate = rate;
       return;
     }
-    this.ring.setPosition(this.ringPos);
+    // Moved only when the point moved (the engine re-places positioned voices every frame anyway).
+    if (dist2(this.ringAt, this.ringPos) > 1e-8) {
+      this.ring.setPosition(this.ringPos);
+      this.ringAt.x = this.ringPos.x;
+      this.ringAt.y = this.ringPos.y;
+      this.ringAt.z = this.ringPos.z;
+    }
     if (Math.abs(db - this.ringDb) > 0.05) {
       this.ringDb = db;
       this.ring.setGainDb(db, 120);
@@ -402,24 +509,31 @@ export class Ambience {
 
   private updateBraziers(listener: Vec3Like): void {
     const arena = this.game.arena;
-    if (typeof arena.brazierPositions !== 'function') return;
+    if (typeof arena?.brazierPositions !== 'function') return;
     const list = arena.brazierPositions(this.brazierPos);
-    this.braziers.sync(list.map((pos, i) => ({ key: i, pos })), listener, BRAZIER_LOOP);
+    const pts = this.brazierPts;
+    pts.begin();
+    for (let i = 0; i < list.length; i++) pts.add(i, list[i].x, list[i].y, list[i].z);
+    this.braziers.sync(pts.list, listener, BRAZIER_LOOP, pts.count);
   }
 
   private updateShifts(listener: Vec3Like): void {
-    const features = this.game.shifts?.features ?? [];
-    const pools: Point[] = [];
-    const springs: Point[] = [];
-    for (const f of features) {
-      const p = { key: f, pos: { x: f.x, y: 0.2, z: f.z } };
-      if (f.kind === 'pool') pools.push(p);
-      else if (f.kind === 'spring') springs.push(p);
+    const features = this.game.shifts?.features ?? NO_FEATURES;
+    const pools = this.poolPts;
+    const springs = this.springPts;
+    pools.begin();
+    springs.begin();
+    for (let i = 0; i < features.length; i++) {
+      const f = features[i];
+      if (f?.kind === 'pool') pools.add(f, f.x, 0.2, f.z);
+      else if (f?.kind === 'spring') springs.add(f, f.x, 0.2, f.z);
     }
+    pools.release();
+    springs.release();
     const own = this.theme ? THEME_SHIFT[this.theme]?.pool : undefined;
     const poolId = own && this.engine.isLoaded(own) ? own : POOL_LOOP;
-    this.pools.sync(pools, listener, poolId);
-    this.springs.sync(springs, listener, SPRING_LOOP);
+    this.pools.sync(pools.list, listener, poolId, pools.count);
+    this.springs.sync(springs.list, listener, SPRING_LOOP, springs.count);
   }
 
   private updateMovers(dt: number, listener: Vec3Like): void {
@@ -427,21 +541,28 @@ export class Ambience {
       if (this.movers.size) this.movers.clear();
       return;
     }
-    const moving: Point[] = [];
-    for (const p of this.game.arena.movingCover ?? []) {
+    const moving = this.moverPts;
+    moving.begin();
+    // Arena.movingCover maps a fresh array on every read (a gameplay file): read it once per frame.
+    const cover = this.game.arena?.movingCover ?? NO_MOVERS;
+    for (let i = 0; i < cover.length; i++) {
+      const p = cover[i];
+      const pos = p?.position;
+      if (!pos) continue;
       const last = this.moverLast.get(p);
-      const { x, z } = p.position;
+      const x = pos.x, z = pos.z;
       if (last) {
         const speed = Math.hypot(x - last.x, z - last.z) / dt;
         last.still = speed > AMBIENCE_TUNING.moverSpeed ? 0 : last.still + dt;
         last.x = x;
         last.z = z;
         // A short hold so a block easing into its end stop does not flutter.
-        if (last.still < 0.15) moving.push({ key: p, pos: { x, y: 0.5, z } });
+        if (last.still < 0.15) moving.add(p, x, 0.5, z);
       } else {
         this.moverLast.set(p, { x, z, still: 1 });
       }
     }
-    this.movers.sync(moving, listener, MOVER_LOOP);
+    moving.release();
+    this.movers.sync(moving.list, listener, MOVER_LOOP, moving.count);
   }
 }

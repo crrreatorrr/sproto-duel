@@ -20,10 +20,10 @@ const SAHIL = { id: 'sahil' } as unknown as BossDef;
 const TINUBU = { id: 'tinubu' } as unknown as BossDef;
 const DUO = { id: 'obama', partner: { id: 'midget' } } as unknown as BossDef;
 
-/** Real-length music (so the intense check passes), 3 s risers, 2 s stings. */
+/** Real-length music (decoded exactly bpm × bars, so the grid is the nominal one), 3 s risers, 2 s stings. */
 function durations(): Record<string, number> {
   const d: Record<string, number> = {};
-  for (const [id, m] of Object.entries(MUSIC_META)) d[id] = m.loopSeconds + 0.5;
+  for (const [id, m] of Object.entries(MUSIC_META)) d[id] = m.loopSeconds;
   for (const id of MANIFEST) {
     if (id.endsWith('_transform_riser')) d[id] = 3;
     else if (id.startsWith('sting_')) d[id] = 2;
@@ -144,7 +144,7 @@ describe('music director: gauntlet', () => {
     expect(intro[0].opts.when).toBeCloseTo(mb + 0.1);
     expect(intro[0].opts.bus).toBe('musicSting');
     expect(engine.playsOf('sfx_boss_transform_slam')[0].opts.gainDb).toBe(-6);
-    expect(engine.ducks.has('sting')).toBe(true);
+    expect(engine.ducks.has('sting')).toBe(false); // the engine ducks under musicSting plays itself
 
     t.run(5.4);
     const duel = engine.now();
@@ -233,7 +233,8 @@ describe('music director: gauntlet', () => {
 
     const states = d.log.map((e) => e.to).filter((s, i, a) => s !== a[i - 1]);
     expect(states).toEqual(['menu', 'prefight', 'boss_intro', 'boss_p1', 'transform', 'boss_p2', 'transform', 'boss_p3', 'victory']);
-    expect(d.log.every((e) => typeof e.t === 'number' && Array.isArray(e.modifiers))).toBe(true);
+    // AUDIO_SPEC §9 log shape: { t, from, to, reason }.
+    expect(d.log.every((e) => Object.keys(e).sort().join() === 'from,reason,t,to' && typeof e.t === 'number')).toBe(true);
     expectAllInManifest(engine);
   });
 
@@ -252,13 +253,21 @@ describe('music director: gauntlet', () => {
     expect(d.intenseFallback).toBe(true);
     expect(d.processing).toBe('p2fallback');
     expect(p2.trackOpts.gainDb).toBe(1.5);
-    expect(engine.bus('musicTrack').calls.some((c) => c.method === 'setHighShelf' && c.args[0] === 2)).toBe(true);
-    t.run(6.1);
-    const bars = engine.playsOf('sfx_pulse_sahil');
-    expect(bars.map((p) => p.opts.when! - fight).map((x) => Math.round(x * 100) / 100)).toEqual([0, 2, 4, 6]);
-    expect(bars.every((p) => p.opts.gainDb === -14)).toBe(true);
+    const bus = engine.bus('musicTrack').calls.filter((c) => c.t >= fight - 1e-6);
+    expect(bus.some((c) => c.method === 'setHighShelf' && c.args[0] === 2.5)).toBe(true);
+    // The low-pass opens from 7 kHz on "Fight!" over 2 bars (2 s each at 120 BPM).
+    const lp = bus.filter((c) => c.method === 'setLowpass');
+    expect(lp.at(-2)!.args).toEqual([7000, 0, fight]);
+    expect(lp.at(-1)!.args[0]).toBeNull();
+    expect(lp.at(-1)!.args[1]).toBe(4000);
+    t.run(4.1);
+    // A quiet pulse on every beat, the downbeats a little louder.
+    const beats = engine.playsOf('sfx_pulse_sahil');
+    expect(beats.map((p) => Math.round((p.opts.when! - fight) * 100) / 100)).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]);
+    expect(beats.map((p) => p.opts.gainDb)).toEqual([-14, -16, -16, -16, -14, -16, -16, -16, -14]);
+    expect(beats.every((p) => p.opts.bus === 'musicTrack')).toBe(true);
 
-    // Stage 3: a further step, a pulse on every beat with the downbeats accented.
+    // Stage 3: more of the same: every beat with accents, a second layer (the generic pulse) on the off-beats.
     t.h.furthest = 2;
     engine.clearLog();
     t.transform(2);
@@ -266,11 +275,12 @@ describe('music director: gauntlet', () => {
     expect(d.state).toBe('boss_p3');
     expect(t.lastTrack().id).toBe('mus_boss_sahil_base');
     expect(d.processing).toBe('p3fallback');
-    expect(t.lastTrack().trackOpts.gainDb).toBe(2);
+    expect(t.lastTrack().trackOpts.gainDb).toBe(2.5);
+    expect(engine.bus('musicTrack').calls.some((c) => c.method === 'setHighShelf' && c.args[0] === 4)).toBe(true);
     t.run(2.05);
-    const beats = engine.playsOf('sfx_pulse_sahil').filter((p) => p.opts.when! >= fight3 - 1e-6);
-    expect(beats.map((p) => Math.round((p.opts.when! - fight3) * 100) / 100)).toEqual([0, 0.5, 1, 1.5, 2]);
-    expect(beats.map((p) => p.opts.gainDb)).toEqual([-10, -15, -15, -15, -10]);
+    const rel = (id: string) => engine.playsOf(id).filter((p) => p.opts.when! >= fight3 - 1e-6).map((p) => [Math.round((p.opts.when! - fight3) * 100) / 100, p.opts.gainDb]);
+    expect(rel('sfx_pulse_sahil')).toEqual([[0, -9], [0.5, -14], [1, -14], [1.5, -14], [2, -9]]);
+    expect(rel('sfx_pulse_hit')).toEqual([[0.25, -19], [0.75, -19], [1.25, -19], [1.75, -19]]);
     expect(engine.playedIds().some((id) => id.endsWith('_intense'))).toBe(false);
     expectAllInManifest(engine);
   });
@@ -291,7 +301,7 @@ describe('music director: gauntlet', () => {
     t.h.live = false;
     t.run(3.3);
     const base = t.lastTrack();
-    const bar = base.nextBoundary('bar');
+    const bar = base.t0 + Math.ceil((engine.now() + 0.1 - base.t0) / 2) * 2; // the next bar ≥ 0.1 s ahead
     t.h.furthest = 1;
     t.emit('bossEvolve', { wizard: rival, boss: fighter('sahil'), stage: 1, from: 0, pos: { x: 0, y: 0, z: 0 } as never });
     expect(engine.playsOf('sfx_boss_sahil_transform_burst')).toHaveLength(1);
@@ -431,7 +441,7 @@ describe('music director: duel', () => {
     t.emit('roundStart', { round: 3 });
     expect(d.state).toBe('duel_final_round');
     const bar = (4 * 60) / 132;
-    const expected = track.t0 + Math.ceil((r3 + 0.05 - track.t0) / bar) * bar;
+    const expected = track.t0 + Math.ceil((r3 + 0.1 - track.t0) / bar) * bar; // the next bar ≥ 0.1 s ahead
     expect(d.processing).toBe('none'); // not until (just before) the bar line
     t.run(expected - r3 - 0.2);
     expect(d.processing).toBe('none');
@@ -466,26 +476,37 @@ describe('music director: duel', () => {
     expect(t.stingCount('sting_defeat')).toBe(0);
   });
 
-  it('low health: 0.29 enters, 0.35 holds, 0.41 exits', () => {
+  it('low health (AUDIO_SPEC §9): 0.24 enters, 0.28 holds, 0.31 exits; the heartbeat speeds up as health drops', () => {
     const t = duelSetup();
     const { engine, d } = t;
     t.run(5.4);
     t.emit('roundStart', { round: 1 });
-    t.h.hp = 0.5;
+    t.h.hp = 0.27;
     t.run(0.1);
     expect(d.modifiers.has('low_health')).toBe(false);
-    t.h.hp = 0.29;
+    t.h.hp = 0.24;
     t.run(0.1);
     expect(d.modifiers.has('low_health')).toBe(true);
-    expect(engine.ducks.get('lowHealth')).toMatchObject({ bus: 'musicTrack', lowpassHz: 1200 });
+    expect(engine.ducks.get('lowHealth')).toMatchObject({ bus: 'musicTrack', lowpassHz: 1200, attackMs: 200, releaseMs: 500 });
     const loop = engine.playsOf('sfx_wizard_low_health_loop');
     expect(loop).toHaveLength(1);
-    expect(loop[0].opts.loop).toBe(true);
-    t.h.hp = 0.35;
+    expect(loop[0].opts.loop).toBe(true); // −8 dB is the manifest's
+    const rates = () => loop[0].handle!.opsOf('setRate').map((o) => Math.round((o.args[0] as number) * 100) / 100);
+    expect(rates()).toEqual([]); // 0.24 is just under the line: still 1×
+    t.h.hp = 0.28;
     t.run(0.5);
     expect(d.modifiers.has('low_health')).toBe(true);
+    t.h.hp = 0.15;
+    t.run(0.2);
+    expect(rates()).toEqual([1.1]);
+    t.h.hp = 0.05;
+    t.run(0.5);
+    expect(rates()).toEqual([1.1, 1.25]);
+    const n = rates().length;
+    t.run(1); // no retune while the step holds
+    expect(rates()).toHaveLength(n);
     expect(engine.playsOf('sfx_wizard_low_health_loop')).toHaveLength(1);
-    t.h.hp = 0.41;
+    t.h.hp = 0.31;
     t.run(0.1);
     expect(d.modifiers.has('low_health')).toBe(false);
     expect(engine.ducks.has('lowHealth')).toBe(false);
@@ -508,9 +529,9 @@ describe('music director: duel', () => {
     expect(t.engine.tracks).toHaveLength(1);
     t.d.setPaused(true);
     expect(t.d.modifiers.has('paused')).toBe(true);
-    expect(t.engine.ducks.get('pause')?.lowpassHz).toBe(900);
+    expect(t.engine.ducks.size).toBe(0); // the pause ducks are the engine's (engine.setPaused)
     t.d.setPaused(false);
-    expect(t.engine.ducks.has('pause')).toBe(false);
+    expect(t.d.modifiers.has('paused')).toBe(false);
     expect(t.d.log.filter((e) => e.reason.startsWith('setPaused'))).toHaveLength(2);
   });
 });

@@ -12,7 +12,8 @@
  *   Blast / Shield / Stun cooldowns coming back.
  */
 import type { Game } from '../core/Game';
-import { STAFF_IDS, staffSlug, type StaffId } from '../staff/catalog';
+import { STAFF_IDS } from '../staff/catalog';
+import { boltCastId } from './staffSounds';
 import type { AudioEngine, BusOn, Disposer, PlayOpts, SfxPort, SoundId, UiCue, VoiceHandle } from './types';
 
 /**
@@ -79,16 +80,13 @@ export const EQUIP_TAG_S = 0.12;
 const COOLDOWN_SLOTS = ['blast', 'shield', 'stun'] as const;
 const COOLDOWN_MIN_S = 1;
 
-/** A staff's own cast (the equip tag). */
-export const staffCastId = (id: StaffId): SoundId => `sfx_staff_${staffSlug(id)}_cast`;
-
 /** The `boot` scope's UI ids (§4): every menu cue, the reveal layers, countdown and clock. */
 export const UI_IDS: readonly SoundId[] = [...new Set([
   ...Object.values(CUES).map((c) => c.id),
   REVEAL_WHOOSH, REVEAL_IMPACT, REVEAL_SHIMMER, COUNTDOWN_TICK, COUNTDOWN_GO, CLOCK_TICK,
 ])];
 /** Every sound id this module can request (coverage test, §10). */
-export const IDS: readonly SoundId[] = [...UI_IDS, ...STAFF_IDS.map(staffCastId)];
+export const IDS: readonly SoundId[] = [...UI_IDS, ...STAFF_IDS.map((id) => boltCastId({ id }))];
 
 export interface UiSounds { cue(kind: UiCue): void; frame(dt: number): void; dispose(): void }
 /** What `bindUiSounds` returns: `cue` also takes the menu-only cues. */
@@ -100,7 +98,10 @@ export function bindUiSounds(engine: AudioEngine, sfx: SfxPort, game: Game, on: 
   let impact: VoiceHandle | null = null;
   let impactAt = -Infinity;
   let lastTimer: number | null = null;
-  const cd = new Map<string, { prev: number; peak: number }>();
+  /** Cooldown tracking per COOLDOWN_SLOTS index; `cdArmed` false until the first fight frame. */
+  const cdPrev = [0, 0, 0];
+  const cdPeak = [0, 0, 0];
+  let cdArmed = false;
 
   /** Plays `id` unless it played less than `gapMs` ago. */
   const play = (id: SoundId, gapMs = 30, opts?: PlayOpts): VoiceHandle | null => {
@@ -154,7 +155,8 @@ export function bindUiSounds(engine: AudioEngine, sfx: SfxPort, game: Game, on: 
     const h = play(spec.id, spec.gapMs, opts);
     if (h && kind === 'equip') {
       const staff = game.player?.staff;
-      const tag = staff ? staffCastId(staff.id) : null;
+      // The staff's own cast (the equip tag).
+      const tag = staff ? boltCastId(staff) : null;
       if (tag && engine.has(tag)) sfx.play(tag, { when: engine.now() + EQUIP_TAG_S, gainDb: -4, spatial: 'none' });
     }
   };
@@ -191,25 +193,27 @@ export function bindUiSounds(engine: AudioEngine, sfx: SfxPort, game: Game, on: 
     lastTimer = t;
   };
 
+  /** Polled every frame: preallocated state, no allocation. */
   const cooldowns = () => {
     const p = game.player;
     const m = game.match;
-    if (!p || !p.alive || !m || m.phase !== 'fight' || engine.gameplayMuted) {
-      cd.clear();
+    const cds = p?.cd;
+    if (!p || !cds || !p.alive || !m || m.phase !== 'fight' || engine.gameplayMuted) {
+      cdArmed = false;
       return;
     }
-    for (const slot of COOLDOWN_SLOTS) {
-      const v = p.cd[slot];
-      const s = cd.get(slot);
-      if (!s) {
-        cd.set(slot, { prev: v, peak: v });
+    for (let i = 0; i < COOLDOWN_SLOTS.length; i++) {
+      const v = cds[COOLDOWN_SLOTS[i]];
+      if (!cdArmed) {
+        cdPrev[i] = cdPeak[i] = v;
         continue;
       }
-      if (v > s.prev) s.peak = v;
-      if (s.prev > 0 && v <= 0 && s.peak >= COOLDOWN_MIN_S) cue('cooldown');
-      if (v <= 0) s.peak = 0;
-      s.prev = v;
+      if (v > cdPrev[i]) cdPeak[i] = v;
+      if (cdPrev[i] > 0 && v <= 0 && cdPeak[i] >= COOLDOWN_MIN_S) cue('cooldown');
+      if (v <= 0) cdPeak[i] = 0;
+      cdPrev[i] = v;
     }
+    cdArmed = true;
   };
 
   return {

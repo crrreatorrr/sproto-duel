@@ -14,7 +14,6 @@ const available = new Set(assetIndex);
  */
 const BASE = `${import.meta.env.BASE_URL}assets/`;
 
-const AUDIO_EXTS = ['.mp3', '.ogg', '.wav', '.m4a', '.webm'];
 const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
 
 /**
@@ -28,7 +27,6 @@ export function resolveAsset(path: string, altExts: readonly string[] = []): str
   return null;
 }
 
-export const resolveAudio = (path: string) => resolveAsset(path, AUDIO_EXTS);
 export const resolveImage = (path: string) => resolveAsset(path, IMAGE_EXTS);
 
 export interface ModelInstance {

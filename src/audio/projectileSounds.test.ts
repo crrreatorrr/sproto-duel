@@ -160,3 +160,82 @@ describe('ProjectileVoices', () => {
     expect(IDS.filter((id) => !known.has(id))).toEqual([]);
   });
 });
+
+describe('ProjectileVoices: per-frame soak and leaks', () => {
+  const travel = (t: ReturnType<typeof setup>) => t.engine.liveVoices().filter((v) => v.id.endsWith('_travel_loop'));
+
+  it('steady projectiles: no new voices over many frames, and the follow getter reuses one point', () => {
+    const t = setup();
+    const list = [t.spawn(1, t.enemy, 0, -20), t.spawn(2, t.player, 2, -5), t.spawn(3, t.enemy, -2, -30, 'blast')];
+    t.waves.push({ id: 4, owner: { index: 1 }, x: 0, z: 0, radius: 2 * ONE });
+    t.frame();
+    const plays = t.engine.plays.length;
+    const follow = t.engine.playsOf('sfx_staff_sproto_travel_loop')[0].opts.follow!;
+    const wave = t.engine.playsOf(ULT_WAVE_LOOP)[0].opts.follow!;
+    const point = follow();
+    const wavePoint = wave();
+    for (let i = 0; i < 1200; i++) {
+      for (const p of list) p.group.position.z -= 0.001;
+      t.waves[0].radius += 1;
+      t.frame();
+    }
+    expect(t.engine.plays.length).toBe(plays);
+    expect(travel(t)).toHaveLength(3);
+    expect(t.voices.trackCount).toBe(3);
+    expect(t.voices.waveCount).toBe(1);
+    expect(follow()).toBe(point);
+    expect(wave()).toBe(wavePoint);
+  });
+
+  it('leaks no track or loop voice after projectiles despawn (pooled objects reused with new netIds)', () => {
+    const t = setup();
+    const objs = [t.spawn(0, t.enemy, 0, -20), t.spawn(1, t.player, 1, -10)];
+    let next = 2;
+    for (let i = 0; i < 500; i++) {
+      // Every few frames one pooled object comes back as a new projectile.
+      if (i % 3 === 0) {
+        const o = objs[i % 2];
+        o.netId = next++;
+        o.group.position.z = -5;
+      }
+      t.frame();
+      expect(t.voices.trackCount).toBe(2);
+    }
+    expect(travel(t).filter((v) => v.opsOf('stop').length === 0)).toHaveLength(2);
+    t.release(objs[0]);
+    t.release(objs[1]);
+    t.frame();
+    t.engine.advance(0.2);
+    expect(t.voices.trackCount).toBe(0);
+    expect(travel(t)).toHaveLength(0);
+    // Every loop ever started was stopped exactly once.
+    for (const p of t.engine.plays.filter((x) => x.id.endsWith('_travel_loop'))) expect(p.handle!.opsOf('stop')).toHaveLength(1);
+  });
+
+  it('stopAll (match end, dispose) ends every travel and wave loop', () => {
+    const t = setup();
+    for (let i = 0; i < 12; i++) t.spawn(i, i % 2 ? t.player : t.enemy, i, -10);
+    t.waves.push({ id: 1, owner: { index: 0 }, x: 0, z: 0, radius: ONE });
+    t.frame();
+    t.voices.stopAll();
+    t.engine.advance(0.2);
+    expect(t.engine.liveVoices()).toHaveLength(0);
+    expect(t.voices.trackCount).toBe(0);
+    expect(t.voices.waveCount).toBe(0);
+    // The next frame starts over cleanly.
+    t.frame();
+    expect(t.voices.trackCount).toBe(12);
+  });
+
+  it('never throws on null slots, a projectile with no scene object, a missing pool or a wave with no owner', () => {
+    const t = setup();
+    t.active.push(null as never, { netId: 5, kind: 'bolt', skin: 'orb', owner: null, caster: null, group: null } as never);
+    t.waves.push({ id: 2, owner: null as never, x: 0, z: 0, radius: ONE }, null as never);
+    expect(() => t.frame()).not.toThrow();
+    expect(t.voices.trackCount).toBe(0);
+    (t.game as unknown as { spells: unknown; sim: unknown }).spells = undefined;
+    (t.game as unknown as { sim: unknown }).sim = undefined;
+    expect(() => t.frame()).not.toThrow();
+    expect(t.voices.waveCount).toBe(0);
+  });
+});

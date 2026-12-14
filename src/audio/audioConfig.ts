@@ -38,18 +38,42 @@ export const AUDIO_CONFIG = {
   /** Extra trim per sfx group (dB). */
   groupTrim: { player: 0, enemy: 0, boss: 0, world: -2, focus: 0 } as Readonly<Record<string, number>>,
 
-  /** Limiter (AUDIO_SPEC §3). */
-  limiter: { threshold: -6, knee: 3, ratio: 8, attack: 0.003, release: 0.25 },
+  /**
+   * Master limiter (AUDIO_SPEC §9): DynamicsCompressorNode, threshold −6 dB, knee 0 (hard), ratio 8,
+   * attack 3 ms, release 250 ms. The only node connected to `ctx.destination`.
+   * Units: threshold and knee in dB, attack and release in seconds.
+   */
+  limiter: { threshold: -6, knee: 0, ratio: 8, attack: 0.003, release: 0.25 },
 
-  /** Standard ducks (§3). The `sting` duck's hold is computed from the stinger length. */
+  /**
+   * Standard duck presets (AUDIO_SPEC §3, §9). Use them as `engine.duck(key, AUDIO_CONFIG.ducks.<key>)`.
+   * Attack and release are exponential glides (`setTargetAtTime`, τ = ms / 3, so the move is ~95 %
+   * done after the stated time). Ducks are keyed; per bus (and per sfx group) the deepest active
+   * duck wins: they never multiply and never overwrite each other. A finite hold counts from the
+   * start of the attack; `holdMs: Infinity` holds until `unduck`.
+   * - voice:          musicTrack −6 dB. Attack 30 ms, hold = the line's length (engine), release 300 ms.
+   * - impact:         musicTrack −4 dB. Attack 30 ms, hold 250 ms, release 300 ms.
+   * - sting:          musicTrack −8 dB. Attack 50 ms, hold = the stinger's length (engine), release 500 ms.
+   * - finalBlowMusic: musicTrack and ambience −30 dB. Attack 10 ms, hold 220 ms, release 300 ms.
+   * - finalBlowSfx:   enemy, boss and world sfx groups −12 dB (the local player's sounds and focus
+   *                   are exempt). Attack 10 ms, hold 220 ms, release 300 ms. Trigger it with
+   *                   finalBlowMusic, under keys of its own.
+   * - pauseTrack:     musicTrack −8 dB + 900 Hz lowpass. Attack 80 ms, held while paused, release 120 ms.
+   * - pauseSfx:       sfx to silence. Attack 80 ms, held while paused, release 120 ms.
+   * - pauseAmb:       ambience −10 dB. Attack 80 ms, held while paused, release 120 ms.
+   */
   ducks: {
     voice: { bus: 'musicTrack', db: -6, attackMs: 30, holdMs: 0, releaseMs: 300 },
     impact: { bus: 'musicTrack', db: -4, attackMs: 30, holdMs: 250, releaseMs: 300 },
-    sting: { bus: 'musicTrack', db: -9, attackMs: 50, holdMs: 0, releaseMs: 600 },
+    sting: { bus: 'musicTrack', db: -8, attackMs: 50, holdMs: 0, releaseMs: 500 },
+    finalBlowMusic: { bus: ['musicTrack', 'ambience'] as BusId[], db: -30, attackMs: 10, holdMs: 220, releaseMs: 300 },
+    finalBlowSfx: { bus: 'sfx', groups: ['enemy', 'boss', 'world'] as VoiceGroup[], db: -12, attackMs: 10, holdMs: 220, releaseMs: 300 },
     pauseTrack: { bus: 'musicTrack', db: -8, attackMs: 80, holdMs: Infinity, releaseMs: 120, lowpassHz: 900 },
     pauseSfx: { bus: 'sfx', db: -Infinity, attackMs: 80, holdMs: Infinity, releaseMs: 120 },
     pauseAmb: { bus: 'ambience', db: -10, attackMs: 80, holdMs: Infinity, releaseMs: 120 },
   } satisfies Record<string, DuckSpec>,
+  /** Shortest duck glide (ms): a 0 ms attack or release would step the gain and click. */
+  minDuckRampMs: 5,
 
   /** Voice limits (§5). */
   voices: {
@@ -65,20 +89,30 @@ export const AUDIO_CONFIG = {
       voice: { priority: 85, cap: 4 },
     } satisfies Record<VoiceGroup, GroupLimits>,
     /** Every voice on the sfx bus together. */
-    sfxCap: 40,
+    sfxCap: 28,
+    /**
+     * Every pooled voice on every bus together (AUDIO_SPEC §9: 32 on desktop), lowest priority then
+     * oldest stolen. Mobile and ≤ 4-core machines: `globalCapLow`. Music tracks are not pooled.
+     */
+    globalCap: 32,
+    globalCapLow: 24,
     defaultMaxInstances: 4,
-    /** Per-id minimum gap between starts (ms). */
-    defaultMinIntervalMs: 25,
-    minIntervalMs: {
+    /** Repeat gap (AUDIO_SPEC §9): the same id restarted sooner than this (ms) is dropped. */
+    minGapMs: 25,
+    /** Per-id repeat gaps (ms) that differ from `minGapMs`. */
+    minGapMsById: {
       sfx_wizard_no_mana: 700,
       ui_slider_tick: 50,
       sfx_wizard_hurt_dot: 300,
     } as Readonly<Record<string, number>>,
-    /** Prefix rules for `minIntervalMs` (skin launches replace CONFIG.audio.skinLaunchGap). */
-    minIntervalPrefix: [[/^sfx_skin_.*_launch$/, 35]] as readonly (readonly [RegExp, number])[],
+    /** Prefix rules for `minGapMsById` (skin launches replace CONFIG.audio.skinLaunchGap). */
+    minGapPrefix: [[/^sfx_skin_.*_launch$/, 35]] as readonly (readonly [RegExp, number])[],
     /** Stolen voices fade out over this (no clicks). */
     stealFadeMs: 15,
-    /** ± dB of random gain per play (AUDIO_SPEC §4). */
+    /**
+     * ± dB of random gain per play (AUDIO_SPEC §4). Off for `noGainJitter` and for ids whose
+     * manifest `pitchJitter` is 0 (music, beds, UI and cues meant to sound exactly as written).
+     */
     gainJitterDb: 1.5,
     /** 3D voices quieter than this at start are never started. */
     cullDb: -40,
@@ -92,10 +126,15 @@ export const AUDIO_CONFIG = {
     world: { refDistance: 4, rolloff: 1, cull: 50, hrtf: 'never', hrtfWithin: 0, air: false, doppler: false },
     emitter: { refDistance: 2, rolloff: 1.6, cull: 20, hrtf: 'never', hrtfWithin: 0, air: false, doppler: false },
   } satisfies Record<Exclude<SpatialPreset, 'own' | 'none'>, PannerPreset>,
-  /** HRTF voices at once (boss-preset voices are exempt up to `hrtfBossMax`). Mobile/low-core: `hrtfBudgetLow`. */
-  hrtfBudget: 12,
+  /**
+   * HRTF panners at once, all presets together (AUDIO_SPEC §9: at most 8); the rest are
+   * equal-power. Mobile/low-core: `hrtfBudgetLow`. Boss voices may hold up to `hrtfBossMax` of
+   * them, and `hrtfBossReserve` slots are kept free of non-boss voices so a boss always gets one.
+   */
+  hrtfBudget: 8,
   hrtfBudgetLow: 4,
   hrtfBossMax: 4,
+  hrtfBossReserve: 2,
   /** 'own' preset: pan = clamp(listener-local x / d) × this. */
   ownPanWidth: 0.25,
   /** Split screen: 'own' voices pan by seat. */
@@ -116,9 +155,14 @@ export const AUDIO_CONFIG = {
   /** Fetches in flight at once. */
   fetchConcurrency: 4,
 
+  /** Per-voice GainNode / PannerNode / StereoPannerNode / Biquad kept for reuse, per node type. */
+  nodePoolMax: 48,
+  /** The same engine error (by call site) is logged at most once per this many ms. */
+  errorLogIntervalMs: 10000,
+
   /** Tab hidden: fade out, then suspend; fade back in when visible. */
   hiddenFadeOutMs: 50,
-  visibleFadeInMs: 200,
+  visibleFadeInMs: 150,
   muteRampMs: 30,
 } as const;
 

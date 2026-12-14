@@ -5,6 +5,7 @@ import { Emitter, type GameEvents } from '../core/events';
 import type { Game } from '../core/Game';
 import type { Wizard } from '../wizard/Wizard';
 import { COMBAT_IDS, ID, IDS, bindCombatSounds, footstepId } from './combatSounds';
+import { ALL_GAME_EVENTS } from './eventCoverage';
 import { FakeEngine, busOnFrom } from './testing/fakeEngine';
 
 /** A plain wizard with the fields combatSounds reads. */
@@ -346,5 +347,115 @@ describe('combatSounds: footsteps and loops', () => {
     const m = JSON.parse(readFileSync(new URL('./sound_manifest.json', import.meta.url), 'utf8')) as { sounds: { id: string }[] };
     const known = new Set(m.sounds.map((s) => s.id));
     expect([...IDS, ...COMBAT_IDS].filter((id) => !known.has(id))).toEqual([]);
+  });
+});
+
+describe('combatSounds: per-frame soak and robustness', () => {
+  type Proj = { netId: number; kind: string; skin: string; owner: Wizard; caster: Wizard; group: { position: Vector3 } };
+
+  it('a long steady fight starts no new voices and keeps its tracking state flat', () => {
+    const t = setup();
+    const p = t.player as unknown as { riding: boolean; breathTime: number; cast: unknown };
+    // Loops and a held windup: the carpet ride, the breath channel, an enemy's blast charge.
+    t.emit('rewardCast', { wizard: t.player, spell: 'carpet', pos: at() });
+    p.riding = true;
+    p.breathTime = 1e9;
+    t.emit('rewardCast', { wizard: t.player, spell: 'breath', pos: at() });
+    (t.enemy as unknown as { cast: unknown }).cast = { spell: 'blast' };
+    t.emit('castStart', { wizard: t.enemy, spell: 'blast', pos: at(0, 1, -15) });
+    t.pool.push({ netId: 1, kind: 'bolt', skin: 'orb', owner: t.enemy, caster: t.enemy, group: { position: new Vector3(0, 1, -10) } });
+    t.frame(120); // one-shots (and the 1 s fake windup) finish; the loops keep going
+    const plays = t.engine.plays.length;
+    const live = t.engine.liveVoices().length;
+    const stats = t.dispose.stats();
+    expect(t.engine.liveVoices().map((v) => v.id).sort()).toEqual([ID.breathLoop, ID.carpetRide]);
+    const breath = t.engine.playsOf(ID.breathLoop)[0];
+    const chest = breath.opts.follow!();
+    for (let i = 0; i < 1200; i++) {
+      t.pool[0].group.position.z += 0.001;
+      t.frame();
+    }
+    expect(t.engine.plays.length).toBe(plays);
+    expect(t.engine.liveVoices().length).toBe(live);
+    expect(t.dispose.stats()).toEqual(stats);
+    expect(stats).toMatchObject({ charges: 0, wizards: 2, seen: 1, pendingCover: 0, pendingBeams: 0 });
+    // The breath follow getter rewrites one object instead of allocating a point per frame.
+    expect(breath.opts.follow!()).toBe(chest);
+  });
+
+  it('forgets despawned projectiles and dead charges (no growth over many spawns)', () => {
+    const t = setup();
+    for (let n = 0; n < 300; n++) {
+      t.pool.push({ netId: 1000 + n, kind: 'bolt', skin: 'orb', owner: t.enemy, caster: t.enemy, group: { position: new Vector3(0, 1, -n % 15) } } as Proj);
+      if (t.pool.length > 4) t.pool.shift();
+      t.frame();
+      expect(t.dispose.stats().seen).toBe(t.pool.length);
+    }
+    t.pool.length = 0;
+    t.frame();
+    expect(t.dispose.stats().seen).toBe(0);
+    // Windups that end on their own leave nothing behind.
+    for (let n = 0; n < 50; n++) {
+      (t.enemy as unknown as { cast: unknown }).cast = n % 2 ? { spell: 'stun' } : null;
+      t.emit('castStart', { wizard: t.enemy, spell: 'stun', pos: at(0, 1, -15) });
+      t.frame(3);
+    }
+    t.engine.run(1);
+    expect(t.dispose.stats().charges).toBeLessThanOrEqual(1);
+  });
+
+  it('stops every loop and charge when gameplay is muted, at roundEnd and on dispose', () => {
+    const t = setup();
+    const p = t.player as unknown as { riding: boolean; breathTime: number };
+    const start = () => {
+      p.riding = true;
+      p.breathTime = 5;
+      t.emit('rewardCast', { wizard: t.player, spell: 'breath', pos: at() });
+      t.emit('rewardCast', { wizard: t.player, spell: 'vape', pos: at() });
+      t.emit('ticketSpawn', { id: 1, pos: at(2, 1, 2) });
+      t.emit('castStart', { wizard: t.player, spell: 'ultimate', pos: at() });
+      (t.player as unknown as { cast: unknown }).cast = { spell: 'ultimate' };
+      t.frame();
+    };
+    const settled = () => {
+      t.engine.run(1.5);
+      return t.engine.liveVoices().filter((v) => v.opts.loop || v.id === ID.ultWindup);
+    };
+    start();
+    expect(settled().length).toBeGreaterThan(0);
+    t.emit('roundEnd', { winner: null, reason: 'time' });
+    p.riding = false;
+    expect(settled()).toEqual([]);
+    p.riding = true;
+    start();
+    t.engine.gameplayMuted = true;
+    for (let i = 0; i < 120; i++) t.frame(); // muted frames: cleared once, then nothing to do
+    expect(settled()).toEqual([]);
+    expect(t.dispose.stats()).toMatchObject({ charges: 0, seen: 0, hover: 0, clouds: 0 });
+    t.engine.gameplayMuted = false;
+    start();
+    t.dispose();
+    expect(settled()).toEqual([]);
+    const plays = t.engine.plays.length;
+    t.frame(10);
+    expect(t.engine.plays.length).toBe(plays);
+  });
+
+  it('never throws on null wizards, despawned projectiles or a missing pos', () => {
+    const t = setup();
+    // Every event with an empty payload, then with null actors and no position.
+    for (const k of ALL_GAME_EVENTS) {
+      expect(() => t.emit(k, {} as never), k).not.toThrow();
+      const nulls = { wizard: null, target: null, source: null, loser: null, owner: null, winner: null, pos: undefined, point: undefined, to: undefined };
+      for (const spell of ['bolt', 'blast', 'stun', 'ultimate', 'carpet', 'breath', 'vape', 'pump', 'lockon']) {
+        expect(() => t.emit(k, { ...nulls, spell, kind: spell, amount: 5, surface: 'wizard', skin: 'bullet', id: 1 } as never), k).not.toThrow();
+      }
+    }
+    // A pool with a null slot and a projectile with no scene object; a null seat; no arena.
+    t.pool.push(null as never, { netId: 9, kind: 'bolt', skin: 'orb', owner: null, caster: null, group: null } as never);
+    (t.game as unknown as { wizards: unknown[] }).wizards.push(null);
+    (t.game as unknown as { arena: unknown }).arena = null;
+    expect(() => t.frame(3)).not.toThrow();
+    expect(() => t.emit('impact', { pos: at(0, 1, -14), spell: 'bolt', surface: 'wizard' })).not.toThrow();
   });
 });

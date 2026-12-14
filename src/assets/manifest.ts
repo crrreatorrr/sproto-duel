@@ -2,11 +2,13 @@
  * Asset manifest: every external asset the game can use, keyed by name.
  *
  * Paths are relative to `public/assets/`. If a file is missing the game uses a built-in
- * placeholder (primitives for models, procedural textures, synthesized sounds), so you can
- * drop generated files in one at a time. Game code only ever refers to the keys below.
+ * placeholder (primitives for models, procedural textures), so you can drop generated files in one
+ * at a time. Game code only ever refers to the keys below.
  *
- * Audio and textures may use any common extension: if `audio/bolt_cast.mp3` is listed but you
- * save `audio/bolt_cast.wav`, it is still found. See ASSETS.md for what each asset should be.
+ * Textures may use any common image extension: if `textures/sky_night.jpg` is listed but you save
+ * `textures/sky_night.webp`, it is still found. See ASSETS.md for what each asset should be.
+ *
+ * Sounds are not here: src/audio/sound_manifest.json lists them (docs/audio/SOUND_ARCHITECTURE.md).
  */
 
 import type { ObstacleKind } from '../arena/Pillar';
@@ -128,16 +130,6 @@ export interface TextureAsset {
   repeat?: [number, number];
   /** True for color maps (sRGB), false for data maps like normals. */
   color?: boolean;
-}
-
-export interface SoundAsset {
-  path: string;
-  volume: number;
-  loop?: boolean;
-  /** Music tracks follow the music volume slider and crossfade. */
-  music?: boolean;
-  /** Max simultaneous instances; extra plays steal the oldest. */
-  maxVoices?: number;
 }
 
 /** Game clip -> action name in the rigged GLBs (models/rigged/, see ASSETS.md). Missing clips are fine. */
@@ -294,65 +286,6 @@ export const TEXTURES = {
   goldenTicket: { path: 'textures/golden_ticket.png', color: true },
 } satisfies Record<string, TextureAsset>;
 
-export const SOUNDS = {
-  boltCast: { path: 'audio/bolt_cast.mp3', volume: 0.35, maxVoices: 6 },
-  boltHit: { path: 'audio/bolt_hit.mp3', volume: 0.5, maxVoices: 6 },
-  fizzle: { path: 'audio/fizzle.mp3', volume: 0.3, maxVoices: 4 },
-  blastCharge: { path: 'audio/blast_charge.mp3', volume: 0.45 },
-  blastCast: { path: 'audio/blast_cast.mp3', volume: 0.6 },
-  blastExplode: { path: 'audio/blast_explode.mp3', volume: 0.85, maxVoices: 3 },
-  shieldUp: { path: 'audio/shield_up.mp3', volume: 0.55 },
-  shieldBlock: { path: 'audio/shield_block.mp3', volume: 0.6, maxVoices: 3 },
-  shieldPerfect: { path: 'audio/shield_perfect.mp3', volume: 0.8 },
-  stunCharge: { path: 'audio/stun_charge.mp3', volume: 0.5 },
-  stunBeam: { path: 'audio/stun_beam.mp3', volume: 0.65 },
-  stunHit: { path: 'audio/stun_hit.mp3', volume: 0.7 },
-  ultReady: { path: 'audio/ult_ready.mp3', volume: 0.6 },
-  ultCharge: { path: 'audio/ult_charge.mp3', volume: 0.8 },
-  ultWave: { path: 'audio/ult_wave.mp3', volume: 1.0 },
-  clash: { path: 'audio/clash.mp3', volume: 0.75, maxVoices: 3 },
-  dodge: { path: 'audio/dodge.mp3', volume: 0.45 },
-  hurt: { path: 'audio/hurt.mp3', volume: 0.6, maxVoices: 3 },
-  noMana: { path: 'audio/no_mana.mp3', volume: 0.35 },
-  pillarHit: { path: 'audio/pillar_hit.mp3', volume: 0.45, maxVoices: 4 },
-  pillarCrumble: { path: 'audio/pillar_crumble.mp3', volume: 0.9 },
-  fireBurn: { path: 'audio/fire_burn.mp3', volume: 0.5, maxVoices: 2 },
-  fireLoop: { path: 'audio/fire_loop.mp3', volume: 0.18, loop: true },
-  countdown: { path: 'audio/countdown.mp3', volume: 0.5 },
-  roundStart: { path: 'audio/round_start.mp3', volume: 0.8 },
-  roundWin: { path: 'audio/round_win.mp3', volume: 0.7 },
-  roundLose: { path: 'audio/round_lose.mp3', volume: 0.7 },
-  victory: { path: 'audio/victory.mp3', volume: 0.8 },
-  defeat: { path: 'audio/defeat.mp3', volume: 0.8 },
-  uiHover: { path: 'audio/ui_hover.mp3', volume: 0.25 },
-  uiClick: { path: 'audio/ui_click.mp3', volume: 0.45 },
-  // Boss objects leaving the hand (ProjectileSkins), in place of the bolt/blast cast sound.
-  gunshot: { path: 'audio/gunshot.mp3', volume: 0.5, maxVoices: 6 },
-  grenadeThump: { path: 'audio/grenade_thump.mp3', volume: 0.6, maxVoices: 3 },
-  rugWhoosh: { path: 'audio/rug_whoosh.mp3', volume: 0.5, maxVoices: 4 },
-  phoneBlip: { path: 'audio/phone_blip.mp3', volume: 0.35, maxVoices: 4 },
-  pigOink: { path: 'audio/pig_oink.mp3', volume: 0.55, maxVoices: 3 },
-  veggieCrunch: { path: 'audio/veggie_crunch.mp3', volume: 0.5, maxVoices: 4 },
-  fireRoar: { path: 'audio/fire_roar.mp3', volume: 0.5, maxVoices: 4 },
-  ticketSpawn: { path: 'audio/ticket_spawn.mp3', volume: 0.4, maxVoices: 3 },
-  ticketPickup: { path: 'audio/ticket_pickup.mp3', volume: 0.75, maxVoices: 3 },
-  ticketExpire: { path: 'audio/ticket_expire.mp3', volume: 0.45, maxVoices: 3 },
-  // Boss transformation cinematics (BossCinematic) and life packs.
-  bossRise: { path: 'audio/boss_rise.mp3', volume: 0.75 },
-  bossRoar: { path: 'audio/boss_roar.mp3', volume: 0.9 },
-  bossSlam: { path: 'audio/boss_slam.mp3', volume: 0.95 },
-  lifePackSpawn: { path: 'audio/life_pack_spawn.mp3', volume: 0.5 },
-  lifePackPickup: { path: 'audio/life_pack_pickup.mp3', volume: 0.8 },
-  // Boss reward spells (src/spells/RewardSpells.ts) and the "new spell learned" reveal.
-  carpetWhoosh: { path: 'audio/carpet_whoosh.mp3', volume: 0.6, maxVoices: 2 },
-  pumpCoin: { path: 'audio/pump_coin.mp3', volume: 0.65, maxVoices: 2 },
-  vapePuff: { path: 'audio/vape_puff.mp3', volume: 0.6, maxVoices: 2 },
-  lockBeep: { path: 'audio/lock_beep.mp3', volume: 0.5, maxVoices: 2 },
-  breathRoar: { path: 'audio/breath_roar.mp3', volume: 0.7, maxVoices: 2 },
-  spellLearned: { path: 'audio/spell_learned.mp3', volume: 0.8 },
-  musicMenu: { path: 'audio/music_menu.mp3', volume: 0.6, loop: true, music: true },
-  musicBattle: { path: 'audio/music_battle.mp3', volume: 0.55, loop: true, music: true },
-} satisfies Record<string, SoundAsset>;
 
 /** Per-environment assets. Missing files fall back to procedural textures and primitive meshes. */
 export interface ThemeAssets {
@@ -444,4 +377,3 @@ export type ModelKey = keyof typeof MODELS;
 /** Campaign boss stage models (`boss<Id>1..3`): loaded on demand before a gauntlet fight, not at boot. */
 export const isBossModelKey = (key: string): boolean => /^boss[A-Z]\w*[123]$/.test(key);
 export type TextureKey = keyof typeof TEXTURES;
-export type SoundKey = keyof typeof SOUNDS;

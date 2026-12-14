@@ -1046,7 +1046,19 @@
         "impact.bolt.wizard"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Small energy bolt hits a body, bright zap with a soft thud, sharp punchy transient, very short, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "Eb60SAwFDsnMYn9GBoTO",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "boltHit"
     },
@@ -1073,7 +1085,19 @@
         "impact.bolt.pillar"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Small energy bolt strikes a stone column, zap with a stone chip crack, sharp transient, short gritty tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "nwVhWEUcU5xGrJcgVEpG",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "pillarHit"
     },
@@ -1101,7 +1125,19 @@
         "impact.bolt.wall"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Small energy bolt splashes on stone ground, soft fizzing sizzle, quick decay, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "NewEOLHUKSE7JTQfmmCv",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "fizzle"
     },
@@ -1126,7 +1162,19 @@
         "projectile.timeout"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Small energy orb fizzles out in the air, soft descending sparkle puff, fading quickly, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "YvU3qXGimmWkc1bzBbwg",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "fizzle"
     },
@@ -1149,7 +1197,19 @@
         "castStart.blast"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Arcane energy charging up, quick rising suction whoosh with crackling sparks, short swell, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "0qprlWWUoCxSut927lLF",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "blastCharge"
     },
@@ -1174,7 +1234,19 @@
         "cast.blast"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Heavy magic blast launched, deep whump with a crackling fireball whoosh, strong punchy transient with a short roaring tail, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "dySxAJ39zDZllmDlSyZG",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "blastCast"
     },
@@ -1197,7 +1269,19 @@
         "projectile.travel.blast"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Large ball of crackling magic energy flying, steady roaring rumble with fizzing sparks, constant level, no attack or tail, seamless loop, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 3,
+          "prompt_influence": 0.4,
+          "loop": true
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "35iJ7bCvkxAgLfedCjOb",
+        "credits": 5
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -1224,7 +1308,19 @@
         "explosion"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Magic blast explosion, deep boom with sparkling crackles, huge punchy transient, short rumbling tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "1337c439wF535fFyhPFd",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "blastExplode"
     },
@@ -1250,7 +1346,19 @@
         "shieldUp"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Magic shield bubble snapping on, crystalline glassy whoosh, fast rising swell into a soft hum, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.8,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "qi0qJ0bhxjBUnethl74i",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "shieldUp"
     },
@@ -1279,7 +1387,19 @@
         "block.bolt"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Small energy bolt deflected off a magic shield, glassy ping with a crackle, sharp transient, short ringing tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "4cwoEbzjKj45MNl5GDz7",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "shieldBlock"
     },
@@ -1306,7 +1426,19 @@
         "block.power"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Heavy blast absorbed by a magic shield, deep glassy thud with a crackling burst, strong transient, short humming ring, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.8,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "xtg0KDOsE6367KcKJlDJ",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "shieldBlock"
     },
@@ -1329,7 +1461,19 @@
         "block.stun"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Energy beam deflected off a magic shield, sharp electric crackle against a ringing glassy surface, quick decay, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "tusForK7XY3oWdqRC0xt",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "shieldBlock"
     },
@@ -1354,7 +1498,19 @@
         "block.perfect"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Perfect parry, sword-like metallic ting with a crystal bell chord, very bright crisp transient with a long shimmering ring, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "0arlt8gABcXb6s8zXbSk",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "shieldPerfect"
     },
@@ -1377,7 +1533,19 @@
         "block.perfect.reflect"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Energy projectile flung back, fast reversed whoosh with a rising sparkly zing, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.6,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "z46fGBHAaNBJQtmOYBRR",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -1400,7 +1568,19 @@
         "shield.expire"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Magic shield bubble fading out, soft descending glassy shimmer with a tiny pop, short, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "7KlLweqldG9gW6wlcpcN",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -1423,7 +1603,19 @@
         "castStart.stun"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Electric charge building, fast rising crackling buzz, short swell, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "AdsWfkYBnQ8moGJHOADH",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "stunCharge"
     },
@@ -1448,7 +1640,19 @@
         "cast.stun"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Instant electric stun beam fired, sharp crackling zap with a high whine, sharp attack, short tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.8,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "CDt34gyoGTVokxrH22yN",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "stunBeam"
     },
@@ -1474,7 +1678,19 @@
         "impact.stun.wizard"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Electric stun hits a body, buzzing zap with a cartoon boing, sharp crackle, short tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.8,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "uiwxq9npIMtGv9TALxoK",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": "stunHit"
     },
@@ -1497,7 +1713,19 @@
         "beamEnd.miss"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Electric beam strikes a stone wall, crackling spark burst with a short gritty sizzle, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "PFaWguBgqW1CiassT8jW",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -1520,7 +1748,19 @@
         "stun.recover"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Shaking off a daze, quick rising sparkle with a soft whoosh, short, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 0.5,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "CJgkSRBpg0Tb4nUcgYbi",
+        "credits": 1
+      },
       "spatial": "3d",
       "fallback": null
     },
@@ -1543,7 +1783,19 @@
         "castStart.ultimate"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Huge energy gathering, deep rising rumble with swirling wind and crackling power, building swell, close-mic, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.5,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "SC26K6YXciyXsjECoKil",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "ultCharge"
     },
@@ -1567,7 +1819,19 @@
         "ultWave"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Massive magic shockwave released, deep booming slam into a roaring wind burst, big punchy transient, rumbling tail, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1.5,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "s3o8k7EUEy6Jt8fTz32V",
+        "credits": 2
+      },
       "spatial": "3d",
       "fallback": "ultWave"
     },
@@ -1638,7 +1902,19 @@
         "ultReady.player"
       ],
       "status": "new",
-      "source": null,
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "prompt": "Power ready alert, bright rising harp-like sparkle into a resonant chime, short ring, dry, stylized cartoon game sound, clean, punchy",
+        "settings": {
+          "duration_seconds": 1,
+          "prompt_influence": 0.6,
+          "loop": false
+        },
+        "flow_id": "KajBrTVZhK3MS5fJBaHF",
+        "generation_id": "EJAkTwqY4jy1wrcklnv6",
+        "credits": 2
+      },
       "spatial": "2d",
       "fallback": "ultReady"
     },
@@ -3234,14 +3510,23 @@
       "loop": true,
       "priority": 70,
       "maxInstances": 1,
-      "gainDb": -6,
+      "gainDb": -8,
       "pitchJitter": 0,
       "scope": "match",
       "triggers": [
         "player.lowHealth.enter"
       ],
-      "status": "new",
-      "source": null,
+      "status": "existing",
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "flow_id": "3jOmPvrjWMphsQEldbTm",
+        "generation_id": "VfVqy8tEsrfw2vbMkFPX",
+        "pack": "audio-overhaul/shared-pack",
+        "pack_file": "sfx_heartbeat_loop",
+        "credits": 0,
+        "note": "shared generic pack; logged under phase0"
+      },
       "spatial": "2d",
       "fallback": null
     },
@@ -7628,8 +7913,17 @@
         "bossCinematic.start",
         "bossEvolve"
       ],
-      "status": "new",
-      "source": null,
+      "status": "existing",
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "flow_id": "3jOmPvrjWMphsQEldbTm",
+        "generation_id": "4betUHILLC8DgiRMWpXf",
+        "pack": "audio-overhaul/shared-pack",
+        "pack_file": "sfx_boss_riser",
+        "credits": 0,
+        "note": "shared generic pack; logged under phase0"
+      },
       "spatial": "2d",
       "fallback": "bossRise"
     },
@@ -7652,8 +7946,17 @@
         "bossCinematic.burst",
         "bossEvolve"
       ],
-      "status": "new",
-      "source": null,
+      "status": "existing",
+      "source": {
+        "generator": "elevenlabs",
+        "model": "eleven_text_to_sound_v3",
+        "flow_id": "3jOmPvrjWMphsQEldbTm",
+        "generation_id": "wdid3WFbPuNXBfmTPDlp",
+        "pack": "audio-overhaul/shared-pack",
+        "pack_file": "sfx_boss_phase_hit",
+        "credits": 0,
+        "note": "shared generic pack; logged under phase0"
+      },
       "spatial": "2d",
       "fallback": "bossRoar"
     },

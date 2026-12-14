@@ -31,11 +31,22 @@ export interface Settings {
   /** Multiplier on CONFIG.camera.sensitivity. */
   sensitivity: number;
   invertY: boolean;
+  /**
+   * Volume slider positions, 0..1. The audio facade squares them into gain (`sliderGain`, v²), so
+   * half way is −12 dB. Ambience and Interface scale within Effects.
+   */
   master: number;
   music: number;
   sfx: number;
+  ambience: number;
+  ui: number;
   /** Every sound off (Settings → Audio and the pause sheet). The sliders keep their values. */
   mute: boolean;
+  /**
+   * How the volume sliders map to gain: 2 = squared. Saves without it were linear and are
+   * converted on load (√v keeps each saved level as loud as it was).
+   */
+  volumeCurve: number;
   bloom: boolean;
   shadows: boolean;
   /** Controller: multiplier on CONFIG.gamepad.sensitivity. */
@@ -57,13 +68,26 @@ const DIFFICULTY_BLURB: Record<Difficulty, string> = {
 
 const STORAGE_KEY = 'arcane-duel-settings';
 
-type NumericSetting = 'sensitivity' | 'master' | 'music' | 'sfx' | 'padSensitivity' | 'aimAssist';
+type NumericSetting = 'sensitivity' | 'master' | 'music' | 'sfx' | 'ambience' | 'ui' | 'padSensitivity' | 'aimAssist';
+
+/** The volume sliders (Settings → Audio). */
+const VOLUME_KEYS = ['master', 'music', 'sfx', 'ambience', 'ui'] as const;
+/** `Settings.volumeCurve` of today's saves: squared sliders. */
+const VOLUME_CURVE = 2;
+
+/**
+ * Default slider position for a linear default gain (CONFIG.audio, unchanged since the sliders
+ * were linear): √g on the 5 % grid, so a fresh install sounds as before.
+ */
+const volumeDefault = (gain: number): number => Math.round(Math.sqrt(Math.max(0, Math.min(1, gain))) * 20) / 20;
 
 /** The Settings sliders' ranges. A saved number outside one is clamped into it. */
 const SLIDERS: Record<NumericSetting, { min: number; max: number; step: number }> = {
   master: { min: 0, max: 1, step: 0.05 },
   music: { min: 0, max: 1, step: 0.05 },
   sfx: { min: 0, max: 1, step: 0.05 },
+  ambience: { min: 0, max: 1, step: 0.05 },
+  ui: { min: 0, max: 1, step: 0.05 },
   sensitivity: { min: 0.3, max: 2.5, step: 0.05 },
   padSensitivity: { min: 0.3, max: 2.5, step: 0.05 },
   aimAssist: { min: 0, max: 1.5, step: 0.05 },
@@ -91,6 +115,14 @@ export function sanitizeSettings(saved: unknown, defaults: Settings): Settings {
       set[key] = range ? Math.min(range.max, Math.max(range.min, value)) : value;
     }
   }
+  // Volumes saved before the squared sliders were linear gains: √v keeps each as loud as it was.
+  if (src.volumeCurve !== VOLUME_CURVE) {
+    for (const key of VOLUME_KEYS) {
+      const value = src[key];
+      if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.sqrt(out[key]);
+    }
+  }
+  out.volumeCurve = VOLUME_CURVE;
   // A legacy `practiceDone` rides along untouched: the campaign's device copy still reads it from
   // this key (campaign/progress.ts readLegacyProgress), and saveSettings writes the object back.
   if (src.practiceDone === true) set.practiceDone = true;
@@ -101,10 +133,13 @@ export function loadSettings(): Settings {
   const defaults: Settings = {
     sensitivity: 1,
     invertY: false,
-    master: CONFIG.audio.master,
-    music: CONFIG.audio.music,
-    sfx: CONFIG.audio.sfx,
+    master: volumeDefault(CONFIG.audio.master),
+    music: volumeDefault(CONFIG.audio.music),
+    sfx: volumeDefault(CONFIG.audio.sfx),
+    ambience: 1,
+    ui: 1,
     mute: false,
+    volumeCurve: VOLUME_CURVE,
     bloom: CONFIG.render.bloom,
     shadows: CONFIG.render.shadows,
     padSensitivity: 1,
@@ -1276,7 +1311,7 @@ export class Menus {
 
   showSettings(back: () => void, category = 'Audio'): void {
     const st = this.settings;
-    const percent = (key: string) => ['master', 'music', 'sfx'].includes(key);
+    const percent = (key: string) => (VOLUME_KEYS as readonly string[]).includes(key);
     const format = (key: string, value: number) => percent(key) ? `${Math.round(value * 100)}%` : `${Number(value.toFixed(2))}×`;
     const slider = (key: NumericSetting, label: string) => {
       const { min, max, step } = SLIDERS[key];
@@ -1289,7 +1324,8 @@ export class Menus {
       <input type="checkbox" data-key="${key}" ${st[key] ? 'checked' : ''}><i></i></label>`;
     const known = this.h.savedSpells().size;
     const categories = {
-      Audio: toggle('mute', 'Mute all sound') + slider('master', 'Master volume') + slider('music', 'Music') + slider('sfx', 'Effects'),
+      Audio: toggle('mute', 'Mute all sound') + slider('master', 'Master volume') + slider('music', 'Music') + slider('sfx', 'Effects')
+        + slider('ambience', 'Ambience') + slider('ui', 'Interface'),
       Controls: slider('sensitivity', 'Mouse sensitivity') + toggle('invertY', 'Invert mouse Y')
         + slider('padSensitivity', 'Controller sensitivity') + toggle('padInvertY', 'Invert controller Y')
         + slider('aimAssist', 'Aim assist') + toggle('rumble', 'Vibration')

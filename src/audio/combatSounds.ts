@@ -158,10 +158,24 @@ export const COMBAT_IDS: readonly SoundId[] = [...new Set([...Object.values(ID),
 /** Every sound id this module can request (coverage test, §10). Per-staff and per-skin ids are in staffSounds.IDS. */
 export const IDS: readonly SoundId[] = [...new Set([...Object.values(ID), ...Object.values(FOOTSTEP_BY_THEME)])];
 
-/** Snapshot of a pooled projectile, to tell which staff or skin an `impact` came from. */
-interface SeenProjectile { x: number; y: number; z: number; kind: string; skin: string; staff: { id: StaffId } | null; local: boolean }
+/** Snapshot of a pooled projectile, to tell which staff or skin an `impact` came from. Reused. */
+interface SeenProjectile {
+  x: number; y: number; z: number; kind: string; skin: string; staff: { id: StaffId } | null; local: boolean;
+  /** Frame it was last seen in the pool. */
+  stamp: number;
+}
+
+/** Minimal view of a pooled projectile (src/spells/Projectile.ts). */
+interface ProjectileView {
+  netId: number; kind: string; skin: string; owner: Wizard | null; caster: Wizard | null;
+  group: { position: Vec3Like } | null;
+}
+
+type MutVec = { x: number; y: number; z: number };
 
 interface WizState {
+  /** Breath loop position (the chest), rewritten by its `follow` getter. */
+  readonly chest: MutVec;
   steps: number | null;
   shielded: boolean;
   stunned: boolean;
@@ -178,22 +192,40 @@ interface Pending { x: number; y: number; z: number; claimed: boolean }
 
 const v3 = (p: Vec3Like): Vec3Like => ({ x: p.x, y: p.y, z: p.z });
 const dist = (a: Vec3Like, b: Vec3Like) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-const chestOf = (w: Wizard): Vec3Like => ({ x: w.pos.x, y: w.pos.y + 1.2 * (w.sizeScale ?? 1), z: w.pos.z });
+const CHEST = 1.2;
+/** Writes `w`'s chest into `out` (no allocation). */
+const chestInto = (w: Wizard, out: MutVec): MutVec => {
+  out.x = w.pos.x;
+  out.y = w.pos.y + CHEST * (w.sizeScale ?? 1);
+  out.z = w.pos.z;
+  return out;
+};
+/** A new chest point, or null for a wizard with no position (a despawned seat). */
+const chestOf = (w: Wizard | null | undefined): Vec3Like | null => (w?.pos ? chestInto(w, { x: 0, y: 0, z: 0 }) : null);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const NO_PROJECTILES: readonly ProjectileView[] = [];
 
-export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, on: BusOn): Disposer {
+/** Sizes of the binding's tracking state (tests and the dev log): none of them grows without bound. */
+export interface CombatSoundStats { charges: number; wizards: number; seen: number; pendingCover: number; pendingBeams: number; hover: number; clouds: number }
+/** The disposer, plus `stats()` for leak checks. */
+export type CombatSoundsBinding = Disposer & { stats(): CombatSoundStats };
+
+export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, on: BusOn): CombatSoundsBinding {
   const local = (w: Wizard | null | undefined) => isLocal(game, w);
-  const play = (id: SoundId, opts?: PlayOpts) => sfx.play(id, opts);
+  /** Null opts (an event with no position, see `at`) play nothing: a binding never throws or guesses. */
+  const play = (id: SoundId, opts?: PlayOpts | null) => (opts === null ? null : sfx.play(id, opts));
 
   /** Something `w` does with its own body or staff: 'own' for local seats, 3D (HRTF) for the rest. */
-  const actorOpts = (w: Wizard, pos: Vec3Like, extra?: PlayOpts): PlayOpts =>
-    local(w)
+  const actorOpts = (w: Wizard | null | undefined, pos: Vec3Like | null | undefined, extra?: PlayOpts): PlayOpts | null => {
+    if (!pos) return null;
+    return local(w)
       ? { pos: v3(pos), spatial: 'own', group: 'player', ...extra }
       : { pos: v3(pos), spatial: 'combat', group: 'enemy', hrtf: true, ...extra };
+  };
   /** Something that happens at a point in the world (impacts, blocks...), grouped by who caused it. */
-  const at = (pos: Vec3Like, by?: Wizard | null, extra?: PlayOpts): PlayOpts => ({
+  const at = (pos: Vec3Like | null | undefined, by?: Wizard | null, extra?: PlayOpts): PlayOpts | null => (pos ? {
     pos: v3(pos), spatial: 'combat', group: by === undefined || by === null ? 'world' : local(by) ? 'player' : 'enemy', ...extra,
-  });
+  } : null);
   /** Local feedback: plain 2D. */
   const own = (extra?: PlayOpts): PlayOpts => ({ group: 'player', ...extra });
 
@@ -206,13 +238,22 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
   const states = new Map<Wizard, WizState>();
   const lastGate = new Map<string, number>();
   const seen = new Map<number, SeenProjectile>();
+  const seenFree: SeenProjectile[] = [];
+  /** Scratch for `goneNear`: netIds in the pool right now. */
+  const liveIds = new Set<number>();
+  let frameNo = 0;
   const pendingCover: Pending[] = [];
   const pendingBeams: Pending[] = [];
   const hover = new Map<number, VoiceHandle>();
   const clouds = new Map<Wizard, VoiceHandle>();
-  const lastStunImpact = { t: -1e9, pos: { x: 0, y: 0, z: 0 } as Vec3Like };
+  const lastStunImpact = { t: -1e9, pos: { x: 0, y: 0, z: 0 } };
   /** The last 0-damage hit: the sim emits 'damage' before its bolt's 'impact', so the impact can stay silent. */
-  const lastImmune = { t: -1e9, pos: { x: 0, y: 0, z: 0 } as Vec3Like };
+  const lastImmune = { t: -1e9, pos: { x: 0, y: 0, z: 0 } };
+  const copyInto = (out: MutVec, p: Vec3Like) => {
+    out.x = p.x;
+    out.y = p.y;
+    out.z = p.z;
+  };
   let combo = 0;
   let lastConfirm = -1e9;
 
@@ -225,7 +266,8 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
   };
   let nextKey = 0;
   const keys = new WeakMap<object, number>();
-  const keyOf = (o: object) => {
+  const keyOf = (o: object | null | undefined) => {
+    if (!o) return -1;
     let k = keys.get(o);
     if (k === undefined) keys.set(o, (k = nextKey++));
     return k;
@@ -234,39 +276,55 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
   const stateOf = (w: Wizard): WizState => {
     let s = states.get(w);
     if (!s) {
-      s = { steps: null, shielded: w.shieldTime > 0, stunned: w.stunTime > 0, pumped: w.pumpTime > 0, locked: w.lockTime > 0, ride: null, rideRate: 1, breath: null, breathOff: 0 };
+      s = { chest: { x: 0, y: 0, z: 0 }, steps: null, shielded: w.shieldTime > 0, stunned: w.stunTime > 0, pumped: w.pumpTime > 0, locked: w.lockTime > 0, ride: null, rideRate: 1, breath: null, breathOff: 0 };
       states.set(w, s);
     }
     return s;
   };
 
-  const stopCharge = (w: Wizard, fadeMs: number) => {
+  const stopCharge = (w: Wizard | null | undefined, fadeMs: number) => {
+    if (!w) return;
     const c = charges.get(w);
     if (!c) return;
     c.voice.stop(fadeMs);
     charges.delete(w);
   };
+
+  // Stop-all helpers run every frame while gameplay is muted: `forEach` with callbacks made once and
+  // a shared fade, so they allocate nothing (no spread copies, no iterators).
+  let stopFade = 0;
+  const stopChargeVoice = (c: Charge) => c.voice.stop(stopFade);
+  const stopStateLoops = (s: WizState) => {
+    s.ride?.stop(stopFade);
+    s.ride = null;
+    s.breath?.stop(stopFade);
+    s.breath = null;
+  };
+  const stopVoice = (v: VoiceHandle) => v.stop(stopFade);
   const stopAllCharges = (fadeMs: number) => {
-    for (const w of [...charges.keys()]) stopCharge(w, fadeMs);
+    if (!charges.size) return;
+    stopFade = fadeMs;
+    charges.forEach(stopChargeVoice);
+    charges.clear();
   };
   const stopLoops = (fadeMs: number) => {
-    for (const s of states.values()) {
-      s.ride?.stop(fadeMs);
-      s.ride = null;
-      s.breath?.stop(fadeMs);
-      s.breath = null;
+    stopFade = fadeMs;
+    states.forEach(stopStateLoops);
+    if (hover.size) {
+      hover.forEach(stopVoice);
+      hover.clear();
     }
-    for (const v of hover.values()) v.stop(fadeMs);
-    hover.clear();
-    for (const v of clouds.values()) v.stop(fadeMs);
-    clouds.clear();
+    if (clouds.size) {
+      clouds.forEach(stopVoice);
+      clouds.clear();
+    }
   };
 
   // ---------------------------------------------------------------- casts
 
   sub('castStart', (e) => {
     const id = CHARGE_IDS[e.spell];
-    if (!id) return;
+    if (!id || !e.wizard) return;
     stopCharge(e.wizard, TUNING.releaseFadeMs);
     const voice = play(id, actorOpts(e.wizard, e.pos));
     if (voice) charges.set(e.wizard, { voice, spell: e.spell, missing: 0 });
@@ -276,6 +334,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
 
   sub('cast', (e) => {
     const w = e.wizard;
+    if (!w) return;
     const c = charges.get(w);
     if (c && c.spell === e.spell) stopCharge(w, TUNING.releaseFadeMs);
     switch (e.spell) {
@@ -303,7 +362,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
   });
 
   sub('skinLaunch', (e) => {
-    if (e.skin === 'orb') return;
+    if (!e.skin || e.skin === 'orb') return;
     const id = skinSound(e.skin as ObjectSkin);
     if (!gate(`launch:${id}`, TUNING.skinLaunchGap)) return;
     play(id, actorOpts(e.wizard, e.pos));
@@ -323,28 +382,34 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
 
   /** The projectile that just left the pool nearest `pos` (impacts carry no owner or staff). */
   const goneNear = (pos: Vec3Like, kind: string): SeenProjectile | null => {
-    const live = new Set<number>();
-    for (const p of game.spells?.pool?.active ?? []) live.add(p.netId);
+    liveIds.clear();
+    const active = (game.spells?.pool?.active ?? NO_PROJECTILES) as unknown as readonly (ProjectileView | null)[];
+    for (let i = 0; i < active.length; i++) {
+      const p = active[i];
+      if (p) liveIds.add(p.netId);
+    }
     let best: SeenProjectile | null = null;
     let bestD = 8;
     for (const [netId, s] of seen) {
-      if (live.has(netId) || s.kind !== kind) continue;
+      if (liveIds.has(netId) || s.kind !== kind) continue;
       const d = dist(s, pos);
       if (d < bestD) {
         bestD = d;
         best = s;
       }
     }
+    liveIds.clear();
     return best;
   };
 
   const debris = (pos: Vec3Like) => play(ID.coverDebris, at(pos, null, { gainDb: -6, when: engine.now() + TUNING.debrisDelay }));
 
   sub('impact', (e) => {
+    if (!e.pos) return;
     if (e.spell === 'stun') {
       if (e.surface === 'wizard') {
         lastStunImpact.t = engine.now();
-        lastStunImpact.pos = v3(e.pos);
+        copyInto(lastStunImpact.pos, e.pos);
         play(ID.stunHit, at(e.pos));
       }
       for (const b of pendingBeams) if (dist(b, e.pos) < 1) b.claimed = true;
@@ -352,8 +417,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
     }
     if (e.spell !== 'bolt') return; // blasts sound on 'explosion'
     const src = goneNear(e.pos, 'bolt');
-    const by = src ? { local: src.local } : null;
-    const group = by ? (by.local ? 'player' : 'enemy') : 'world';
+    const group = src ? (src.local ? 'player' : 'enemy') : 'world';
     if (e.surface === 'wizard') {
       // An IMMUNE hit already played sfx_hit_immune on 'damage'; no flesh impact on top of it.
       if (engine.now() - lastImmune.t < 0.02 && dist(lastImmune.pos, e.pos) < 1.5) return;
@@ -373,18 +437,30 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
 
   sub('fizzle', (e) => play(ID.boltTimeout, at(e.pos)));
 
-  sub('beam', (e) => pendingBeams.push({ x: e.to.x, y: e.to.y, z: e.to.z, claimed: false }));
+  sub('beam', (e) => {
+    if (e.to) pendingBeams.push({ x: e.to.x, y: e.to.y, z: e.to.z, claimed: false });
+  });
+
+  /** A local seat's wizard stands within `r` of `pos`. */
+  const localWithin = (pos: Vec3Like, r: number): boolean => {
+    const seats = game.localSeats ?? [];
+    for (let i = 0; i < seats.length; i++) {
+      const w = game.wizards[seats[i]];
+      if (w?.alive && w.pos && dist(w.pos, pos) <= r) return true;
+    }
+    return false;
+  };
 
   sub('explosion', (e) => {
-    const L = engine.listener().pos;
-    const me = game.localSeats?.map((i) => game.wizards[i]).filter(Boolean) ?? [];
-    const near = dist(L, e.pos) <= TUNING.explosionDuckRange || me.some((w) => w.alive && dist(w.pos, e.pos) <= e.radius + 1);
+    if (!e.pos) return;
+    const near = dist(engine.listener().pos, e.pos) <= TUNING.explosionDuckRange || localWithin(e.pos, e.radius + 1);
     play(ID.blastExplode, at(e.pos, e.owner, near ? { duck: 'impact' } : undefined));
     const burst = skinBurstId(e.owner?.skins?.blast);
     if (burst) play(burst, at(e.pos, e.owner));
   });
 
   sub('block', (e) => {
+    if (!e.pos) return;
     const heavy = e.spell === 'blast' || e.spell === 'ultimate' || (e.spell as string) === 'power';
     const id = e.perfect ? ID.shieldPerfect : e.spell === 'stun' ? ID.shieldBlockBeam : heavy ? ID.shieldBlockHeavy : ID.shieldBlock;
     play(id, at(e.pos, e.wizard, e.perfect ? { exactPitch: true } : undefined));
@@ -398,16 +474,18 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
   });
 
   sub('dodge', (e) => {
+    const w = e.wizard;
+    if (!w) return;
     // Momentum Staff: the paired 'blink' follows in the same tick; blinkTime is already applied.
-    const id = e.wizard.blinkTime > 0 ? ID.blink : ID.dodgeRoll;
-    play(id, actorOpts(e.wizard, e.wizard.pos));
+    play(w.blinkTime > 0 ? ID.blink : ID.dodgeRoll, actorOpts(w, w.pos));
   });
 
   sub('blink', (e) => {
     const w = e.wizard;
+    if (!w?.blinkFrom || !w.pos) return;
     const mid = { x: (w.blinkFrom.x + w.pos.x) / 2, y: (w.blinkFrom.y + w.pos.y) / 2 + 0.3, z: (w.blinkFrom.z + w.pos.z) / 2 };
     const v = play(ID.blinkTrail, at(mid, w, { loop: true, fadeInMs: 30 }));
-    v?.stop(300, engine.now() + Math.max(0, e.life));
+    v?.stop(300, engine.now() + Math.max(0, e.life || 0));
   });
 
   sub('dodgeEvade', (e) => play(ID.dodgeEvade, at(e.pos, e.wizard)));
@@ -416,13 +494,14 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
     const w = e.wizard;
     stopCharge(w, TUNING.cancelFadeMs);
     const c = chestOf(w);
+    if (!c) return;
     const hadImpact = engine.now() - lastStunImpact.t < 0.05 && dist(lastStunImpact.pos, c) < 3;
     if (!hadImpact) play(ID.stunHit, at(c));
     play(ID.wizardStunned, local(w) ? own() : at(c, w));
   });
 
   sub('burn', (e) => {
-    if (gate(`burn:${keyOf(e.wizard)}`, TUNING.dotGap)) play(ID.wizardBurn, local(e.wizard) ? own() : at(e.wizard.pos, e.wizard));
+    if (gate(`burn:${keyOf(e.wizard)}`, TUNING.dotGap)) play(ID.wizardBurn, local(e.wizard) ? own() : at(e.wizard?.pos, e.wizard));
   });
 
   // ---------------------------------------------------------------- damage and KO
@@ -432,8 +511,9 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
     const tLocal = local(t);
     if (e.amount <= 0) {
       // IMMUNE (an evolving boss, god mode...): a dull tink, never a hurt.
+      if (!e.point) return;
       lastImmune.t = engine.now();
-      lastImmune.pos = v3(e.point);
+      copyInto(lastImmune.pos, e.point);
       play(ID.hitImmune, at(e.point, null, { group: 'enemy' }));
       return;
     }
@@ -463,10 +543,11 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
   });
 
   /** True when everyone on `w`'s side is down (this KO ends the round). */
-  const sideDown = (w: Wizard) => game.wizards.every((o) => o.side !== w.side || !o.active || !o.alive || o === w);
+  const sideDown = (w: Wizard) => game.wizards.every((o) => !o || o.side !== w.side || !o.active || !o.alive || o === w);
 
   sub('ko', (e) => {
     const w = e.loser;
+    if (!w) return;
     stopCharge(w, TUNING.cancelFadeMs);
     const final = sideDown(w);
     if (local(w)) play(ID.wizardKo, own({ priority: 95 }));
@@ -496,7 +577,9 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
 
   // ---------------------------------------------------------------- cover
 
-  sub('pillarHit', (e) => pendingCover.push({ x: e.pos.x, y: e.pos.y, z: e.pos.z, claimed: false }));
+  sub('pillarHit', (e) => {
+    if (e.pos) pendingCover.push({ x: e.pos.x, y: e.pos.y, z: e.pos.z, claimed: false });
+  });
   sub('coverBlock', (e) => play(ID.coverHit, at(e.pos, null, { gainDb: -3 })));
   sub('pillarBreak', (e) => {
     play(e.glass ? ID.coverGlass : ID.coverCrumble, at(e.pos));
@@ -538,6 +621,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
 
   sub('rewardCast', (e) => {
     const w = e.wizard;
+    if (!w) return;
     switch (e.spell) {
       case 'carpet':
         play(ID.carpetSummon, actorOpts(w, e.pos));
@@ -561,7 +645,9 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
         play(ID.breathStart, actorOpts(w, e.pos));
         const s = stateOf(w);
         s.breath?.stop(50);
-        s.breath = play(ID.breathLoop, actorOpts(w, chestOf(w), { loop: true, fadeInMs: 80, follow: () => (w.active && w.alive ? chestOf(w) : null) }));
+        // The follow getter rewrites the state's own chest point: nothing allocated per frame.
+        const follow = () => (w.active && w.alive && w.pos ? chestInto(w, s.chest) : null);
+        s.breath = play(ID.breathLoop, actorOpts(w, chestOf(w), { loop: true, fadeInMs: 80, follow }));
         s.breathOff = 0;
         return;
       }
@@ -570,6 +656,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
 
   sub('rewardEnd', (e) => {
     const w = e.wizard;
+    if (!w) return;
     if (e.spell === 'carpet') {
       if (w.active) play(ID.carpetLand, actorOpts(w, w.pos));
     } else if (e.spell === 'breath') {
@@ -602,7 +689,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
 
   const frameWizard = (w: Wizard, quiet: boolean) => {
     const s = stateOf(w);
-    if (!w.active || !w.alive) {
+    if (!w.active || !w.alive || !w.pos) {
       s.steps = null;
       s.ride?.stop(150);
       s.ride = null;
@@ -614,7 +701,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
     if (typeof count === 'number') {
       const prev = s.steps;
       s.steps = count;
-      const speed = Math.hypot(w.vel.x, w.vel.z);
+      const speed = w.vel ? Math.hypot(w.vel.x, w.vel.z) : 0;
       const walking = w.grounded && speed > TUNING.stepMinSpeed && !w.dodging && !w.flying && !w.riding;
       // A jump of more than 2 is a look swap or a reset, not steps.
       if (prev !== null && count > prev && count - prev <= 2 && walking && !quiet) footstep(w);
@@ -640,7 +727,7 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
       s.ride = null;
     }
     if (s.ride) {
-      const rate = 0.85 + 0.3 * clamp(Math.hypot(w.vel.x, w.vel.z) / 9.6, 0, 1);
+      const rate = 0.85 + 0.3 * clamp((w.vel ? Math.hypot(w.vel.x, w.vel.z) : 0) / 9.6, 0, 1);
       if (Math.abs(rate - s.rideRate) > 0.02) {
         s.rideRate = rate;
         s.ride.setRate(rate, 120);
@@ -656,49 +743,99 @@ export function bindCombatSounds(engine: AudioEngine, sfx: SfxPort, game: Game, 
     }
   };
 
+  /** Per-frame `forEach` callbacks, made once. */
+  const resetSteps = (s: WizState) => {
+    s.steps = null;
+  };
+  const guardCharge = (c: Charge, w: Wizard) => {
+    if (!c.voice.alive) {
+      charges.delete(w);
+      return;
+    }
+    c.missing = w.cast ? 0 : c.missing + 1;
+    if (c.missing >= TUNING.chargeGuardFrames) stopCharge(w, TUNING.cancelFadeMs);
+  };
+  /** Drops snapshots not refreshed this frame (deleting the visited entry is safe in `forEach`). */
+  const dropStale = (s: SeenProjectile, netId: number) => {
+    if (s.stamp === frameNo) return;
+    seen.delete(netId);
+    seenFree.push(s);
+  };
+  /** Snapshot of the pool for impact attribution: entries are reused, keyed by netId. */
+  const snapshotProjectiles = () => {
+    const n = ++frameNo;
+    const active = (game.spells?.pool?.active ?? NO_PROJECTILES) as unknown as readonly (ProjectileView | null)[];
+    for (let i = 0; i < active.length; i++) {
+      const p = active[i];
+      const g = p?.group?.position;
+      if (!p || !g) continue;
+      let s = seen.get(p.netId);
+      if (!s) {
+        s = seenFree.pop() ?? { x: 0, y: 0, z: 0, kind: '', skin: '', staff: null, local: false, stamp: 0 };
+        seen.set(p.netId, s);
+      }
+      s.x = g.x;
+      s.y = g.y;
+      s.z = g.z;
+      s.kind = p.kind;
+      s.skin = p.skin;
+      s.staff = p.caster?.staff ?? null;
+      s.local = local(p.owner);
+      s.stamp = n;
+    }
+    if (seen.size) seen.forEach(dropStale);
+  };
+
   const onFrame = () => {
     if (engine.gameplayMuted) {
       stopAllCharges(TUNING.cancelFadeMs);
       stopLoops(150);
       pendingCover.length = pendingBeams.length = 0;
-      for (const s of states.values()) s.steps = null;
-      seen.clear();
+      states.forEach(resetSteps);
+      if (seen.size) {
+        ++frameNo;
+        seen.forEach(dropStale);
+      }
       return;
     }
     // Unclaimed cover hits (blasts, waves, powers) and beams that ended on nothing.
-    for (const c of pendingCover) {
-      if (c.claimed) continue;
-      play(ID.coverHit, at(c));
-      debris(c);
-    }
-    pendingCover.length = 0;
-    for (const b of pendingBeams) if (!b.claimed) play(ID.stunBeamEnd, at(b));
-    pendingBeams.length = 0;
-    // Charge guard: a windup gone for 2 frames without an event (online guests, legacy path).
-    for (const [w, c] of [...charges]) {
-      if (!c.voice.alive) {
-        charges.delete(w);
-        continue;
+    if (pendingCover.length) {
+      for (let i = 0; i < pendingCover.length; i++) {
+        const c = pendingCover[i];
+        if (c.claimed) continue;
+        play(ID.coverHit, at(c));
+        debris(c);
       }
-      c.missing = w.cast ? 0 : c.missing + 1;
-      if (c.missing >= TUNING.chargeGuardFrames) stopCharge(w, TUNING.cancelFadeMs);
+      pendingCover.length = 0;
     }
+    if (pendingBeams.length) {
+      for (let i = 0; i < pendingBeams.length; i++) if (!pendingBeams[i].claimed) play(ID.stunBeamEnd, at(pendingBeams[i]));
+      pendingBeams.length = 0;
+    }
+    // Charge guard: a windup gone for 2 frames without an event (online guests, legacy path).
+    if (charges.size) charges.forEach(guardCharge);
     const quiet = !!game.actionsLocked;
-    for (const w of game.wizards) frameWizard(w, quiet);
-    // Projectile snapshot for impact attribution.
-    seen.clear();
-    for (const p of game.spells?.pool?.active ?? []) {
-      const g = p.group.position;
-      seen.set(p.netId, { x: g.x, y: g.y, z: g.z, kind: p.kind, skin: p.skin, staff: p.caster?.staff ?? null, local: local(p.owner) });
+    const wizards = game.wizards ?? [];
+    for (let i = 0; i < wizards.length; i++) {
+      const w = wizards[i];
+      if (w) frameWizard(w, quiet);
     }
+    snapshotProjectiles();
   };
   const offFrame = engine.onFrame(onFrame);
 
-  return () => {
-    for (const u of subs) u();
+  const dispose = () => {
+    for (const u of subs.splice(0)) u();
     offFrame();
     stopAllCharges(TUNING.cancelFadeMs);
     stopLoops(100);
     states.clear();
+    seen.clear();
+    seenFree.length = 0;
   };
+  const stats = (): CombatSoundStats => ({
+    charges: charges.size, wizards: states.size, seen: seen.size, pendingCover: pendingCover.length,
+    pendingBeams: pendingBeams.length, hover: hover.size, clouds: clouds.size,
+  });
+  return Object.assign(dispose, { stats });
 }

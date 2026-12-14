@@ -1,15 +1,81 @@
 /**
  * The legacy sound keys (SOUND_ARCHITECTURE.md §2.5, SOUND_MAP.md "Legacy keys").
  *
- * - `ALIASES`: each of the 54 camelCase `SoundKey`s → the first new id SOUND_MAP lists for it, so
+ * - `LEGACY_VOLUME`: the 54 camelCase `SoundKey`s and the linear volume each synth placeholder plays
+ *   at. This was the `volume` column of the old `SOUNDS` table in src/assets/manifest.ts, whose
+ *   `audio/*.mp3` paths nothing loads any more; the placeholders live at `placeholderPath(key)`.
+ * - `ALIASES`: each `SoundKey` → the first new id SOUND_MAP lists for it, so
  *   `audio.play('gunshot')` keeps working (the QA harness and old call sites).
  * - Fallbacks run the other way: a manifest entry's `fallback` names the legacy key whose synth
  *   placeholder (`public/assets/audio/placeholder/<key>.mp3`) plays until the new file exists.
  *   `FALLBACK_TWEAKS` carries the rate and volume today's AudioManager used for each reuse.
  */
-import { SOUNDS, type SoundKey } from '../assets/manifest';
 import { gainToDb } from './audioConfig';
 import type { SoundId } from './types';
+
+/** Linear volume of each legacy key's placeholder (the old `SOUNDS[key].volume`). */
+export const LEGACY_VOLUME = {
+  boltCast: 0.35,
+  boltHit: 0.5,
+  fizzle: 0.3,
+  blastCharge: 0.45,
+  blastCast: 0.6,
+  blastExplode: 0.85,
+  shieldUp: 0.55,
+  shieldBlock: 0.6,
+  shieldPerfect: 0.8,
+  stunCharge: 0.5,
+  stunBeam: 0.65,
+  stunHit: 0.7,
+  ultReady: 0.6,
+  ultCharge: 0.8,
+  ultWave: 1.0,
+  clash: 0.75,
+  dodge: 0.45,
+  hurt: 0.6,
+  noMana: 0.35,
+  pillarHit: 0.45,
+  pillarCrumble: 0.9,
+  fireBurn: 0.5,
+  fireLoop: 0.18,
+  countdown: 0.5,
+  roundStart: 0.8,
+  roundWin: 0.7,
+  roundLose: 0.7,
+  victory: 0.8,
+  defeat: 0.8,
+  uiHover: 0.25,
+  uiClick: 0.45,
+  // Boss objects leaving the hand (ProjectileSkins), in place of the bolt/blast cast sound.
+  gunshot: 0.5,
+  grenadeThump: 0.6,
+  rugWhoosh: 0.5,
+  phoneBlip: 0.35,
+  pigOink: 0.55,
+  veggieCrunch: 0.5,
+  fireRoar: 0.5,
+  ticketSpawn: 0.4,
+  ticketPickup: 0.75,
+  ticketExpire: 0.45,
+  // Boss transformation cinematics (BossCinematic) and life packs.
+  bossRise: 0.75,
+  bossRoar: 0.9,
+  bossSlam: 0.95,
+  lifePackSpawn: 0.5,
+  lifePackPickup: 0.8,
+  // Boss reward spells (src/spells/RewardSpells.ts) and the "new spell learned" reveal.
+  carpetWhoosh: 0.6,
+  pumpCoin: 0.65,
+  vapePuff: 0.6,
+  lockBeep: 0.5,
+  breathRoar: 0.7,
+  spellLearned: 0.8,
+  musicMenu: 0.6,
+  musicBattle: 0.55,
+} as const satisfies Record<string, number>;
+
+/** A legacy camelCase sound key (`gen:audio` writes one placeholder per key). */
+export type SoundKey = keyof typeof LEGACY_VOLUME;
 
 export const ALIASES: Readonly<Record<SoundKey, SoundId>> = {
   countdown: 'sting_countdown_tick',
@@ -68,10 +134,10 @@ export const ALIASES: Readonly<Record<SoundKey, SoundId>> = {
   bossSlam: 'sfx_boss_transform_slam',
 };
 
-export const LEGACY_KEYS = Object.keys(SOUNDS) as SoundKey[];
+export const LEGACY_KEYS = Object.keys(LEGACY_VOLUME) as SoundKey[];
 
 export function isLegacyKey(key: string): key is SoundKey {
-  return Object.prototype.hasOwnProperty.call(ALIASES, key);
+  return Object.prototype.hasOwnProperty.call(LEGACY_VOLUME, key);
 }
 
 /** A legacy key → its new id; any other string passes through. */
@@ -162,12 +228,12 @@ export const FALLBACK_TWEAKS: Readonly<Record<SoundId, FallbackTweak>> = {
 };
 
 /**
- * Base gain (dB) and rate of a placeholder standing in for `id`: the legacy key's own volume from
- * `SOUNDS` times the tweak's.
+ * Base gain (dB) and rate of a placeholder standing in for `id`: the legacy key's own volume
+ * (`LEGACY_VOLUME`) times the tweak's.
  */
 export function fallbackLevel(id: SoundId, key: string): { gainDb: number; rate: number } {
-  const spec = (SOUNDS as Record<string, { volume: number }>)[key];
+  const base = isLegacyKey(key) ? LEGACY_VOLUME[key] : 0.5;
   const t = FALLBACK_TWEAKS[id] ?? {};
-  const vol = (spec?.volume ?? 0.5) * (t.volume ?? 1);
+  const vol = base * (t.volume ?? 1);
   return { gainDb: gainToDb(vol), rate: t.rate ?? 1 };
 }

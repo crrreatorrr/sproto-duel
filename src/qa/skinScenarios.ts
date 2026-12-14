@@ -350,7 +350,7 @@ export function registerSkinScenarios(qa: QAHarness, game: Game, app: App): void
       withBoss(byName('agent'), () => {
         c.setup();
         cast(c, game, game.enemy, 'bolt');
-        const staffCast = (id: string) => /^sfx_staff_.+_cast$/.test(id) || id.startsWith('sfx_bolt_cast_');
+        const staffCast = (id: string) => /^sfx_staff_.+_cast$/.test(id);
         c.expect(played.includes(skinSound('bullet')) && !played.some(staffCast), `agent bolt played ${played}`);
         c.expect(flashes === 1, `${flashes} muzzle flashes for one bullet`);
         played.length = 0;

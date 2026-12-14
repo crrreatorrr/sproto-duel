@@ -7,6 +7,9 @@
  * - `decodeAudioData` returns fake buffers whose duration comes from `fakeAudioBytes(seconds)`,
  *   `ctx.decodeDuration`, or 1 s. `fakeAudioBytes(0, { corrupt: true })` (or `ctx.failDecode`) rejects.
  * - `FakeAudioContext.created` counts constructions (the one-context test).
+ * - `statechange` reaches `onstatechange` and `addEventListener('statechange')` listeners.
+ *   `resumeFails` makes `resume()` reject (iOS while interrupted); `strict` makes params throw on
+ *   non-finite values like real browsers.
  *
  * `installFakeAudio()` puts it on `globalThis.AudioContext` (and `webkitAudioContext`) for code
  * that does `new AudioContext()`. Only the surface the engine uses is faked; cast where a real DOM
@@ -53,12 +56,14 @@ export class FakeAudioParam {
   }
 
   setValueAtTime(value: number, time: number): this {
+    this.check(value, time);
     this.record('setValueAtTime', [value, time]);
     this.insert({ kind: 'set', time, value });
     return this;
   }
 
   linearRampToValueAtTime(value: number, time: number): this {
+    this.check(value, time);
     this.record('linearRampToValueAtTime', [value, time]);
     this.insert({ kind: 'linear', time, value });
     return this;
@@ -72,6 +77,7 @@ export class FakeAudioParam {
   }
 
   setTargetAtTime(value: number, time: number, timeConstant: number): this {
+    this.check(value, time, timeConstant);
     this.record('setTargetAtTime', [value, time, timeConstant]);
     this.insert({ kind: 'target', time, value, tau: Math.max(timeConstant, 1e-6) });
     return this;
@@ -149,6 +155,11 @@ export class FakeAudioParam {
       }
     }
     return v;
+  }
+
+  /** With `ctx.strict`, non-finite arguments throw a TypeError, as in browsers. */
+  private check(...xs: number[]): void {
+    if (this.ctx.strict && xs.some((x) => !Number.isFinite(x))) throw new TypeError(`${this.name}: non-finite value`);
   }
 
   private record(method: ParamCall['method'], args: unknown[]): void {
@@ -438,6 +449,11 @@ export class FakeAudioContext {
   failDecode = false;
   readonly decodeCalls: ArrayBuffer[] = [];
   readonly stateCalls: ('resume' | 'suspend' | 'close')[] = [];
+  /** When true, `resume()` rejects and the state does not change (iOS while interrupted). */
+  resumeFails = false;
+  /** When true, AudioParam methods throw on non-finite values (like real browsers). */
+  strict = false;
+  private stateListeners: ((ev: Event) => void)[] = [];
 
   constructor(options?: FakeAudioContextOptions) {
     FakeAudioContext.created++;
@@ -488,6 +504,7 @@ export class FakeAudioContext {
 
   resume(): Promise<void> {
     this.stateCalls.push('resume');
+    if (this.resumeFails) return Promise.reject(new DOMException('fake resume failure', 'InvalidStateError'));
     if (this.state !== 'closed') this.setState('running');
     return Promise.resolve();
   }
@@ -502,11 +519,21 @@ export class FakeAudioContext {
     return Promise.resolve();
   }
 
-  /** Test hook: force a state (e.g. iOS `'interrupted'`) and fire `onstatechange`. */
+  /** Test hook: force a state (e.g. iOS `'interrupted'`) and fire `onstatechange` and `statechange` listeners. */
   setState(s: AudioContextState | 'interrupted'): void {
     if (this.state === s) return;
     this.state = s as AudioContextState;
-    this.onstatechange?.({ type: 'statechange', target: this } as unknown as Event);
+    const ev = { type: 'statechange', target: this } as unknown as Event;
+    this.onstatechange?.(ev);
+    for (const l of this.stateListeners.slice()) l(ev);
+  }
+
+  addEventListener(type: string, fn: (ev: Event) => void): void {
+    if (type === 'statechange') this.stateListeners.push(fn);
+  }
+
+  removeEventListener(type: string, fn: (ev: Event) => void): void {
+    if (type === 'statechange') this.stateListeners = this.stateListeners.filter((l) => l !== fn);
   }
 
   /**

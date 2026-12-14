@@ -7,6 +7,7 @@ import {
   CLOCK_TICK, COUNTDOWN_GO, COUNTDOWN_RATES, COUNTDOWN_TICK, CUES, EQUIP_TAG_S, IDS, REVEAL_IMPACT, REVEAL_POP_S,
   REVEAL_SHIMMER, REVEAL_WHOOSH, UI_IDS, bindUiSounds, type MenuCue,
 } from './uiSounds';
+import { ALL_GAME_EVENTS } from './eventCoverage';
 
 function setup() {
   const engine = new FakeEngine();
@@ -190,5 +191,30 @@ describe('uiSounds ids', () => {
     expect(IDS.filter((id) => !known.has(id))).toEqual([]);
     expect(UI_IDS.every((id) => IDS.includes(id))).toBe(true);
     expect(UI_IDS).toEqual(expect.arrayContaining([REVEAL_WHOOSH, REVEAL_IMPACT, REVEAL_SHIMMER, COUNTDOWN_TICK, CLOCK_TICK]));
+  });
+});
+
+describe('uiSounds: per-frame soak and robustness', () => {
+  it('a long fight with steady cooldowns and a paused clock plays nothing', () => {
+    const { engine, match, player, run } = setup();
+    match.phase = 'fight';
+    player.cd.blast = 3;
+    run(20, 1 / 60, () => {
+      match.timer = 60; // held (Infinity-like) clock: no ticks
+    });
+    expect(engine.plays).toHaveLength(0);
+  });
+
+  it('frame and cues never throw with no player, no cooldowns or no match', () => {
+    const { em, ui, game } = setup();
+    const g = game as unknown as { player: unknown; match: unknown };
+    g.match = { phase: 'fight', single: false, timer: 5 };
+    g.player = { alive: true };
+    expect(() => ui.frame(1 / 60)).not.toThrow();
+    g.player = null;
+    g.match = null;
+    expect(() => ui.frame(1 / 60)).not.toThrow();
+    expect(() => ui.cue('equip')).not.toThrow();
+    for (const k of ALL_GAME_EVENTS) expect(() => em.emit(k, {} as never), k).not.toThrow();
   });
 });

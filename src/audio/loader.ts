@@ -12,6 +12,11 @@
  * - **Cache:** decoded buffers keyed by URL, referenced by scope. `unloadScope` drops buffers no
  *   scope holds; voices still playing keep their own reference. Bytes may be fetched before the
  *   AudioContext exists; decoding waits for `attach(ctx)`.
+ * - **Failures never escape:** a 404, a CORS or network error, a fetch or decode that hangs past its
+ *   timeout, corrupt bytes or `decodeAudioData` rejecting (or throwing) all count as "this file did
+ *   not load": the chain moves on, and an id with nothing left is marked silent. Each is logged once.
+ *   Every promise the loader returns resolves; none rejects. Without an AudioContext at all
+ *   (`noContext()`), nothing more is fetched and every id is silent.
  */
 import { AUDIO_CONFIG, audioDebug } from './audioConfig';
 import { placeholderPath } from './legacy';
@@ -23,12 +28,19 @@ export interface LoaderDeps {
   exists(path: string): boolean;
   /** Fetchable URL of a path under public/assets. */
   url(path: string): string;
-  /** Bytes of a URL; rejects on a network error or a non-2xx status. */
-  fetch(url: string): Promise<ArrayBuffer>;
+  /**
+   * Bytes of a URL; rejects on a network error or a non-2xx status. `signal` aborts when the fetch
+   * timed out.
+   */
+  fetch(url: string, signal?: AbortSignal): Promise<ArrayBuffer>;
   /** `HTMLMediaElement.canPlayType`. */
   canPlayType(mime: string): string;
   /** Debug log (dev). Default: console.debug when audio debug is on. */
   log?(msg: string): void;
+  /** Fetch timeout (ms). Default `FETCH_TIMEOUT_MS`. */
+  fetchTimeoutMs?: number;
+  /** Decode timeout (ms). Default `DECODE_TIMEOUT_MS`. */
+  decodeTimeoutMs?: number;
 }
 
 export interface LoadedSound {
@@ -49,12 +61,18 @@ interface CacheEntry {
 const PLACEHOLDER_EXTS = ['mp3', 'wav', 'ogg', 'm4a'];
 /** Pseudo-scope for ids played before any scope loaded them; never unloaded. */
 export const LAZY_SCOPE = 'lazy';
+/** A fetch still pending after this long counts as failed (and is aborted). */
+export const FETCH_TIMEOUT_MS = 20_000;
+/** A decode still pending after this long counts as failed (Safari can leave one hanging). */
+export const DECODE_TIMEOUT_MS = 15_000;
 
 export class AudioLoader {
   /** Set after an `.ogg` failed to decode: `.m4a` from then on. */
   oggBroken = false;
   private ctx: BaseAudioContext | null = null;
-  private ctxWaiters: ((ctx: BaseAudioContext) => void)[] = [];
+  /** Set by `noContext()`: there will never be a context to decode with. */
+  private disabled = false;
+  private ctxWaiters: ((ctx: BaseAudioContext | null) => void)[] = [];
   private readonly cache = new Map<string, CacheEntry>();
   private readonly loaded = new Map<SoundId, LoadedSound>();
   private readonly pending = new Map<SoundId, Promise<void>>();
@@ -65,6 +83,8 @@ export class AudioLoader {
   private readonly logged = new Set<string>();
   private active = 0;
   private readonly queue: (() => void)[] = [];
+  /** URLs whose bytes arrived but did not decode (a fetch failure says nothing about the format). */
+  private readonly decodeFailed = new Set<string>();
   /** URLs requested, in order (tests and the dev log). */
   readonly requested: string[] = [];
 
@@ -72,8 +92,23 @@ export class AudioLoader {
 
   /** The context decoding uses. Decodes queued before this start now. */
   attach(ctx: BaseAudioContext): void {
-    if (this.ctx) return;
+    if (this.ctx || this.disabled) return;
     this.ctx = ctx;
+    this.wake(ctx);
+  }
+
+  /**
+   * No AudioContext can exist (Web Audio missing or blocked): fetched bytes waiting to decode give
+   * up, and nothing more is fetched. Every id ends silent.
+   */
+  noContext(): void {
+    if (this.ctx || this.disabled) return;
+    this.disabled = true;
+    this.logOnce('noctx', 'no AudioContext: audio is off, nothing more is fetched');
+    this.wake(null);
+  }
+
+  private wake(ctx: BaseAudioContext | null): void {
     const waiters = this.ctxWaiters;
     this.ctxWaiters = [];
     for (const w of waiters) w(ctx);
@@ -217,18 +252,21 @@ export class AudioLoader {
     }
     if (this.isLoaded(id)) {
       // Already decoded for another scope: hold its buffers for this one too.
-      for (const u of this.urlsOfLoaded(id)) this.acquire(u, scope, urls);
+      for (const u of this.urlsOfLoaded(id)) void this.acquire(u, scope, urls);
       return Promise.resolve();
     }
     if (this.silent.has(id)) return Promise.resolve();
     const inflight = this.pending.get(id);
     if (inflight) {
       // Another scope is loading it: hold the same URLs once that lands.
-      return inflight.then(() => {
-        if (this.scopeGen.get(scope) === gen) for (const u of this.urlsOfLoaded(id)) this.acquire(u, scope, urls);
-      });
+      return inflight
+        .then(() => {
+          if (this.scopeGen.get(scope) === gen) for (const u of this.urlsOfLoaded(id)) void this.acquire(u, scope, urls);
+        })
+        .catch((err: unknown) => this.logOnce(`error:${id}`, `${id}: load failed (${String(err)})`));
     }
-    const p = this.resolveId(entry, scope, urls)
+    const p = Promise.resolve()
+      .then(() => this.resolveId(entry, scope, urls))
       .then((loaded) => {
         this.pending.delete(id);
         if (!loaded) {
@@ -241,8 +279,10 @@ export class AudioLoader {
         this.loaded.set(id, loaded);
       })
       .catch((err: unknown) => {
+        // A bug, not a missing file: still silent (a later play must not refetch it every time).
         this.pending.delete(id);
-        this.logOnce(`error:${id}`, `${id}: load failed (${String(err)})`);
+        this.silent.add(id);
+        this.logOnce(`error:${id}`, `${id}: load failed, silent (${String(err)})`);
       });
     this.pending.set(id, p);
     return p;
@@ -277,7 +317,7 @@ export class AudioLoader {
       if (extOf(p) === 'ogg' && this.oggBroken) continue;
       const buf = await this.acquire(this.deps.url(p), scope, urls);
       if (buf) return buf;
-      if (extOf(p) === 'ogg' && !this.oggBroken) {
+      if (extOf(p) === 'ogg' && !this.oggBroken && this.decodeFailed.has(this.deps.url(p))) {
         this.oggBroken = true;
         this.logOnce('oggBroken', `.ogg decode failed (${p}); using .m4a from now on`);
       }
@@ -294,8 +334,12 @@ export class AudioLoader {
     if (e.buffer) return Promise.resolve(e.buffer);
     if (e.failed) return Promise.resolve(null);
     const entry = e;
-    entry.promise ??= this.fetchDecode(url).then(
-      (buf) => {
+    entry.promise ??= this.fetchDecode(url)
+      .catch((err: unknown) => {
+        this.logOnce(`load:${url}`, `load failed: ${url} (${String(err)})`);
+        return null;
+      })
+      .then((buf) => {
         if (buf) {
           entry.buffer = buf;
           this.urlOf.set(buf, url);
@@ -303,8 +347,7 @@ export class AudioLoader {
         // Released while loading: keep nothing.
         if (entry.refs.size === 0) this.cache.delete(url);
         return buf;
-      },
-    );
+      });
     return entry.promise;
   }
 
@@ -325,20 +368,27 @@ export class AudioLoader {
   }
 
   private async fetchDecode(url: string): Promise<AudioBuffer | null> {
+    if (this.disabled) return null;
     let bytes: ArrayBuffer;
     try {
       bytes = await this.limited(() => {
         this.requested.push(url);
-        return this.deps.fetch(url);
+        const ac = typeof AbortController === 'function' ? new AbortController() : null;
+        return withTimeout(this.deps.fetch(url, ac?.signal), this.deps.fetchTimeoutMs ?? FETCH_TIMEOUT_MS, 'fetch', () => ac?.abort());
       });
+      if (!bytes || typeof bytes.byteLength !== 'number') throw new Error('no bytes');
     } catch (err) {
       this.logOnce(`fetch:${url}`, `fetch failed: ${url} (${String(err)})`);
       return null;
     }
-    const ctx = this.ctx ?? (await new Promise<BaseAudioContext>((res) => this.ctxWaiters.push(res)));
+    const ctx = this.ctx ?? (await new Promise<BaseAudioContext | null>((res) => this.ctxWaiters.push(res)));
+    if (!ctx) return null;
     try {
-      return await ctx.decodeAudioData(bytes);
+      const buf = await withTimeout(decode(ctx, bytes), this.deps.decodeTimeoutMs ?? DECODE_TIMEOUT_MS, 'decode');
+      if (!buf || !(buf.duration > 0)) throw new Error('empty buffer');
+      return buf;
     } catch (err) {
+      this.decodeFailed.add(url);
       this.logOnce(`decodeErr:${url}`, `decode failed: ${url} (${String(err)})`);
       return null;
     }
@@ -348,7 +398,9 @@ export class AudioLoader {
     return new Promise<T>((resolve, reject) => {
       const run = () => {
         this.active++;
-        fn()
+        // A dep that throws synchronously must not leave the slot taken or the queue stuck.
+        Promise.resolve()
+          .then(fn)
           .then(resolve, reject)
           .finally(() => {
             this.active--;
@@ -359,4 +411,40 @@ export class AudioLoader {
       else this.queue.push(run);
     });
   }
+}
+
+/**
+ * `decodeAudioData` as a promise: the promise form where the browser returns one, the callback form
+ * (old Safari's webkitAudioContext returns undefined), and a synchronous throw becomes a rejection.
+ */
+function decode(ctx: BaseAudioContext, bytes: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    const r = ctx.decodeAudioData(bytes, resolve, (e) => reject(e ?? new Error('decode error'))) as Promise<AudioBuffer> | undefined;
+    if (r && typeof r.then === 'function') r.then(resolve, reject);
+  });
+}
+
+/** Rejects with a timeout error after `ms` (and calls `onTimeout`) unless `p` settles first. */
+function withTimeout<T>(p: Promise<T>, ms: number, what: string, onTimeout?: () => void): Promise<T> {
+  if (!(ms > 0) || !Number.isFinite(ms)) return p;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      try {
+        onTimeout?.();
+      } catch {
+        /* abort is best effort */
+      }
+      reject(new Error(`${what} timed out after ${ms} ms`));
+    }, ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e: unknown) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
 }

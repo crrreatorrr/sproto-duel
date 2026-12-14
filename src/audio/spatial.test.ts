@@ -41,22 +41,30 @@ describe('presets', () => {
     near(at('emitter').slice(0, 2), [-17, -23]);
   });
 
-  it('builds panners with the preset settings, HRTF within the budget, boss always', () => {
+  it('builds panners with the preset settings; one HRTF budget of 8 with a boss reserve', () => {
     const ctx = new FakeAudioContext();
-    const sp = new Spatializer(ctx as unknown as BaseAudioContext, 2);
+    const sp = new Spatializer(ctx as unknown as BaseAudioContext, AUDIO_CONFIG.hrtfBudget);
     const near = { x: 0, y: 0, z: -5 };
-    const chains = [0, 1, 2].map(() => sp.create('combat', near)!);
-    const models = ctx.nodesOf<FakePannerNode>('panner').map((p) => p.panningModel);
-    expect(models).toEqual(['HRTF', 'HRTF', 'equalpower']);
+    const nonBoss = AUDIO_CONFIG.hrtfBudget - AUDIO_CONFIG.hrtfBossReserve;
+    const chains = Array.from({ length: nonBoss + 1 }, () => sp.create('combat', near)!);
+    expect(chains.map((c) => c.hrtf)).toEqual([...Array(nonBoss).fill(true), false]);
     const p0 = ctx.nodesOf<FakePannerNode>('panner')[0];
     expect([p0.distanceModel, p0.refDistance, p0.rolloffFactor]).toEqual(['inverse', 6, 0.75]);
     // Far combat voices are equalpower even with budget left.
     chains[0].release();
-    sp.create('combat', { x: 0, y: 0, z: -40 });
-    expect(ctx.nodesOf<FakePannerNode>('panner')[3].panningModel).toBe('equalpower');
-    for (let i = 0; i < AUDIO_CONFIG.hrtfBossMax; i++) sp.create('boss', { x: 0, y: 0, z: -60 });
-    expect(ctx.nodesOf<FakePannerNode>('panner').slice(4).every((p) => p.panningModel === 'HRTF')).toBe(true);
+    expect(sp.create('combat', { x: 0, y: 0, z: -40 })!.hrtf).toBe(false);
+    // Boss voices get the reserved slots, then nothing: never more than 8 HRTF panners.
+    const boss = Array.from({ length: AUDIO_CONFIG.hrtfBossMax }, () => sp.create('boss', { x: 0, y: 0, z: -60 })!);
+    expect(boss.filter((c) => c.hrtf)).toHaveLength(AUDIO_CONFIG.hrtfBudget - (nonBoss - 1));
+    expect(sp.hrtfUsed + sp.hrtfBossUsed).toBeLessThanOrEqual(8);
     expect(sp.create('world', near)!.hrtf).toBe(false);
+  });
+
+  it('never more than 8 HRTF panners, however many voices ask', () => {
+    const ctx = new FakeAudioContext();
+    const sp = new Spatializer(ctx as unknown as BaseAudioContext, AUDIO_CONFIG.hrtfBudget);
+    for (let i = 0; i < 30; i++) sp.create(i % 3 === 0 ? 'boss' : 'combat', { x: 0, y: 0, z: -3 }, true);
+    expect(ctx.nodesOf<FakePannerNode>('panner').filter((p) => p.panningModel === 'HRTF')).toHaveLength(8);
   });
 
   it('culls beyond the preset distance and below −40 dB', () => {

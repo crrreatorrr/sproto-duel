@@ -2,6 +2,7 @@
  * A real `WebAudioEngine` + `AudioLoader` over `FakeAudioContext`, a small in-memory manifest and an
  * in-memory file set, for WP1's engine, loader and facade tests.
  */
+import { AUDIO_CONFIG } from '../audioConfig';
 import { WebAudioEngine, type EngineOptions } from '../engine';
 import { AudioLoader, type LoaderDeps } from '../loader';
 import { Manifest } from '../manifest';
@@ -99,6 +100,9 @@ export function makeHarness(entries: TestEntry[], opts: HarnessOptions = {}): Ha
     doc: null,
     gestures: null,
     rand: () => 0.5,
+    // Desktop values, whatever machine runs the tests.
+    hrtfBudget: AUDIO_CONFIG.hrtfBudget,
+    voiceCap: AUDIO_CONFIG.voices.globalCap,
     ...opts.engine,
   });
   return {

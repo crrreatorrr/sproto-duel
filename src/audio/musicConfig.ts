@@ -40,10 +40,20 @@ export function fighterMusicId(id: BossId): BossMusicId {
 
 /** Every timing and level the director uses (seconds, ms, dB, Hz). */
 export const DIRECTOR = {
-  /** Crossfade when the outgoing track has no grid (AUDIO_SPEC §5). */
+  /** Crossfade when the outgoing track has no grid (AUDIO_SPEC §5, §9). */
   crossfadeMs: 1500,
-  /** Fade of the outgoing track on a quantised switch (the new one starts on the line). */
-  quantisedFadeMs: 300,
+  /**
+   * Quantised changes (AUDIO_SPEC §9): the next bar line at least `quantiseLead` s ahead; when a
+   * bar is longer than `barWaitMax` s, the next beat instead.
+   */
+  quantiseLead: 0.1,
+  barWaitMax: 2.5,
+  /**
+   * Bar grid (AUDIO_SPEC §9): the decoded loop length is the source of truth, bar = loop / bars.
+   * A decoded length within this fraction of bpm × bars is the loop itself (a slightly different
+   * real tempo); further off it is a tail (longer: the engine trims it at bpm × bars) or a cut file.
+   */
+  loopTolerance: 0.015,
   menuFadeInMs: 1500,
   menuOutMs: 1500,
   story: { lowpassHz: 2500, db: -6, rampMs: 1000 },
@@ -58,9 +68,16 @@ export const DIRECTOR = {
   checkpointFadeMs: 400,
   roundEndDuckDb: -9,
   matchEndStopMs: 150,
-  sting: { db: -9, attackMs: 50, releaseMs: 600, tailMs: 300, fallbackLen: 2 },
-  /** §7.5: track stops at +stopAt, the death and sting follow; per-boss extra silence adds to both. */
-  finalBlow: { trackDb: -30, sfxDb: -18, ambDb: -12, attackMs: 30, holdMs: 200, releaseMs: 400, stopAt: 0.2, stingAt: 0.6, stopFadeMs: 80 },
+  /** Stinger length when unknown. The stinger duck itself is the engine's (`AUDIO_CONFIG.ducks.sting`). */
+  sting: { fallbackLen: 2 },
+  /**
+   * §7.5 final blow timing. The near-silence ducks are `AUDIO_CONFIG.ducks.finalBlowMusic` and
+   * `finalBlowSfx` (AUDIO_SPEC §9: music and ambience −30 dB, enemy/boss/world sfx −12 dB, 10 ms
+   * attack, 220 ms hold, 300 ms release). The track stops at +stopAt, near the end of the hold
+   * (bossSounds plays the death then; its tests pin 0.2), the result sting at +stingAt, after the
+   * release, with no music under it. A boss's extra silence adds to the hold, the stop and the sting.
+   */
+  finalBlow: { stopAt: 0.2, stingAt: 0.6, stopFadeMs: 60 },
   transform: {
     /** Near-silence under the cinematic, with a low-pass (§7.3; the task's "dips to near-silence"). */
     db: -22, lowpassHz: 1200, ambDb: -6, attackMs: 250, restoreMs: 400, enterMs: 80,
@@ -68,14 +85,32 @@ export const DIRECTOR = {
     burstAt: 0.46, duration: [0, 3.2, 4.4] as readonly number[],
     riserPreburstDipDb: -3, riserPreburstDipMs: 150, riserStopMs: 40, oldTrackStopMs: 150,
     stutterWindow: 0.5, stutterGates: 4,
+    /** First `count` beat to `resume` ("Fight!"): config.ts campaign.cinematic.resume (halved when skipping). */
+    countToResume: 0.9,
   },
-  /** Headless evolve: crossfade length on the next bar. */
-  headlessFadeMs: 300,
-  /** Low-health modifier (§7.2): enter below, exit above (hysteresis). */
-  lowHealth: { enter: 0.3, exit: 0.4, db: -3, lowpassHz: 1200, lowpassP3Hz: 1600, attackMs: 150, releaseMs: 400, loopFadeInMs: 300, loopFadeOutMs: 400 },
-  pause: { db: -8, lowpassHz: 900, attackMs: 80, releaseMs: 120 },
-  /** Pulse scheduler lookahead (s). */
-  lookahead: 0.1,
+  /**
+   * Base → intense (headless evolve, or the intense file arriving late), AUDIO_SPEC §9: on the next
+   * bar, the new track joins at the old one's play offset (mod its own loop), this crossfade.
+   */
+  switchFadeMs: 400,
+  /**
+   * Low-health modifier (§7.2, AUDIO_SPEC §9): enter below 25 %, exit above 30 % (hysteresis); a
+   * 1.2 kHz music low-pass with a clear attack and release; the shared heartbeat loop (−8 dB in the
+   * manifest), speeding up from 1× at `enter` to `rateMax` at 0 hp in `rateStep` steps (retuned
+   * only when the step changes, not every frame).
+   */
+  lowHealth: {
+    enter: 0.25, exit: 0.3, db: -3, lowpassHz: 1200, attackMs: 200, releaseMs: 500,
+    loopFadeInMs: 300, loopFadeOutMs: 300, rateMax: 1.3, rateStep: 0.05, rateRampMs: 400,
+  },
+  /** Pulse scheduler lookahead (s): each update schedules the grid lines up to now + lookahead. */
+  lookahead: 0.15,
+  /** Most lines one layer schedules in one update (a guard: missed lines are skipped, never caught up). */
+  maxLinesPerUpdate: 4,
+  /** How often (s) a stage running the runtime intensity checks whether the intense file has loaded. */
+  intenseCheckEvery: 0.25,
+  /** A phase-change riser shorter than this (s) is not worth it: the short tail plays instead. */
+  riserMinLead: 0.3,
   /** A roundIntro this recent (s) before matchBegin is handled by matchBegin (App calls it after startMatch). */
   introGrace: 0.5,
   /** Ramp of the processing (gain, shelf) when it changes. */
@@ -87,18 +122,64 @@ export const DIRECTOR = {
 export const HOLD_WHILE_MS = 1e7;
 
 /**
- * Runtime intensity steps (§7.3 "p3 processing"; the intense-file fallback). Applied to the playing
- * track's gain, the musicTrack high shelf, and a pulse sample on the track's grid.
- * - `p2fallback`: stage 2 with no intense file: the base theme brighter and louder, a pulse every bar.
- * - `p3`: stage 3 on the intense file (§7.3), and the duel's final round / sudden death.
- * - `p3fallback`: stage 3 with no intense file: a further step, a pulse on every beat (downbeats accented).
+ * One tempo-locked percussion layer of a processing step, scheduled on the playing track's grid.
+ * - `src`: `primary` is the boss family's pulse, else the generic one; `secondary` is the other of
+ *   the two when both exist, else the primary again (a doubled rate with the same sample).
+ * - `every`: grid unit; `offbeat` puts each hit half a unit late (the "and").
+ * - `accentDb`: gain on bar downbeats (default `gainDb`).
  */
-export interface Processing { gainDb: number; shelfDb: number; pulse: 'none' | 'bar' | 'beat'; pulseDb: number; accentDb: number }
+export interface PulseLayer {
+  src: 'primary' | 'secondary';
+  every: 'bar' | 'beat';
+  offbeat?: boolean;
+  gainDb: number;
+  accentDb?: number;
+}
+
+/**
+ * Runtime intensity steps (§7.3 "p3 processing"; the intense-file fallback). Applied to the playing
+ * track's gain, the musicTrack high shelf (and low-pass), and pulse layers on the track's grid.
+ * - `openFromHz`/`openBars`: entering the step, the musicTrack low-pass jumps to `openFromHz` and
+ *   opens fully over `openBars` bars (null: no sweep).
+ * - `riser`: a riser that ends exactly on the step's first downbeat when that downbeat is known in
+ *   advance (headless evolve: the next bar; cinematic: "Fight!"); at most `maxBars` bars long.
+ */
+export interface Processing {
+  gainDb: number;
+  shelfDb: number;
+  openFromHz: number | null;
+  openBars: number;
+  layers: readonly PulseLayer[];
+  riser: { gainDb: number; maxBars: number } | null;
+}
+
+/**
+ * - `p3`: stage 3 on the intense file (§7.3), and the duel's final round / sudden death: a pulse on
+ *   every bar downbeat.
+ * - `p2fallback`: stage 2 with no intense file: the base theme opens up (low-pass 7 kHz → open over
+ *   2 bars), brighter (+2.5 dB shelf) and a little louder (+1.5 dB), a quiet pulse on every beat,
+ *   and a riser into the phase's first downbeat.
+ * - `p3fallback`: stage 3 with no intense file: more of the same. A stronger shelf (+4 dB) and gain
+ *   (+2.5 dB), a fresh sweep from 5 kHz, the pulse on every beat with accented downbeats, plus a
+ *   second layer on the off-beats (doubling the rate).
+ */
 export const PROCESSING = {
-  none: { gainDb: 0, shelfDb: 0, pulse: 'none', pulseDb: -12, accentDb: -12 },
-  p2fallback: { gainDb: 1.5, shelfDb: 2, pulse: 'bar', pulseDb: -14, accentDb: -14 },
-  p3: { gainDb: 1.5, shelfDb: 2.5, pulse: 'bar', pulseDb: -12, accentDb: -12 },
-  p3fallback: { gainDb: 2, shelfDb: 3.5, pulse: 'beat', pulseDb: -15, accentDb: -10 },
+  none: { gainDb: 0, shelfDb: 0, openFromHz: null, openBars: 0, layers: [], riser: null },
+  p3: {
+    gainDb: 1.5, shelfDb: 2.5, openFromHz: null, openBars: 0, riser: null,
+    layers: [{ src: 'primary', every: 'bar', gainDb: -12 }],
+  },
+  p2fallback: {
+    gainDb: 1.5, shelfDb: 2.5, openFromHz: 7000, openBars: 2, riser: { gainDb: -6, maxBars: 1 },
+    layers: [{ src: 'primary', every: 'beat', gainDb: -16, accentDb: -14 }],
+  },
+  p3fallback: {
+    gainDb: 2.5, shelfDb: 4, openFromHz: 5000, openBars: 1, riser: { gainDb: -4, maxBars: 1 },
+    layers: [
+      { src: 'primary', every: 'beat', gainDb: -14, accentDb: -9 },
+      { src: 'secondary', every: 'beat', offbeat: true, gainDb: -19 },
+    ],
+  },
 } as const satisfies Record<string, Processing>;
 export type ProcessingId = keyof typeof PROCESSING;
 

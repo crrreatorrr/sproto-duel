@@ -10,6 +10,7 @@ import {
   AMBIENCE_TUNING, Ambience, BRAZIER_LOOP, IDS, POOL_LOOP, RING_CLOSE, RING_LOOP, SHIFT_RUMBLE, SPRING_HEAL,
   SPRING_LOOP, THEME_SHIFT, VENT_ERUPT, VENT_WARN,
 } from './ambience';
+import { ALL_GAME_EVENTS } from './eventCoverage';
 
 const A = CONFIG.arena;
 
@@ -294,5 +295,83 @@ describe('Ambience ids', () => {
     const amb = setup().amb;
     const all = new Set([...IDS, ...['moonlit', 'desert', 'void', 'city', 'office', 'volcano', 'grove', 'glacier'].flatMap((t) => amb.scopeIds(t))]);
     expect([...all].filter((id) => !known.has(id))).toEqual([]);
+  });
+});
+
+describe('Ambience: per-frame soak and robustness', () => {
+  it('a long match with every emitter: no new voices, no repositioning while still, flat state', () => {
+    const { engine, amb, arena, shifts, listen } = setup();
+    arena.theme = 'void';
+    amb.setMode('match');
+    listen(1, 1);
+    shifts.features.push({ kind: 'pool', x: 3, z: 0 }, { kind: 'pool', x: -3, z: 0 }, { kind: 'spring', x: 5, z: 5 });
+    for (let i = 0; i < 5; i++) shifts.features.push({ kind: 'pool', x: 10 + i, z: 10 });
+    const block = { position: new Vector3(4, 0, 0) };
+    arena.movingCover.push(block);
+    const step = () => {
+      engine.advance(1 / 60);
+      amb.frame(1 / 60);
+    };
+    for (let i = 0; i < 10; i++) {
+      block.position.x += 0.05;
+      step();
+    }
+    const plays = engine.plays.length;
+    const liveCount = engine.liveVoices().length;
+    const sizes = () => [amb.braziers.size, amb.pools.size, amb.springs.size, amb.movers.size];
+    const before = sizes();
+    expect(before).toEqual([AMBIENCE_TUNING.braziers, AMBIENCE_TUNING.pools, 1, 1]);
+    const MOVER = 'sfx_boss_pumpdump_block_slide_loop';
+    const moved = () => engine.liveVoices().filter((v) => v.id !== MOVER).reduce((n, v) => n + v.opsOf('setPosition').length, 0);
+    const movedBefore = moved();
+    for (let i = 0; i < 1200; i++) {
+      block.position.x += i % 2 ? 0.05 : -0.05; // keeps sliding
+      step();
+    }
+    expect(engine.plays.length).toBe(plays);
+    expect(engine.liveVoices().length).toBe(liveCount);
+    expect(sizes()).toEqual(before);
+    // Only the sliding block moves: still emitters and the ring (listener still) are never re-placed.
+    const ring = amb.ringVoice as FakeVoice;
+    expect(ring.opsOf('setPosition')).toHaveLength(0);
+    expect(moved()).toBe(movedBefore);
+    expect(live(engine, MOVER)[0].opsOf('setPosition').length).toBeGreaterThan(1000);
+    // Everything ends with the match.
+    amb.setMode('results');
+    engine.run(2);
+    expect(sizes()).toEqual([0, 0, 0, 0]);
+    expect(engine.liveVoices().filter((v) => v.id !== 'amb_void')).toHaveLength(0);
+    amb.dispose();
+    engine.run(2);
+    expect(engine.liveVoices()).toHaveLength(0);
+  });
+
+  it('keeps the nearest emitters as the listener circles, with no stale voices', () => {
+    const { engine, amb, braziers, listen } = setup();
+    amb.setMode('match');
+    for (let i = 0; i < 720; i++) {
+      const a = (i / 720) * Math.PI * 4;
+      listen(Math.sin(a) * 10, Math.cos(a) * 10);
+      engine.advance(1 / 60);
+      amb.frame(1 / 60);
+      expect(amb.braziers.size).toBe(AMBIENCE_TUNING.braziers);
+    }
+    engine.run(1);
+    expect(live(engine, BRAZIER_LOOP)).toHaveLength(AMBIENCE_TUNING.braziers);
+    expect(braziers.length).toBeGreaterThan(AMBIENCE_TUNING.braziers);
+  });
+
+  it('never throws on empty events, null features or a missing arena', () => {
+    const { em, amb, game, shifts } = setup();
+    amb.setMode('match');
+    for (const k of ALL_GAME_EVENTS) {
+      expect(() => em.emit(k, {} as never), k).not.toThrow();
+      expect(() => em.emit(k, { wizard: null, pos: undefined, stage: 1 } as never), k).not.toThrow();
+    }
+    shifts.features.push(null as never);
+    expect(() => amb.frame(1 / 60)).not.toThrow();
+    (game as { arena: unknown }).arena = null;
+    (game as { shifts: unknown }).shifts = undefined;
+    expect(() => amb.frame(1 / 60)).not.toThrow();
   });
 });
