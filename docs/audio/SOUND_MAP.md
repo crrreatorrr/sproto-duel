@@ -9,7 +9,7 @@ Companion files, generated from one source so they always agree:
 - `src/audio/sound_manifest.json`: one entry per id (AUDIO_SPEC §7, plus `spatial`, `fallback` and `music`).
 - `docs/audio/prompts.json`: one ElevenLabs prompt per variant of every generated id, with credit estimates.
 
-Totals: **253 ids** (241 with prompts, 12 music loops that are generated separately). Prompts: **361 entries**, about **1409 credits** estimated.
+Totals: **325 ids** (313 with prompts, 12 music loops that are generated separately). Prompts: **449 entries**, about **1626 credits** estimated.
 
 ## Conventions
 
@@ -201,6 +201,7 @@ Layers are separate ids played together in code, never one prompt.
 | `ko.opponent`<br>`ko.partner` | `sfx_opponent_ko` | sfx / enemy | 1 | no | 3d | 90 | `match` | new | Rival or boss partner down (duo: first to fall). Bosses' final KO uses `sfx_boss_<id>_death`. |
 | `damage.byPlayer` | `sfx_hit_confirm` | sfx / player | 3 | no | 2d | 60 | `match` | new | 2D to the attacker so hits read at range. Pitch up 4 % per hit in a 1 s combo. |
 | `damage.immune` | `sfx_hit_immune` | sfx / enemy | 1 | no | 3d | 60 | `match` | new | `damage.amount === 0` (IMMUNE, evolving boss). Fallback `shieldBlock`. |
+| `projectile.flyby` | `sfx_bolt_flyby` | sfx / enemy | 3 | no | 3d | 62 | `match` | new | An enemy projectile's closest pass within 2.5 m of the listener that does not hit (HRTF). Once per projectile. |
 
 ## Boss projectile skins: launch and travel
 
@@ -342,6 +343,7 @@ Layers are separate ids played together in code, never one prompt.
 | `bossCinematicCue.coins` | `sfx_cine_coins` | sfx / boss | 2 | no | 2d | 88 | `boss:sahil` | new | Cinematic cue; the event's `rate` scales pitch. Bazaar burst. Fallback `pumpCoin`. |
 | `arenaShift.pool.sahil` | `sfx_boss_sahil_quicksand_loop` | sfx / world | 1 | yes | 3d | 30 | `boss:sahil` | new | Quicksand pools (stage 2). |
 | `ventErupt.sahil` | `sfx_boss_sahil_geyser_erupt` | sfx / world | 1 | no | 3d | 65 | `boss:sahil` | new | Sand Geysers (stage 3), after `sfx_vent_warn`. Fallback `fireRoar`. |
+| `director.boss_p3.bar` | `sfx_pulse_sahil` | music | 1 | no | 2d | 60 | `boss:sahil` | new | Music-grid pulse in stage 3: one hit on every bar downbeat at −12 dB (SOUND_ARCHITECTURE §7.3). Music bus so it follows the music's ducking and filters. |
 
 ## Boss: Pump & Dump Duo (obama + midget)
 
@@ -376,6 +378,7 @@ Layers are separate ids played together in code, never one prompt.
 | `arenaShift.pool.pumpdump` | `sfx_boss_pumpdump_liquidation_pit_loop` | sfx / world | 1 | yes | 3d | 30 | `boss:pumpdump` | new | Liquidation Pits (stage 2). |
 | `ventErupt.pumpdump` | `sfx_boss_pumpdump_gas_vent_erupt` | sfx / world | 1 | no | 3d | 65 | `boss:pumpdump` | new | Gas Fees vents (stage 3). Fallback `fireRoar`. |
 | `arena.mover.moving` | `sfx_boss_pumpdump_block_slide_loop` | sfx / world | 1 | yes | 3d | 30 | `arena:void` | new | The 4 sliding blocks of the `exchange` layout, while `Pillar.moveTo` moves them. |
+| `director.boss_p3.bar` | `sfx_pulse_pumpdump` | music | 1 | no | 2d | 60 | `boss:pumpdump` | new | Music-grid pulse in stage 3: one hit on every bar downbeat at −12 dB (SOUND_ARCHITECTURE §7.3). Music bus so it follows the music's ducking and filters. |
 
 ## Boss: Broccoli Head
 
@@ -399,6 +402,90 @@ Layers are separate ids played together in code, never one prompt.
 | `bossCinematicCue.crunch` | `sfx_cine_crunch` | sfx / boss | 2 | no | 2d | 88 | `boss:broccoli` | new | Cinematic cue; the event's `rate` scales pitch. Vape burst. Fallback `veggieCrunch`. |
 | `arenaShift.pool.broccoli` | `sfx_boss_broccoli_toxic_runoff_loop` | sfx / world | 1 | yes | 3d | 30 | `boss:broccoli` | new | Toxic Runoff (stage 2). |
 | `ventErupt.broccoli` | `sfx_boss_broccoli_sewer_steam_erupt` | sfx / world | 1 | no | 3d | 65 | `boss:broccoli` | new | Sewer Steam (stage 3). Fallback `fireRoar`. |
+| `director.boss_p3.bar` | `sfx_pulse_broccoli` | music | 1 | no | 2d | 60 | `boss:broccoli` | new | Music-grid pulse in stage 3: one hit on every bar downbeat at −12 dB (SOUND_ARCHITECTURE §7.3). Music bus so it follows the music's ducking and filters. |
+
+## Boss: Glowie
+
+| Trigger(s) | Sound id | Bus / group | Var | Loop | 3D/2D | Prio | Scope | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `roundIntro.boss.agent` | `sting_boss_agent_intro` | music | 1 | no | 2d | 95 | `boss:agent` | new | SFX model (too short for the music model). SFX model, 3 s. Music dips to −18 dB; theme enters on `roundStart`. |
+| `bossCinematic.start.agent` | `sfx_boss_agent_transform_riser` | sfx / boss | 1 | no | 2d | 90 | `boss:agent` | new | Music ducks to about 15 % under it. Headless `bossEvolve`: riser + burst. Fallback `bossRise`. |
+| `bossCinematic.burst.agent`<br>`bossCinematic.falseBurst.agent` | `sfx_boss_agent_transform_burst` | sfx / boss | 1 | no | 2d | 90 | `boss:agent` | new | Stage-3 false burst plays it at −8 dB, rate 1.1. Fallback `bossRoar`. |
+| `bossCinematic.slam.agent` | `sfx_boss_agent_transform_slam` | sfx / boss | 1 | no | 2d | 90 | `boss:agent` | new | Fallback `bossSlam`. |
+| `ko.boss.agent` | `sfx_boss_agent_death` | sfx / boss | 1 | no | 3d | 95 | `boss:agent` | new | The final KO, after `sting_ko_hit`; battle music stops at the KO. Fallback `bossSlam`. |
+| `bossPower.cast.agent.strike` | `sfx_boss_agent_drone_strike_tell` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | Drone Strike; panner follows the reticle for the 1.8 s track. Fallback `lockBeep`. |
+| `bossPower.lock.agent.strike` | `sfx_boss_agent_drone_strike_lock` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | 0.75 s to impact. Fallback `lockBeep`. |
+| `bossPower.fire.agent.strike` | `sfx_boss_agent_drone_strike_impact` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | Fallback `blastExplode`. |
+| `bossPower.cast.agent.flash` | `sfx_boss_agent_flashbang_tell` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | Flashbang, 1.15 s warning; look away. Fallback `grenadeThump`. |
+| `bossPower.fire.agent.flash` | `sfx_boss_agent_flashbang_fire` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | If the player is blinded, low-pass everything to 800 Hz for the 1.6 s stun. Fallback `stunHit`. |
+| `bossPower.cast.agent.sweep` | `sfx_boss_agent_suppressing_fire_tell` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | Suppressing Fire, 0.95 s warning. Fallback `stunCharge`. |
+| `bossPower.fire.agent.sweep` | `sfx_boss_agent_suppressing_fire_fire` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | 240° over 1.6 s; panner follows the sweep. Fallback `gunshot`. |
+| `volley.agent` | `sfx_boss_agent_volley` | sfx / boss | 1 | no | 3d | 85 | `boss:agent` | new | Burst Fire (stage 2) and Full Auto (stage 3); the shots are bullet skin launches. |
+| `bossCinematicCue.glitch` | `sfx_cine_glitch` | sfx / boss | 2 | no | 2d | 88 | `boss:agent` | new | Cinematic cue; the event's `rate` scales pitch. Glitch start and burst. Fallback `stunBeam`. |
+| `bossCinematicCue.beep` | `sfx_cine_beep` | sfx / boss | 1 | no | 2d | 88 | `boss:agent` | new | Cinematic cue; the event's `rate` scales pitch. Target-lock beeps rising 0.9 → 1.5. Fallback `lockBeep`. |
+| `bossCinematicCue.gunfire` | `sfx_cine_gunfire` | sfx / boss | 3 | no | 2d | 88 | `boss:agent` | new | Cinematic cue; the event's `rate` scales pitch. 10 or 16 shots. Fallback `gunshot`. |
+| `bossCinematicCue.casing` | `sfx_cine_casing` | sfx / boss | 2 | no | 2d | 88 | `boss:agent` | new | Cinematic cue; the event's `rate` scales pitch. Glitch slam. Fallback `pillarHit`. |
+| `arenaShift.pool.agent` | `sfx_boss_agent_live_wires_loop` | sfx / world | 1 | yes | 3d | 30 | `boss:agent` | new | Live Wires (stage 2). |
+| `ventErupt.agent` | `sfx_boss_agent_server_meltdown_erupt` | sfx / world | 1 | no | 3d | 65 | `boss:agent` | new | Server Meltdown (stage 3). Fallback `fireRoar`. |
+| `director.boss_p3.bar` | `sfx_pulse_agent` | music | 1 | no | 2d | 60 | `boss:agent` | new | Music-grid pulse in stage 3: one hit on every bar downbeat at −12 dB (SOUND_ARCHITECTURE §7.3). Music bus so it follows the music's ducking and filters. |
+
+## Boss: Tinubu
+
+| Trigger(s) | Sound id | Bus / group | Var | Loop | 3D/2D | Prio | Scope | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `roundIntro.boss.tinubu` | `sting_boss_tinubu_intro` | music | 1 | no | 2d | 95 | `boss:tinubu` | new | SFX model (too short for the music model). SFX model, 3 s. Music dips to −18 dB; theme enters on `roundStart`. |
+| `bossCinematic.start.tinubu` | `sfx_boss_tinubu_transform_riser` | sfx / boss | 1 | no | 2d | 90 | `boss:tinubu` | new | Music ducks to about 15 % under it. Headless `bossEvolve`: riser + burst. Fallback `bossRise`. |
+| `bossCinematic.burst.tinubu`<br>`bossCinematic.falseBurst.tinubu` | `sfx_boss_tinubu_transform_burst` | sfx / boss | 1 | no | 2d | 90 | `boss:tinubu` | new | Stage-3 false burst plays it at −8 dB, rate 1.1. Fallback `bossRoar`. |
+| `bossCinematic.slam.tinubu` | `sfx_boss_tinubu_transform_slam` | sfx / boss | 1 | no | 2d | 90 | `boss:tinubu` | new | Fallback `bossSlam`. |
+| `ko.boss.tinubu` | `sfx_boss_tinubu_death` | sfx / boss | 1 | no | 3d | 95 | `boss:tinubu` | new | The final KO, after `sting_ko_hit`; battle music stops at the KO. Fallback `bossSlam`. |
+| `bossPower.cast.tinubu.march` | `sfx_boss_tinubu_hellfire_pillars_tell` | sfx / boss | 1 | no | 3d | 85 | `boss:tinubu` | new | Hellfire Pillars, 0.85 s warning. Fallback `stunCharge`. |
+| `bossPower.fire.tinubu.march` | `sfx_boss_tinubu_hellfire_pillars_fire` | sfx / boss | 3 | no | 3d | 85 | `boss:tinubu` | new | ×8 steps 0.12 s apart. Fallback `blastExplode`. |
+| `bossPower.cast.tinubu.seekers` | `sfx_boss_tinubu_infection_tell` | sfx / boss | 1 | no | 3d | 85 | `boss:tinubu` | new | Infection (4 skull seekers that drain mana). Fallback `phoneBlip`. |
+| `infected.player` | `sfx_boss_tinubu_infection_drain` | sfx / boss | 1 | no | 2d | 85 | `boss:tinubu` | new | Needs the sim `infected` translated; also ends a golden-ticket boost. |
+| `bossPower.end.tinubu.seekers` | `sfx_boss_tinubu_infection_end` | sfx / boss | 1 | no | 3d | 85 | `boss:tinubu` | new | Fallback `boltHit`. |
+| `bossPower.cast.tinubu.rings` | `sfx_boss_tinubu_inferno_rings_tell` | sfx / boss | 1 | no | 3d | 85 | `boss:tinubu` | new | Inferno Rings, 0.85 s warning. Fallback `ultCharge`. |
+| `bossPower.fire.tinubu.rings` | `sfx_boss_tinubu_inferno_rings_fire` | sfx / boss | 2 | no | 3d | 85 | `boss:tinubu` | new | ×3 rings, 0.6 s apart. Fallback `ultWave`. |
+| `bossPower.cast.tinubu.barrage` | `sfx_boss_tinubu_meteor_rain_tell` | sfx / boss | 1 | no | 3d | 85 | `boss:tinubu` | new | Meteor Rain, 0.95 s warning per circle. Fallback `blastCharge`. |
+| `bossPower.fire.tinubu.barrage` | `sfx_boss_tinubu_meteor_rain_impact` | sfx / boss | 3 | no | 3d | 85 | `boss:tinubu` | new | ×10 landings. Fallback `blastExplode`. |
+| `volley.tinubu` | `sfx_boss_tinubu_volley` | sfx / boss | 1 | no | 3d | 85 | `boss:tinubu` | new | Hellfire (stage 2) and Inferno (stage 3) volleys from the mouth. |
+| `bossCinematicCue.fire` | `sfx_cine_fire` | sfx / boss | 2 | no | 2d | 88 | `boss:tinubu` | new | Cinematic cue; the event's `rate` scales pitch. Hellfire start, breaths (~0.55 s apart), slam. Fallback `fireRoar`. |
+| `bossCinematicCue.roar` | `sfx_cine_roar` | sfx / boss | 1 | no | 2d | 88 | `boss:tinubu` | new | Cinematic cue; the event's `rate` scales pitch. Hellfire burst. Fallback `breathRoar`. |
+| `arenaShift.pool.tinubu` | `sfx_boss_tinubu_magma_loop` | sfx / world | 1 | yes | 3d | 30 | `boss:tinubu` | new | Magma Fissures (stage 2). |
+| `ventErupt.tinubu` | `sfx_boss_tinubu_eruption_erupt` | sfx / world | 1 | no | 3d | 65 | `boss:tinubu` | new | Eruptions (stage 3). Fallback `fireRoar`. |
+| `director.boss_p3.bar` | `sfx_pulse_tinubu` | music | 1 | no | 2d | 60 | `boss:tinubu` | new | Music-grid pulse in stage 3: one hit on every bar downbeat at −12 dB (SOUND_ARCHITECTURE §7.3). Music bus so it follows the music's ducking and filters. |
+
+## Boss generic: per-kind power fallbacks, shared beats and cues
+
+| Trigger(s) | Sound id | Bus / group | Var | Loop | 3D/2D | Prio | Scope | Status | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| `bossPower.cast.*.strike` | `sfx_power_strike_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `strike` power without its own. Fallback `lockBeep`. |
+| `bossPower.fire.*.strike` | `sfx_power_strike_fire` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback per piece for `strike`. Fallback `blastExplode`. |
+| `bossPower.lock.*.strike` | `sfx_power_strike_lock` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback lock. Fallback `lockBeep`. |
+| `bossPower.cast.*.barrage` | `sfx_power_barrage_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `barrage` power without its own. Fallback `blastCharge`. |
+| `bossPower.fire.*.barrage` | `sfx_power_barrage_fire` | sfx / boss | 2 | no | 3d | 82 | `match` | new | Fallback per piece for `barrage`. Fallback `blastExplode`. |
+| `bossPower.cast.*.march` | `sfx_power_march_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `march` power without its own. Fallback `stunCharge`. |
+| `bossPower.fire.*.march` | `sfx_power_march_fire` | sfx / boss | 2 | no | 3d | 82 | `match` | new | Fallback per piece for `march`. Fallback `blastExplode`. |
+| `bossPower.cast.*.rings` | `sfx_power_rings_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `rings` power without its own. Fallback `ultCharge`. |
+| `bossPower.fire.*.rings` | `sfx_power_rings_fire` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback per piece for `rings`. Fallback `ultWave`. |
+| `bossPower.cast.*.sweep` | `sfx_power_sweep_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `sweep` power without its own. Fallback `stunCharge`. |
+| `bossPower.fire.*.sweep` | `sfx_power_sweep_fire` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback per piece for `sweep`. Fallback `stunBeam`. |
+| `bossPower.cast.*.cone` | `sfx_power_cone_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `cone` power without its own. Fallback `blastCharge`. |
+| `bossPower.fire.*.cone` | `sfx_power_cone_fire` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback per piece for `cone`. Fallback `blastCast`. |
+| `bossPower.cast.*.seekers` | `sfx_power_seekers_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `seekers` power without its own. Fire = a seeker launching (its skin launch plays too). Fallback `phoneBlip`. |
+| `bossPower.fire.*.seekers` | `sfx_power_seekers_fire` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback per piece for `seekers`. Fallback `boltHit`. |
+| `bossPower.end.*.seekers` | `sfx_power_seekers_end` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback end of a seeker. Fallback `boltHit`. |
+| `bossPower.cast.*.flash` | `sfx_power_flash_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `flash` power without its own. Fallback `grenadeThump`. |
+| `bossPower.fire.*.flash` | `sfx_power_flash_fire` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback per piece for `flash`. Fallback `stunHit`. |
+| `bossPower.cast.*.cloud` | `sfx_power_cloud_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback tell for any `cloud` power without its own. Fallback `vapePuff`. |
+| `bossPower.fire.*.cloud` | `sfx_power_cloud_fire` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback per piece for `cloud`. Fallback `vapePuff`. |
+| `bossCinematic.start`<br>`bossEvolve` | `sfx_boss_transform_riser` | sfx / boss | 1 | no | 2d | 90 | `match` | new | Fallback for a boss without its own riser; also headless `bossEvolve`. Fallback `bossRise`. |
+| `bossCinematic.burst`<br>`bossEvolve` | `sfx_boss_transform_burst` | sfx / boss | 1 | no | 2d | 90 | `match` | new | Fallback burst. Fallback `bossRoar`. |
+| `bossCinematic.slam`<br>`roundIntro.boss` | `sfx_boss_transform_slam` | sfx / boss | 1 | no | 2d | 90 | `match` | new | Fallback slam; also the deep impact under a boss intro sting. Fallback `bossSlam`. |
+| `ko.boss` | `sfx_boss_death` | sfx / boss | 1 | no | 3d | 95 | `match` | new | Fallback boss death. Fallback `bossSlam`. |
+| `volley.*` | `sfx_boss_volley_tell` | sfx / boss | 1 | no | 3d | 82 | `match` | new | Fallback for a volley without its own sound. |
+| `bossCinematicCue.whoosh` | `sfx_cine_whoosh` | sfx / boss | 2 | no | 2d | 88 | `match` | new | Shared cue: bazaar start and burst, tantrum burst. Scope `match` because two bosses use it. Fallback `carpetWhoosh`. |
+| `bossCinematicCue.thud` | `sfx_cine_thud` | sfx / boss | 2 | no | 2d | 88 | `match` | new | Shared cue: every style's slam. Fallback `pillarHit`. |
+| `director.boss_p3.bar` | `sfx_pulse_hit` | music | 1 | no | 2d | 60 | `match` | new | Fallback pulse for a boss without its own. Music-grid pulse in stage 3: one hit on every bar downbeat at −12 dB (SOUND_ARCHITECTURE §7.3). |
 
 ## Legacy keys: removed and merged
 
@@ -459,8 +546,23 @@ the first id listed. The legacy file stays the fallback until the new one exists
 | `breathRoar` | `sfx_reward_breath_start` |  |
 | `musicMenu` | `mus_menu` |  |
 | `musicBattle` | `mus_duel_moonlit` | also `mus_boss_*_base`, `mus_boss_*_intense` |
+| `bossRise` | `sfx_boss_transform_riser` | also `sfx_boss_<id>_transform_riser` |
+| `bossRoar` | `sfx_boss_transform_burst` | also `sfx_boss_<id>_transform_burst` |
+| `bossSlam` | `sfx_boss_transform_slam` | also `sfx_boss_<id>_transform_slam` |
 
 ## Left silent on purpose
 
 | Event / moment | Why |
 |---|---|
+| `bossStage` | Carries no moment of its own; `bossEvolve` / `bossCinematic` beats sound the change. |
+| `callout` (BLOCK, PERFECT!, DODGE, COVER, STUNNED...) | Each callout's source event already sounds; a second sound would double it. COVER uses `sfx_cover_hit` from the power hitting cover. |
+| `bossCinematic` `end` beat | The camera has already returned and `resume` played `sting_countdown_go`. |
+| Sprint start / stop | No event; footsteps get +2 dB while sprinting instead. |
+| Shield hold loop | The bubble lasts 0.8 s; `sfx_shield_up`'s hum tail covers it. |
+| Pressing a spell on cooldown | No event, and a sound per press would spam; the HUD sweep shows it. |
+| Victory pose / celebrate | `sting_victory` plays at the same time. |
+| Online `state`, `start`, `acceptEnd`, `rejoin` | Plain state changes; `found`, `peer`, `cancel` and `rematch` sound through `ui_match_found` / `ui_toast`. |
+| Boss and wizard voice barks, hurt grunts, story lines | No voice bus this pass; quips get `ui_quip_blip`. The HUD quip slots are ready for VO later. |
+| `grove` and `glacier` themes | Unused in shipping modes (URL flag only); no beds generated. |
+| Sliding cover outside the void arena | Only the `exchange` layout has movers; `sfx_boss_pumpdump_block_slide_loop` covers it. |
+| Ticket expiry by fire, distinct sound | `sfx_ticket_expire` + `sfx_wizard_burn` at −8 dB instead of a new id. |

@@ -116,7 +116,25 @@ export interface GameEvents {
    * A beat of a boss transformation cinematic (BossCinematic): it starts (the world freezes), the
    * boss rises, the old form bursts, he lands, the fight resumes. Audio and the HUD follow it.
    */
-  bossCinematic: { wizard: Wizard; boss: BossFighter; stage: number; beat: 'start' | 'burst' | 'slam' | 'count' | 'resume' | 'end' };
+  bossCinematic: {
+    wizard: Wizard;
+    boss: BossFighter;
+    stage: number;
+    /** `preburst`: the stage-3 pre-hit just before `burst` (BossCinematic, audio overhaul WP2). */
+    beat: 'start' | 'preburst' | 'burst' | 'slam' | 'count' | 'resume' | 'end';
+  };
+  /** A bolt fizzled out (range or lifetime ran out without a hit). Emitted by SimDriver (audio WP3). */
+  fizzle: { wizard: Wizard | null; pos: Vector3; spell: 'bolt' };
+  /** A wizard tried to cast the ultimate before it was charged. Emitted by SimDriver (audio WP3). */
+  notCharged: { wizard: Wizard };
+  /** A stun beam was drawn from `from` to `to` (at the sim's `beamEnd`). Emitted by SimDriver (audio WP3). */
+  beam: { wizard: Wizard; from: Vector3; to: Vector3 };
+  /** A spell was stopped by cover (the sim's `cover` event). Emitted by SimDriver (audio WP3). */
+  coverBlock: { pos: Vector3 };
+  /** A wizard was infected (the sim's `infected` event). Emitted by SimDriver (audio WP3). */
+  infected: { wizard: Wizard | null; pos: Vector3 };
+  /** A windup (`castStart`) ended without a `cast`: cancelled, stunned or interrupted. Emitted by SimDriver (audio WP3). */
+  castCancel: { wizard: Wizard; spell: SpellId };
   /** A boss's own transformation plays a sound cue (src/campaign/transformStyles.ts); `rate` scales its pitch. */
   bossCinematicCue: { wizard: Wizard; style: TransformStyleId; cue: CineCue; rate: number };
 }
