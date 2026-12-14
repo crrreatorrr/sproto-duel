@@ -25,14 +25,12 @@
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@metaverse/hub-sdk": "file:vendor/hub-sdk",
-    "howler": "^2.2.4",
     "three": "^0.186.1"
   },
   "devDependencies": {
     "@gltf-transform/cli": "^4.5.1",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
-    "@types/howler": "^2.2.13",
     "@types/node": "^26.6.5",
     "@types/three": "^0.186.0",
     "acorn": "8.15.0",

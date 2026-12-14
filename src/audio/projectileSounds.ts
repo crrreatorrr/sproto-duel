@@ -1,17 +1,255 @@
 /**
- * Projectile travel loops keyed by `netId`, flybys, Doppler and the ult wave emitter
- * (SOUND_ARCHITECTURE.md §6, §11.3). Owned by WP3. Phase-0 stub: exact exported signatures, no-ops.
+ * Projectile travel loops keyed by `netId`, flybys and the ult wave emitter
+ * (SOUND_ARCHITECTURE.md §6, §11.3). Owned by WP3.
+ *
+ * There are no spawn or despawn events: every frame `game.spells.pool.active` is diffed by `netId`
+ * (pooled objects are reused, so the key is never the object). Each live projectile gets a looping
+ * 3D voice whose `follow` getter reads a position this module copies from `p.group.position`; the
+ * getter returns null (and the voice is stopped with a short fade) as soon as the id leaves the pool.
+ * At most `MAX_TRAVEL_LOOPS` loops play, nearest to the listener first, re-ranked every few frames.
+ * Doppler and air absorption are the engine's (`spatial: 'projectile'`, spatial.ts).
  */
 import type { Game } from '../core/Game';
-import type { AudioEngine, SfxPort, SoundId } from './types';
+import { ONE } from '../sim-core/fixed';
+import type { Wizard } from '../wizard/Wizard';
+import { IDS as STAFF_SOUND_IDS, boltTravelId, skinTravelId } from './staffSounds';
+import type { AudioEngine, SfxPort, SoundId, VoiceHandle } from './types';
+
+export const BLAST_TRAVEL = 'sfx_blast_travel_loop';
+export const FLYBY = 'sfx_bolt_flyby';
+export const ULT_WAVE_LOOP = 'sfx_ult_wave_loop';
+
+/** Travel loops playing at once (nearest first). */
+export const MAX_TRAVEL_LOOPS = 8;
+/** Opponent-owned loops that ask for HRTF (nearest first). */
+export const HRTF_TRAVEL_LOOPS = 6;
+/** Frames between re-rankings when the set of projectiles did not change. */
+export const RERANK_FRAMES = 6;
+/** A flyby plays when an opponent projectile's distance to the listener starts rising after a minimum under this (m). */
+export const FLYBY_RADIUS = 2.5;
+/** Fades (ms): a projectile gone, one dropped by the cap, own loops fading in under the cast. */
+export const END_FADE_MS = 40;
+export const CULL_FADE_MS = 80;
+const OWN_FADE_IN_MS = 120;
+const ENEMY_FADE_IN_MS = 30;
+/** Own projectiles sit under their cast sound. */
+const OWN_TRAVEL_DB = -6;
+
+/** Shared ids (the `combat` scope); per-staff and per-skin loops are in the match and boss scopes. */
+export const PROJECTILE_SHARED_IDS: readonly SoundId[] = [BLAST_TRAVEL, FLYBY, ULT_WAVE_LOOP];
 
 /** Every sound id this module can request (coverage test, §10). */
-export const IDS: readonly SoundId[] = [];
+export const IDS: readonly SoundId[] = [
+  ...PROJECTILE_SHARED_IDS,
+  ...STAFF_SOUND_IDS.filter((id) => id.endsWith('_travel_loop') && id !== 'sfx_staff_momentum_trail_loop'),
+];
+
+/** Local seats count as "the player" (Local Versus has two). */
+export function isLocal(game: Game, w: Wizard | null | undefined): boolean {
+  if (!w) return false;
+  const seats = game.localSeats ?? [0];
+  for (let i = 0; i < seats.length; i++) if (game.wizards[seats[i]] === w) return true;
+  return false;
+}
+
+/** Minimal view of a pooled projectile (src/spells/Projectile.ts). */
+interface ProjectileView {
+  netId: number;
+  kind: 'bolt' | 'blast';
+  skin: string;
+  owner: Wizard;
+  caster: Wizard;
+  group: { position: { x: number; y: number; z: number } };
+}
+
+/** Which loop a projectile plays. */
+export function travelIdOf(p: Pick<ProjectileView, 'kind' | 'skin' | 'caster'>): SoundId {
+  if (p.skin && p.skin !== 'orb') return skinTravelId(p.skin as Parameters<typeof skinTravelId>[0]);
+  if (p.kind === 'blast') return BLAST_TRAVEL;
+  return boltTravelId(p.caster?.staff ?? null);
+}
+
+interface Track {
+  readonly netId: number;
+  readonly id: SoundId;
+  readonly pos: { x: number; y: number; z: number };
+  local: boolean;
+  /** Distance to the listener this frame and the last. */
+  d: number;
+  prevD: number;
+  flyby: boolean;
+  live: boolean;
+  seen: number;
+  voice: VoiceHandle | null;
+}
+
+interface WaveVoice {
+  readonly pos: { x: number; y: number; z: number };
+  live: boolean;
+  seen: number;
+  voice: VoiceHandle | null;
+}
 
 export class ProjectileVoices {
-  constructor(engine: AudioEngine, sfx: SfxPort, game: Game) {}
+  private readonly tracks = new Map<number, Track>();
+  private readonly waves = new Map<number, WaveVoice>();
+  private readonly order: Track[] = [];
+  private frameNo = 0;
+  private sinceRank = 0;
 
-  frame(dt: number): void {}
+  constructor(
+    private readonly engine: AudioEngine,
+    private readonly sfx: SfxPort,
+    private readonly game: Game,
+  ) {}
 
-  stopAll(): void {}
+  /** Live travel voices by netId (tests and debug). */
+  voiceOf(netId: number): VoiceHandle | null {
+    return this.tracks.get(netId)?.voice ?? null;
+  }
+
+  get trackCount(): number {
+    return this.tracks.size;
+  }
+
+  frame(_dt: number): void {
+    if (this.engine.paused) return;
+    if (this.engine.gameplayMuted) {
+      this.stopAll();
+      return;
+    }
+    const n = ++this.frameNo;
+    const L = this.engine.listener().pos;
+    let changed = false;
+    const active = (this.game.spells?.pool?.active ?? []) as unknown as readonly ProjectileView[];
+    for (let i = 0; i < active.length; i++) {
+      const p = active[i];
+      let t = this.tracks.get(p.netId);
+      if (!t) {
+        t = {
+          netId: p.netId, id: travelIdOf(p), pos: { x: 0, y: 0, z: 0 }, local: false,
+          d: Infinity, prevD: Infinity, flyby: false, live: true, seen: n, voice: null,
+        };
+        this.tracks.set(p.netId, t);
+        changed = true;
+      }
+      const g = p.group.position;
+      t.pos.x = g.x;
+      t.pos.y = g.y;
+      t.pos.z = g.z;
+      t.seen = n;
+      // The owner changes on a reflect: the loop keeps going, the flyby test follows the new owner.
+      t.local = isLocal(this.game, p.owner);
+      t.prevD = t.d;
+      t.d = Math.hypot(g.x - L.x, g.y - L.y, g.z - L.z);
+      if (!t.local && !t.flyby && t.prevD < FLYBY_RADIUS && t.d > t.prevD) {
+        t.flyby = true;
+        this.sfx.play(FLYBY, {
+          pos: { x: g.x, y: g.y, z: g.z }, spatial: 'projectile', group: 'enemy', hrtf: true,
+        });
+      }
+    }
+    for (const t of this.tracks.values()) {
+      if (t.seen === n) continue;
+      t.live = false;
+      t.voice?.stop(END_FADE_MS);
+      t.voice = null;
+      this.tracks.delete(t.netId);
+      changed = true;
+    }
+    if (changed || ++this.sinceRank >= RERANK_FRAMES) this.rank();
+    this.frameWaves(n, L);
+  }
+
+  /** Keep the nearest MAX_TRAVEL_LOOPS voiced; fade the rest out. */
+  private rank(): void {
+    this.sinceRank = 0;
+    const order = this.order;
+    order.length = 0;
+    for (const t of this.tracks.values()) order.push(t);
+    order.sort((a, b) => a.d - b.d);
+    let enemies = 0;
+    for (let i = 0; i < order.length; i++) {
+      const t = order[i];
+      const hrtf = !t.local && enemies++ < HRTF_TRAVEL_LOOPS;
+      if (i < MAX_TRAVEL_LOOPS) {
+        if (!t.voice || !t.voice.alive) t.voice = this.start(t, hrtf);
+      } else if (t.voice) {
+        t.voice.stop(CULL_FADE_MS);
+        t.voice = null;
+      }
+    }
+  }
+
+  private start(t: Track, hrtf: boolean): VoiceHandle | null {
+    return this.sfx.play(t.id, {
+      pos: { x: t.pos.x, y: t.pos.y, z: t.pos.z },
+      follow: () => (t.live ? t.pos : null),
+      spatial: 'projectile',
+      group: t.local ? 'player' : 'enemy',
+      loop: true,
+      gainDb: t.local ? OWN_TRAVEL_DB : 0,
+      fadeInMs: t.local ? OWN_FADE_IN_MS : ENEMY_FADE_IN_MS,
+      hrtf,
+    });
+  }
+
+  /** Ultimate waves: one loop each at the point of the expanding ring nearest the listener. */
+  private frameWaves(n: number, L: { x: number; y: number; z: number }): void {
+    const sim = this.game.sim;
+    const list = sim?.world?.spells?.waves ?? [];
+    for (let i = 0; i < list.length; i++) {
+      const wv = list[i];
+      let v = this.waves.get(wv.id);
+      const cx = wv.x / ONE, cz = wv.z / ONE, r = wv.radius / ONE;
+      let dx = L.x - cx, dz = L.z - cz;
+      const len = Math.hypot(dx, dz);
+      if (len < 1e-3) {
+        dx = 1;
+        dz = 0;
+      } else {
+        dx /= len;
+        dz /= len;
+      }
+      if (!v) {
+        v = { pos: { x: 0, y: 0.5, z: 0 }, live: true, seen: n, voice: null };
+        this.waves.set(wv.id, v);
+      }
+      v.pos.x = cx + dx * r;
+      v.pos.z = cz + dz * r;
+      v.seen = n;
+      if (!v.voice) {
+        const owner = sim?.seats?.[wv.owner.index] ?? null;
+        const w = v;
+        v.voice = this.sfx.play(ULT_WAVE_LOOP, {
+          pos: { x: v.pos.x, y: v.pos.y, z: v.pos.z },
+          follow: () => (w.live ? w.pos : null),
+          spatial: 'combat',
+          group: isLocal(this.game, owner) ? 'player' : 'enemy',
+          loop: true,
+          fadeInMs: 60,
+        });
+      }
+    }
+    for (const [id, v] of this.waves) {
+      if (v.seen === n) continue;
+      v.live = false;
+      v.voice?.stop(150);
+      this.waves.delete(id);
+    }
+  }
+
+  stopAll(): void {
+    for (const t of this.tracks.values()) {
+      t.live = false;
+      t.voice?.stop(END_FADE_MS);
+    }
+    this.tracks.clear();
+    for (const v of this.waves.values()) {
+      v.live = false;
+      v.voice?.stop(END_FADE_MS);
+    }
+    this.waves.clear();
+    this.order.length = 0;
+  }
 }

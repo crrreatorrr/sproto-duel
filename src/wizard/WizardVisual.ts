@@ -336,6 +336,14 @@ export class WizardVisual {
   /** 0..1 blend toward the cast / blink emissive peak. */
   private staffCast = 0;
 
+  /**
+   * Footsteps taken so far (read-only; audio diffs it per frame): the rigged look's foot contacts, or
+   * one per half cycle of the procedural stride.
+   */
+  get stepCount(): number {
+    return this.animator ? this.animator.stepCount : Math.floor(this.stepPhase / Math.PI);
+  }
+
   constructor(public team: TeamPalette, model: ModelInstance | null, modelSpec: ModelAsset) {
     this.root.add(this.pivot);
     this.pivot.position.y = 0.9;

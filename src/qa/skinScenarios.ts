@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG, type TeamPalette } from '../config';
 import type { App } from '../App';
-import { SOUNDS, type SoundKey } from '../assets/manifest';
-import { skinSound } from '../audio/AudioManager';
+import soundManifest from '../audio/sound_manifest.json';
+import { boltCastId, skinSound } from '../audio/staffSounds';
 import { BOSSES, bossFighters, type BossDef } from '../campaign/levels';
 import { events, type GameEvents } from '../core/events';
 import type { Game } from '../core/Game';
@@ -326,18 +326,21 @@ export function registerSkinScenarios(qa: QAHarness, game: Game, app: App): void
   });
 
   qa.add('skins.launch_sounds_and_cues', (c) => {
-    for (const skin of OBJECT_SKINS) c.expect(skinSound(skin) in SOUNDS, `${skin}: no sound`);
+    // Every launch id is a manifest sound (SOUND_ARCHITECTURE.md §10).
+    const known = new Set(soundManifest.sounds.map((s) => s.id));
+    for (const skin of OBJECT_SKINS) c.expect(known.has(skinSound(skin)), `${skin}: ${skinSound(skin)} is not in the sound manifest`);
     const audio = app.audio;
-    const played: SoundKey[] = [];
+    // The bindings play through the facade's late-bound `play`, so this patch sees every id they request.
+    const played: string[] = [];
     const realPlay = audio.play;
     const realMuted = audio.gameplayMuted;
     const fx = game.fx;
     const realFlash = fx.muzzleFlash;
     let flashes = 0;
-    audio.play = (key: SoundKey) => {
+    audio.play = ((key: string) => {
       played.push(key);
       return null;
-    };
+    }) as typeof audio.play;
     audio.gameplayMuted = false;
     fx.muzzleFlash = function (...args: Parameters<typeof realFlash>) {
       flashes++;
@@ -347,18 +350,20 @@ export function registerSkinScenarios(qa: QAHarness, game: Game, app: App): void
       withBoss(byName('agent'), () => {
         c.setup();
         cast(c, game, game.enemy, 'bolt');
-        c.expect(played.includes('gunshot') && !played.includes('boltCast'), `agent bolt played ${played}`);
+        const staffCast = (id: string) => /^sfx_staff_.+_cast$/.test(id) || id.startsWith('sfx_bolt_cast_');
+        c.expect(played.includes(skinSound('bullet')) && !played.some(staffCast), `agent bolt played ${played}`);
         c.expect(flashes === 1, `${flashes} muzzle flashes for one bullet`);
         played.length = 0;
         cast(c, game, game.player, 'bolt');
-        c.expect(played.includes('boltCast') && !played.includes('gunshot'), `player bolt played ${played}`);
+        const own = boltCastId(game.player.staff);
+        c.expect(played.includes(own) && !played.includes(skinSound('bullet')), `player bolt played ${played}, wanted ${own}`);
         c.expect(flashes === 1, 'player orb made a gun flash');
       });
       withBoss(byName('obama'), () => {
         c.setup();
         played.length = 0;
         const pig = cast(c, game, game.enemy, 'blast')!;
-        c.expect(played.includes('pigOink') && !played.includes('blastCast'), `pig blast played ${played}`);
+        c.expect(played.includes(skinSound('pig')) && !played.includes('sfx_blast_cast'), `pig blast played ${played}`);
         // The pig bursts in a pink puff.
         const smoke = fx.smoke.alive;
         game.spells.pool.release(pig);

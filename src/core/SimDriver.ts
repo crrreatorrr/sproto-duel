@@ -49,6 +49,9 @@ export class SimDriver {
   private readonly waves = new Map<number, NonNullable<ReturnType<Game['spells']['spellFx']['wave']>>>();
   /** Sim tick of the last state applied. */
   applied = 0;
+  /** Each seat's windup before the last apply, and which seats cast this tick (castCancel, audio WP3). */
+  private readonly prevCast: (SpellId | null)[] = [];
+  private readonly castNow: boolean[] = [];
 
   constructor(
     private readonly game: Game,
@@ -128,7 +131,10 @@ export class SimDriver {
   private apply(): void {
     const g = this.game;
     const sw = this.world;
-    sw.wizards.forEach((s, i) => applyWizard(this.seats[i], s));
+    sw.wizards.forEach((s, i) => {
+      this.prevCast[i] = this.seats[i].cast?.spell ?? null;
+      applyWizard(this.seats[i], s);
+    });
     // Projectiles by id.
     const pool = g.spells.pool;
     const want = new Map<number, (typeof sw.spells.active)[number]>();
@@ -239,7 +245,19 @@ export class SimDriver {
   }
 
   private present(): void {
-    for (const e of this.world.events.take()) this.event(e);
+    const casted = this.castNow;
+    casted.length = 0;
+    for (const e of this.world.events.take()) {
+      if (e.type === 'cast' && e.w >= 0) casted[e.w] = true;
+      this.event(e);
+    }
+    // A windup that vanished without its cast (stunned, dodged, shielded, round over): audio stops its charge.
+    for (let i = 0; i < this.world.wizards.length; i++) {
+      const prev = this.prevCast[i];
+      const w = this.seats[i];
+      if (!prev || !w || casted[i] || w.cast?.spell === prev) continue;
+      events.emit('castCancel', { wizard: w, spell: prev });
+    }
   }
 
   private event(e: SimEvent): void {
@@ -307,6 +325,7 @@ export class SimDriver {
       }
       case 'fizzle':
         fx.impact(pos, null, w ? w.team.spell : 0xffffff, 0.4);
+        emit('fizzle', { wizard: w, pos, spell: 'bolt' });
         break;
       case 'explosion': {
         const radius = q(e.n);
@@ -349,7 +368,10 @@ export class SimDriver {
         break;
       }
       case 'beamEnd':
-        if (this.beamCaster) g.spells.spellFx.beam(this.beamFrom, pos, this.beamCaster.team.stun, S.stun.beamVisualTime);
+        if (this.beamCaster) {
+          g.spells.spellFx.beam(this.beamFrom, pos, this.beamCaster.team.stun, S.stun.beamVisualTime);
+          emit('beam', { wizard: this.beamCaster, from: this.beamFrom.clone(), to: pos });
+        }
         break;
       case 'dodge':
         if (w) emit('dodge', { wizard: w });
@@ -369,6 +391,7 @@ export class SimDriver {
         break;
       case 'cover':
         callout('COVER', 'info', pos);
+        emit('coverBlock', { pos });
         break;
       case 'jump':
         if (w) emit('jump', { wizard: w, pos: w.pos });
@@ -403,6 +426,7 @@ export class SimDriver {
         break;
       case 'notCharged':
         callout('NOT CHARGED', 'info');
+        if (w) emit('notCharged', { wizard: w });
         break;
       case 'ultWave':
         if (w) emit('ultWave', { wizard: w, pos });
@@ -485,6 +509,7 @@ export class SimDriver {
         break;
       case 'infected':
         callout('INFECTED', 'stun', pos);
+        emit('infected', { wizard: w, pos });
         break;
       case 'callout':
         callout(e.s, e.s === 'BLOCK' ? 'block' : e.s === 'NOT LEARNED' ? 'info' : e.s === 'RAMMED!' ? 'perfect' : 'spell', pos);
