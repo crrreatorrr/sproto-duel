@@ -120,6 +120,17 @@ function devFlag(): boolean {
 }
 
 interface Playing { id: SoundId; h: TrackHandle; baseDb: number }
+/**
+ * A track the director asked for that the engine could not start yet (not decoded: the call kicks
+ * off a lazy load). Retried from `update()` until it plays or the state moves on. `t0` is where its
+ * bar 0 should have been, so a late start joins that grid on the next bar instead of restarting.
+ */
+interface Wanted { id: SoundId; baseDb: number; fadeMs: number; when?: number; t0: number; reason: string; nextTry: number }
+interface StingRetry { id: SoundId; o: StingOpts; deadline: number; nextTry: number }
+interface StingOpts { when?: number; duck?: boolean; gainDb?: number }
+
+/** Retry cadence for a wanted track, its fade when it joins late, and how long a stinger stays relevant. */
+const RETRY = { trackEvery: 0.15, lateFadeMs: 150, stingEvery: 0.05, stingWindow: 0.3 } as const;
 interface Pending { at: number; tag: string; fn: () => void }
 interface PulseState { id: SoundId; unit: 'bar' | 'beat'; next: number; p: Processing }
 interface TransformState { rises: boolean; newStage: number; fighter: BossMusicId; startedAt: number }
@@ -151,6 +162,8 @@ class Director implements MusicDirectorDev {
   private riser: VoiceHandle | null = null;
   private transform: TransformState | null = null;
   private lowLoop: VoiceHandle | null = null;
+  private wanted: Wanted | null = null;
+  private stingRetries: StingRetry[] = [];
   private readonly debug = consoleFlag();
 
   constructor(private readonly engine: AudioEngine, private readonly host: DirectorHost, on: BusOn) {
@@ -327,6 +340,8 @@ class Director implements MusicDirectorDev {
   update(_dt: number): void {
     const now = this.engine.now();
     this.runPending(now);
+    this.retryTrack(now);
+    this.retryStings(now);
     this.pumpPulses(now);
     this.pollHealth();
     if (this.cur && !this.cur.h.alive && this.cur.h.endTime <= now) this.cur = null;
@@ -383,8 +398,8 @@ class Director implements MusicDirectorDev {
       return;
     }
     const fresh = !this.cur || !this.cur.h.alive;
-    if (fresh) this.startDownbeat(MUSIC.duel, 0, 'roundStart');
     this.setState(this.finalRound ? 'duel_final_round' : 'duel', 'roundStart');
+    if (fresh) this.startDownbeat(MUSIC.duel, 0, 'roundStart');
     this.applyProcessing(this.desiredProcessing(), fresh ? undefined : this.nextBar());
   }
 
@@ -774,6 +789,7 @@ class Director implements MusicDirectorDev {
   }
 
   private setTrackGain(db: number, rampMs: number): void {
+    if (this.wanted && !this.cur) this.wanted.baseDb = db;
     if (!this.cur) return;
     this.cur.baseDb = db;
     this.cur.h.setGainDb(db + PROCESSING[this.proc].gainDb, rampMs);
@@ -786,7 +802,8 @@ class Director implements MusicDirectorDev {
     this.setPulse(null);
     const h = this.engine.playTrack(id, { when: o.when, gainDb: baseDb + (o.gainDb ?? 0), fadeInMs: fadeMs });
     this.cur = h ? { id, h, baseDb } : null;
-    this.pushLog(this.st, `track ${id}`);
+    this.want(h ? null : { id, baseDb, fadeMs, when: o.when, t0: o.when ?? this.engine.now(), reason: `track ${id}` });
+    this.pushLog(this.st, h ? `track ${id}` : `track ${id} (waiting to load)`);
   }
 
   /** A new start that follows a game beat defines the downbeat: bar 0 (or `bars` in) now (§7.1). */
@@ -798,10 +815,61 @@ class Director implements MusicDirectorDev {
     const offset = bars > 0 && m ? bars * m.beatsPerBar * (60 / m.bpm) : 0;
     const h = this.engine.playTrack(id, { offset, gainDb, fadeInMs: DIRECTOR.downbeatFadeMs });
     this.cur = h ? { id, h, baseDb: 0 } : null;
-    this.pushLog(this.st, `${reason}: track ${id}`);
+    this.want(h ? null : { id, baseDb: 0, fadeMs: DIRECTOR.downbeatFadeMs, t0: this.engine.now() - offset, reason });
+    this.pushLog(this.st, h ? `${reason}: track ${id}` : `${reason}: track ${id} (waiting to load)`);
+  }
+
+  private want(w: Omit<Wanted, 'nextTry'> | null): void {
+    this.wanted = w ? { ...w, nextTry: this.engine.now() + RETRY.trackEvery } : null;
+  }
+
+  /**
+   * Starts the wanted track once the engine can play it. Late: on the next bar of the grid it
+   * should have had (offset to match), with a short fade; no grid: now, with its own fade.
+   */
+  private retryTrack(now: number): void {
+    const w = this.wanted;
+    if (!w || this.cur || now < w.nextTry) return;
+    w.nextTry = now + RETRY.trackEvery;
+    const m = this.engine.meta(w.id) ?? MUSIC_META[w.id] ?? null;
+    let when: number | undefined;
+    let offset = 0;
+    let fadeInMs = w.fadeMs;
+    if (w.when !== undefined && w.when > now + 0.02) {
+      when = w.when;
+      offset = Math.max(0, w.when - w.t0);
+    } else if (m && m.bpm > 0) {
+      const bar = (60 / m.bpm) * m.beatsPerBar;
+      when = w.t0 + Math.ceil((now + 0.05 - w.t0) / bar) * bar;
+      offset = m.loopSeconds > 0 ? (when - w.t0) % m.loopSeconds : 0;
+      fadeInMs = RETRY.lateFadeMs;
+    }
+    const h = this.engine.playTrack(w.id, { when, offset, gainDb: w.baseDb + PROCESSING[this.proc].gainDb, fadeInMs });
+    if (!h) return;
+    this.wanted = null;
+    this.cur = { id: w.id, h, baseDb: w.baseDb };
+    this.pushLog(this.st, `${w.reason} (late start)`);
+    this.setPulse(PROCESSING[this.proc], when);
+  }
+
+  private retryStings(now: number): void {
+    if (!this.stingRetries.length) return;
+    const keep: StingRetry[] = [];
+    for (const r of this.stingRetries) {
+      if (now > r.deadline) continue; // no longer relevant: dropped
+      if (now < r.nextTry) {
+        keep.push(r);
+        continue;
+      }
+      r.nextTry = now + RETRY.stingEvery;
+      const when = r.o.when !== undefined && r.o.when > now ? r.o.when : undefined;
+      if (!this.playSting(r.id, { ...r.o, when })) keep.push(r);
+    }
+    this.stingRetries = keep;
   }
 
   private stopTrack(fadeMs: number, at?: number): void {
+    this.wanted = null;
     if (!this.cur) return;
     this.cur.h.stop(fadeMs, at);
     this.cur = null;
@@ -810,7 +878,17 @@ class Director implements MusicDirectorDev {
   }
 
   /** A stinger on the music bus, ducking the track for its length (§3 `sting`). */
-  private sting(id: SoundId, o: { when?: number; duck?: boolean; gainDb?: number } = {}): VoiceHandle | null {
+  private sting(id: SoundId, o: StingOpts = {}): VoiceHandle | null {
+    const h = this.playSting(id, o);
+    if (!h) {
+      // Not decoded yet: worth a retry only while it still lines up with its moment.
+      const now = this.engine.now();
+      this.stingRetries.push({ id, o, deadline: (o.when ?? now) + RETRY.stingWindow, nextTry: now + RETRY.stingEvery });
+    }
+    return h;
+  }
+
+  private playSting(id: SoundId, o: StingOpts): VoiceHandle | null {
     const S = DIRECTOR.sting;
     const h = this.engine.play(id, { bus: 'musicSting', exactPitch: true, noGainJitter: true, when: o.when, gainDb: o.gainDb });
     if (h) this.lastSting = h;
@@ -843,6 +921,7 @@ class Director implements MusicDirectorDev {
   /** Leaving the match (a screen change or stop): modifiers, transient ducks and match flags go. */
   private leaveMatch(reason: string): void {
     this.cancelPending();
+    this.stingRetries.length = 0;
     this.inMatch = false;
     this.clearLowHealth(reason);
     this.clearUrgency(reason);
@@ -893,6 +972,8 @@ class Director implements MusicDirectorDev {
   }
 
   private setState(to: DirectorState, reason: string): void {
+    // A new state cancels a track still waiting to load (the transition asks for its own).
+    if (to !== this.st) this.wanted = null;
     this.pushLog(to, reason);
   }
 

@@ -550,6 +550,79 @@ describe('music director: screens', () => {
   });
 });
 
+describe('music director: files still loading', () => {
+  const started = (t: ReturnType<typeof setup>, id: string) => t.engine.playsOf(id).filter((p) => p.handle);
+
+  it('retries a boss theme that was not decoded at roundStart and joins its grid on a later bar', () => {
+    const t = setup();
+    const base = 'mus_boss_sahil_base';
+    t.engine.refuse.add(base);
+    const at = intoBossFight(t, SAHIL);
+    expect(t.d.state).toBe('boss_p1');
+    expect(started(t, base)).toHaveLength(0);
+    t.run(1);
+    expect(started(t, base)).toHaveLength(0);
+    t.engine.refuse.delete(base);
+    t.run(0.3);
+    const [late] = started(t, base);
+    expect(late).toBeDefined();
+    const track = late.handle as FakeTrack;
+    const bar = (60 / MUSIC_META[base].bpm) * MUSIC_META[base].beatsPerBar;
+    // Bar 0 stays where "Duel!" put it: the track enters on a later bar line, offset to match, with a short fade.
+    expect(track.t0).toBeCloseTo(at);
+    expect(((track.startTime - at) / bar) % 1).toBeCloseTo(0);
+    expect(track.startTime).toBeGreaterThan(at + 1);
+    expect(track.trackOpts.fadeInMs).toBe(150);
+    expect(t.d.trackId).toBe(base);
+    t.run(2);
+    expect(started(t, base)).toHaveLength(1);
+  });
+
+  it('a state change cancels a track still waiting to load', () => {
+    const t = setup();
+    t.h.single = false;
+    t.h.roundsToWin = 2;
+    t.d.screen('menu');
+    t.run(1);
+    t.d.matchBegin({ mode: 'quick', boss: null, staffs: [] });
+    t.run(5);
+    t.engine.refuse.add('mus_duel_moonlit');
+    t.emit('roundStart', { round: 1 });
+    t.run(0.5);
+    expect(started(t, 'mus_duel_moonlit')).toHaveLength(0);
+    t.d.screen('menu');
+    t.engine.refuse.delete('mus_duel_moonlit');
+    t.run(2);
+    expect(started(t, 'mus_duel_moonlit')).toHaveLength(0);
+    expect(t.d.trackId).toBe('mus_menu');
+  });
+
+  it('retries a stinger for 0.3 s, then drops it', () => {
+    const t = setup();
+    t.h.single = false;
+    t.h.roundsToWin = 2;
+    t.d.screen('menu');
+    t.run(1);
+    t.d.matchBegin({ mode: 'quick', boss: null, staffs: [] });
+    t.run(5);
+    t.emit('roundStart', { round: 1 });
+    t.run(2);
+    t.engine.refuse.add('sting_round_intro');
+    t.emit('roundIntro', { round: 2 });
+    t.run(0.15);
+    t.engine.refuse.delete('sting_round_intro');
+    t.run(0.1);
+    expect(started(t, 'sting_round_intro')).toHaveLength(1);
+
+    t.engine.refuse.add('sting_round_intro');
+    t.emit('roundIntro', { round: 3 });
+    t.run(0.4);
+    t.engine.refuse.delete('sting_round_intro');
+    t.run(0.5);
+    expect(started(t, 'sting_round_intro')).toHaveLength(1);
+  });
+});
+
 describe('director ids', () => {
   it('every id the director exports is in the manifest', () => {
     for (const id of [...IDS, ...STING_IDS, ...GAUNTLET_IDS]) expect(MANIFEST.has(id), id).toBe(true);
