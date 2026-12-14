@@ -2,7 +2,7 @@
 
 Branch `claude/audio-immersive-sound-82ea69` (not pushed). ElevenLabs flow `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio").
 Status at 2026-12-14 (second pass): the engine, director and every binding are built, hardened to AUDIO_SPEC §9 and tested.
-The music base themes are real, and 23 SFX plus 3 shared-pack sounds are delivered. The other 426 SFX nodes are queued on
+The music base themes are real, and 23 SFX plus 3 shared-pack sounds are delivered. The other 423 SFX nodes are queued on
 the flow. Generation is **paused**: the account keeps hitting ElevenLabs' daily Flows limit, and the orchestrator now hands
 out the allowance one game at a time. The intense themes still need the user's OK.
 
@@ -11,7 +11,7 @@ out the allowance one game at a time. The intense themes still need the user's O
 | Item | Count |
 |---|---|
 | Sound ids in `src/audio/sound_manifest.json` | 325: 262 SFX, 22 UI, 23 stingers, 12 music loops, 6 ambience |
-| Prompt entries in `docs/audio/prompts.json` (variants included) | 449, estimated at 1,626 credits; all 449 nodes are built on the flow. 23 have run; 426 are queued in priority order (`sfx_wizard_low_health_loop`, `sfx_boss_transform_riser` and `sfx_boss_transform_burst` are covered by the shared pack and dropped from the queue) |
+| Prompt entries in `docs/audio/prompts.json` (variants included) | 449, estimated at 1,626 credits; all 449 nodes are built on the flow. 23 have run; 423 are queued in priority order (`sfx_wizard_low_health_loop`, `sfx_boss_transform_riser` and `sfx_boss_transform_burst` are covered by the shared pack and dropped from the queue) |
 | Real music delivered (`public/assets/audio/music/`, Opus + AAC) | 7 loops: `mus_menu`, `mus_duel_moonlit`, and base themes for sahil, pumpdump, broccoli, agent, tinubu. All pass `process-audio.mjs --check --loop` (−16 LUFS, peak ≤ −1.1 dBTP, whole bars) |
 | Intense boss themes | 5 nodes built and wired to their base theme as a style reference; not generated (awaiting the user's OK, about 2,722 credits) |
 | Generated SFX delivered (`public/assets/audio/sfx/`) | 23: bolt impacts (wizard, cover, fizzle, timeout), blast (windup, cast, travel loop, explode), shield (up, block, heavy, beam, perfect, reflect, expire), stun (windup, beam, hit, beam end, recover), ult (windup, release, ready). Ids with several variants have `_01` only so far |
@@ -144,7 +144,7 @@ browser fetches only one of the two.
 ## Credits (from the ledger)
 
 7,907 of 15,799 spent: 7,874 on the 14 base music takes (7 themes × 2 takes) and 33 on 23 SFX. The shared pack's 28 credits
-are logged under `phase0`. Still to spend: the 426 queued SFX nodes (estimated at about 1,600) and the intense themes (about
+are logged under `phase0`. Still to spend: the 423 queued SFX nodes (estimated at about 1,600) and the intense themes (about
 2,722 if the user approves).
 
 ## Replaced placeholder files
@@ -165,7 +165,7 @@ veggieCrunch, victory (all `.mp3`).
 ## Left undone
 
 1. **Generate the rest of the SFX.**
-   - Run the 426 queued nodes when the orchestrator gives this game its turn, in batches of 5 with a ledger check before
+   - Run the 423 queued nodes when the orchestrator gives this game its turn, in batches of 5 with a ledger check before
      each batch. The queue is in priority order: spells and ult, projectiles, stingers, staffs, UI, movement, rewards,
      bosses, arena, ambience, with every first variant before the extra variants.
    - Process each take with `process-audio.mjs` (loops with `--loop`) into `public/assets/audio/{sfx,ui,ambience,music}/`.

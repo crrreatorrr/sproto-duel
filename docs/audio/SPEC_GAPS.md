@@ -152,7 +152,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 6. Own bolt impacts for sproto, momentum and fighter (manifest ids and `OWN_IMPACT`), if wanted.
 
 **Needs generated files**
-1. The 426 SFX nodes still paused (every remaining SFX, UI, stinger and ambience id), then `apply-sources.mjs` and asset
+1. The 423 SFX nodes still paused (every remaining SFX, UI, stinger and ambience id), then `apply-sources.mjs` and asset
    QA. Each id that lands must leave `SILENT_ALLOWED`.
 2. The 5 intense boss themes (user approval).
 3. The intro impact (`sfx_boss_transform_slam`), from the shared pack or our own queue.
