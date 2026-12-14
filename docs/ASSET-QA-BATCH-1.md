@@ -153,7 +153,7 @@ are loaded only when the rigged file is missing, and they would now show empty f
 | `npm run check:assets` | pass (exit 0) |
 | `npm run build` (prod-debug check, server-sim build) | pass |
 | `npm run check:server-sim` | pass |
-| `npm test` | Full suite under heavy load (load average 150-330): 3-5 tests timed out, and a different set each run. Those files on their own (`onlineSession`, `bundle`, `replay`) pass 65/65, and after the bundle rebuild 37/37. |
+| `npm test` | pass: 67 files, 501 tests. An earlier run under heavy load (load average 150-330) had 3-5 timeouts, a different set each run. The re-run at a load average of about 50 is fully green. |
 | Lint | the repo has no lint script |
 | Browser QA (dev server, `__duel.qa.runAll`) | muzzles 9/9, anim 10/10, visual 1/1, pillar 2/2, arena 10/10, feel 1/1, stages 15/15, duo 13/13, skins 10/10, wizard 2/2, stun 3/3. Campaign 15/16: `campaign.ladder_escalates` (a Broccoli Head DPS sample) failed once and passed when re-run, so it is flaky and not touched by this batch. |
 
