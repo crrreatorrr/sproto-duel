@@ -9,7 +9,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 - **Partly built:** some of it is in the code.
 - **Not built:** no code for it.
 - **Waiting on generation:** the code is done and the sound files are not. 23 of the 449 SFX nodes on flow
-  `KajBrTVZhK3MS5fJBaHF` are generated and delivered; the other 426 are paused (daily Flows limit). The 5 intense boss
+  `KajBrTVZhK3MS5fJBaHF` are generated and delivered; the other 423 are queued (daily Flows limit). The 5 intense boss
   themes are waiting on the user's OK. Today 33 ids have real files (7 music, 23 SFX, 3 shared-pack), 194 play a legacy
   placeholder and 98 are silent (93 SFX and stingers plus the 5 intense themes), each listed with a reason in
   `coverage.test.ts` `SILENT_ALLOWED`.
@@ -108,7 +108,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | B. Architecture → `SOUND_ARCHITECTURE.md` | Built | Rewritten to match the code |
 | C. Sound map + manifest covering movement, attacks, hits, deaths, abilities, pickups, UI, animation-synced, ambience, boss sounds, music, stingers | Built | `SOUND_MAP.md`, `sound_manifest.json` (325 ids) |
 | D. Prompts → `prompts.json` | Built | 449 SFX prompts + music prompts |
-| E. Generate and process | Waiting on generation | Music base themes done; 23 SFX delivered, 426 paused; intense themes await approval |
+| E. Generate and process | Waiting on generation | Music base themes done; 23 SFX delivered, 423 queued; intense themes await approval |
 | F. Implement | Built | See SOUND_ARCHITECTURE.md |
 | G. Test | Partly built | See §8 rows above |
 | Report | Built | `docs/audio/REPORT.md` |
