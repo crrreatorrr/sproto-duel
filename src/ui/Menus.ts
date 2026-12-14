@@ -17,6 +17,7 @@ import { STAGE_COUNT, stageAttackSummary } from '../campaign/BossStages';
 import { ARENA_NAMES, BOSSES, bossDisplayName, type BossDef, type BossFighter } from '../campaign/levels';
 import { bossPortraitHtml, bossStyleVars } from '../campaign/portrait';
 import { ticketChipLabel, ticketChipText } from './ticketChip';
+import type { MenuCue } from '../audio/uiSounds';
 
 /**
  * Room code alphabet and length for typing a code with a controller (MenuNav's pad text entry).
@@ -30,9 +31,22 @@ export interface Settings {
   /** Multiplier on CONFIG.camera.sensitivity. */
   sensitivity: number;
   invertY: boolean;
+  /**
+   * Volume slider positions, 0..1. The audio facade squares them into gain (`sliderGain`, v²), so
+   * half way is −12 dB. Ambience and Interface scale within Effects.
+   */
   master: number;
   music: number;
   sfx: number;
+  ambience: number;
+  ui: number;
+  /** Every sound off (Settings → Audio and the pause sheet). The sliders keep their values. */
+  mute: boolean;
+  /**
+   * How the volume sliders map to gain: 2 = squared. Saves without it were linear and are
+   * converted on load (√v keeps each saved level as loud as it was).
+   */
+  volumeCurve: number;
   bloom: boolean;
   shadows: boolean;
   /** Controller: multiplier on CONFIG.gamepad.sensitivity. */
@@ -54,13 +68,26 @@ const DIFFICULTY_BLURB: Record<Difficulty, string> = {
 
 const STORAGE_KEY = 'arcane-duel-settings';
 
-type NumericSetting = 'sensitivity' | 'master' | 'music' | 'sfx' | 'padSensitivity' | 'aimAssist';
+type NumericSetting = 'sensitivity' | 'master' | 'music' | 'sfx' | 'ambience' | 'ui' | 'padSensitivity' | 'aimAssist';
+
+/** The volume sliders (Settings → Audio). */
+const VOLUME_KEYS = ['master', 'music', 'sfx', 'ambience', 'ui'] as const;
+/** `Settings.volumeCurve` of today's saves: squared sliders. */
+const VOLUME_CURVE = 2;
+
+/**
+ * Default slider position for a linear default gain (CONFIG.audio, unchanged since the sliders
+ * were linear): √g on the 5 % grid, so a fresh install sounds as before.
+ */
+const volumeDefault = (gain: number): number => Math.round(Math.sqrt(Math.max(0, Math.min(1, gain))) * 20) / 20;
 
 /** The Settings sliders' ranges. A saved number outside one is clamped into it. */
 const SLIDERS: Record<NumericSetting, { min: number; max: number; step: number }> = {
   master: { min: 0, max: 1, step: 0.05 },
   music: { min: 0, max: 1, step: 0.05 },
   sfx: { min: 0, max: 1, step: 0.05 },
+  ambience: { min: 0, max: 1, step: 0.05 },
+  ui: { min: 0, max: 1, step: 0.05 },
   sensitivity: { min: 0.3, max: 2.5, step: 0.05 },
   padSensitivity: { min: 0.3, max: 2.5, step: 0.05 },
   aimAssist: { min: 0, max: 1.5, step: 0.05 },
@@ -72,7 +99,7 @@ const SLIDERS: Record<NumericSetting, { min: number; max: number; step: number }
  * key the game doesn't know, falls back to the default. A wrong-typed `sensitivity` used to reach
  * the camera as NaN (QA DUEL-006: black screen, no movement).
  */
-function sanitizeSettings(saved: unknown, defaults: Settings): Settings {
+export function sanitizeSettings(saved: unknown, defaults: Settings): Settings {
   const out: Settings = { ...defaults };
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return out;
   const src = saved as Record<string, unknown>;
@@ -88,6 +115,14 @@ function sanitizeSettings(saved: unknown, defaults: Settings): Settings {
       set[key] = range ? Math.min(range.max, Math.max(range.min, value)) : value;
     }
   }
+  // Volumes saved before the squared sliders were linear gains: √v keeps each as loud as it was.
+  if (src.volumeCurve !== VOLUME_CURVE) {
+    for (const key of VOLUME_KEYS) {
+      const value = src[key];
+      if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.sqrt(out[key]);
+    }
+  }
+  out.volumeCurve = VOLUME_CURVE;
   // A legacy `practiceDone` rides along untouched: the campaign's device copy still reads it from
   // this key (campaign/progress.ts readLegacyProgress), and saveSettings writes the object back.
   if (src.practiceDone === true) set.practiceDone = true;
@@ -98,9 +133,13 @@ export function loadSettings(): Settings {
   const defaults: Settings = {
     sensitivity: 1,
     invertY: false,
-    master: CONFIG.audio.master,
-    music: CONFIG.audio.music,
-    sfx: CONFIG.audio.sfx,
+    master: volumeDefault(CONFIG.audio.master),
+    music: volumeDefault(CONFIG.audio.music),
+    sfx: volumeDefault(CONFIG.audio.sfx),
+    ambience: 1,
+    ui: 1,
+    mute: false,
+    volumeCurve: VOLUME_CURVE,
     bloom: CONFIG.render.bloom,
     shadows: CONFIG.render.shadows,
     padSensitivity: 1,
@@ -286,7 +325,10 @@ export interface MenuHandlers {
   /** God mode (testing) is session-only, so it lives outside the saved Settings. */
   godMode(): boolean;
   setGodMode(on: boolean): void;
-  uiSound(kind: 'hover' | 'click'): void;
+  /** A UI sound (src/audio/uiSounds.ts MenuCue: the contract's UiCue plus menu-only cues). */
+  uiSound(kind: MenuCue): void;
+  /** Mute toggled (Settings → Audio or the pause sheet). Also in `settingsChanged`'s `mute`. */
+  setMuted?(muted: boolean): void;
   /** Reward spells the player can cast now (saved ones, plus all five in god mode). */
   learnedSpells(): ReadonlySet<RewardSpellId>;
   /** Reward spells the campaign save has learned. */
@@ -400,6 +442,33 @@ function rewardKeys(id: RewardSpellId, style: PadStyle): string {
   return `${key} · ${CONFIG.gamepad.bindings[id].map((b) => padGlyph(b, style)).join(' / ')}`;
 }
 
+const START_ACTS = new Set(['begin', 'start', 'gauntlet', 'practice', 'again']);
+const OPEN_ACTS = new Set(['settings', 'more', 'howto', 'loadout', 'exchange', 'online', 'versus']);
+const LEAVE_ACTS = new Set(['menu', 'quit', 'leave']);
+
+/**
+ * The UI cue a menu button press sounds. Runs after the button's own handler, so it reads the
+ * result (a staff that did not equip is an error; the mute button says what it is now).
+ */
+export function buttonCue(btn: HTMLElement): MenuCue {
+  const act = btn.dataset.act ?? '';
+  const sys = btn.dataset.sys ?? '';
+  const screen = btn.closest('.menu-screen');
+  if (btn.getAttribute('aria-disabled') === 'true') return 'error';
+  if (btn.dataset.staff !== undefined) return btn.classList.contains('equipped') ? 'equip' : 'error';
+  if (btn.dataset.category !== undefined || btn.dataset.mode !== undefined) return 'tab';
+  if (btn.dataset.difficulty !== undefined) return 'toggle';
+  if (act === 'mute') return btn.getAttribute('aria-pressed') === 'true' ? 'toggleOff' : 'toggle';
+  if (sys === 'fullscreen') return 'toggle';
+  if (act === 'resume' || act === 'return') return 'resume';
+  if (screen?.classList.contains('story') && (act === 'next' || act === 'skip' || btn.dataset.aside !== undefined)) return 'story';
+  if (START_ACTS.has(act) || (act === 'continue' && !screen?.classList.contains('reveal'))) return 'start';
+  if (OPEN_ACTS.has(act) || sys === 'controls') return 'open';
+  if (LEAVE_ACTS.has(act) || sys === 'main' || sys === 'hub') return 'close';
+  if (btn.matches(MENU_BACK)) return 'back';
+  return 'click';
+}
+
 /** Main menu, pause, settings and results screens (DOM overlays). */
 export class Menus {
   readonly root: HTMLElement;
@@ -418,6 +487,10 @@ export class Menus {
   private bossIntro: BossIntro | null = null;
   /** Controller settings being edited (the live layout: applied and saved on every change). */
   private controls: ControlPrefs = loadControlPrefs();
+  /** The pause sheet (or a screen opened from it) is up: its sound plays once, when it opens. */
+  private pauseOpen = false;
+  /** The spell reveal is on screen: its shimmer loop stops when the screen goes. */
+  private revealLive = false;
   /** Press-to-bind in progress on the controller screen. */
   private capture: { kind: 'key' | 'pad'; action: string; slot: number; btn: HTMLButtonElement } | null = null;
 
@@ -436,8 +509,18 @@ export class Menus {
       const btn = (e.target as HTMLElement).closest('button');
       if (btn && !btn.contains(e.relatedTarget as Node)) this.h.uiSound('hover');
     });
+    // The button's own handler has run by now (it may have mounted another screen): the cue reads
+    // what it left (an equipped staff, a pressed mute...).
     this.root.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('button')) this.h.uiSound('click');
+      const btn = (e.target as HTMLElement).closest('button');
+      if (btn) this.h.uiSound(buttonCue(btn));
+    });
+    // Toggles and sliders (Settings, Controller settings, Ticket Exchange). Ranges step 5 % at a
+    // time; uiSounds throttles the ticks.
+    this.root.addEventListener('input', (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.type === 'range') this.h.uiSound('slider');
+      else if (input.type === 'checkbox') this.h.uiSound(input.checked ? 'toggle' : 'toggleOff');
     });
     // Staff Rack: arrows move between staffs, [ ] equips the neighbour. Then the menu keys
     // (arrows / W / S move, Enter / Space press; MenuNav.key). Esc is App's.
@@ -484,6 +567,7 @@ export class Menus {
     const dir = e.key === 'ArrowRight' ? 1 : -1;
     const from = i < 0 ? 0 : i;
     buttons[(from + dir + buttons.length) % buttons.length].focus();
+    this.h.uiSound('scroll');
   }
 
   /** Horizontal staff buttons. `autofocus` marks the equipped one so a pad starts there. */
@@ -593,6 +677,7 @@ export class Menus {
     el.className = `toast ${style}`;
     void el.offsetWidth; // restart the animation
     el.classList.add('show');
+    this.h.uiSound(text === 'Character unlocked' ? 'unlock' : 'toast');
   }
 
   /** Keep the Settings checkbox in step when god mode is toggled elsewhere (F9, "99"). */
@@ -602,6 +687,8 @@ export class Menus {
   }
 
   hide(): void {
+    this.endReveal();
+    this.pauseOpen = false;
     this.endCapture();
     this.root.innerHTML = '';
     this.screen = null;
@@ -610,6 +697,7 @@ export class Menus {
   }
 
   private mount(html: string, cls: string): HTMLElement {
+    this.endReveal();
     this.endCapture();
     this.bossIntro = null;
     this.root.innerHTML = `<div class="menu-screen ${cls}">${html}</div>`;
@@ -618,6 +706,19 @@ export class Menus {
     this.root.parentElement?.classList.toggle('menu-open', cls !== 'click');
     this.screen = this.root.firstElementChild as HTMLElement;
     return this.screen;
+  }
+
+  /** The reveal screen is going: its shimmer fades out. */
+  private endReveal(): void {
+    if (!this.revealLive) return;
+    this.revealLive = false;
+    this.h.uiSound('revealEnd');
+  }
+
+  /** Mute on or off (the Audio tab's toggle and the pause sheet's button). */
+  private setMute(muted: boolean): void {
+    this.updateSettings({ mute: muted });
+    this.h.setMuted?.(muted);
   }
 
   private on(el: ParentNode, sel: string, fn: (e: Event) => void): void {
@@ -891,6 +992,7 @@ export class Menus {
   }
 
   showMain(): void {
+    this.pauseOpen = false;
     const online = this.h.online?.();
     const available = MODE_ORDER.filter((mode) => {
       if (mode === 'versus') return !!this.h.versus;
@@ -1209,7 +1311,7 @@ export class Menus {
 
   showSettings(back: () => void, category = 'Audio'): void {
     const st = this.settings;
-    const percent = (key: string) => ['master', 'music', 'sfx'].includes(key);
+    const percent = (key: string) => (VOLUME_KEYS as readonly string[]).includes(key);
     const format = (key: string, value: number) => percent(key) ? `${Math.round(value * 100)}%` : `${Number(value.toFixed(2))}×`;
     const slider = (key: NumericSetting, label: string) => {
       const { min, max, step } = SLIDERS[key];
@@ -1222,7 +1324,8 @@ export class Menus {
       <input type="checkbox" data-key="${key}" ${st[key] ? 'checked' : ''}><i></i></label>`;
     const known = this.h.savedSpells().size;
     const categories = {
-      Audio: slider('master', 'Master volume') + slider('music', 'Music') + slider('sfx', 'Effects'),
+      Audio: toggle('mute', 'Mute all sound') + slider('master', 'Master volume') + slider('music', 'Music') + slider('sfx', 'Effects')
+        + slider('ambience', 'Ambience') + slider('ui', 'Interface'),
       Controls: slider('sensitivity', 'Mouse sensitivity') + toggle('invertY', 'Invert mouse Y')
         + slider('padSensitivity', 'Controller sensitivity') + toggle('padInvertY', 'Invert controller Y')
         + slider('aimAssist', 'Aim assist') + toggle('rumble', 'Vibration')
@@ -1267,7 +1370,8 @@ export class Menus {
       paint();
       input.addEventListener('input', () => {
         const key = input.dataset.key as keyof Settings;
-        this.updateSettings({ [key]: input.type === 'checkbox' ? input.checked : Number(input.value) });
+        if (key === 'mute') this.setMute(input.checked);
+        else this.updateSettings({ [key]: input.type === 'checkbox' ? input.checked : Number(input.value) });
         paint();
       });
     }
@@ -1290,14 +1394,25 @@ export class Menus {
       const who = st.who ? `${escapeHtml(st.who)}: ` : '';
       return `<p class="pause-stage${st.down ? ' down' : ''}"><span class="stage-pips">${pips}</span>${who}Stage ${st.index + 1} of ${STAGE_COUNT} · ${escapeHtml(st.name)}${st.down ? ' (down)' : ''}</p>`;
     };
+    const muted = this.settings.mute;
     const actions = `<button class="primary sheet-action" data-act="resume" data-autofocus>Resume duel</button>
       <button class="sheet-action" data-act="settings">Settings</button><button class="sheet-action" data-act="howto">How to play</button>
+      <button class="sheet-action" data-act="mute" aria-pressed="${muted}">Sound: <span data-mute-state>${muted ? 'Muted' : 'On'}</span></button>
       <button class="sheet-action" data-act="restart">${escapeHtml(restartLabel)}</button>
       <button class="sheet-action" data-act="quit" data-sys-main>Leave duel</button>`;
     const footer = '<button data-act="return"><kbd>Esc</kbd> Return to duel</button><button data-act="more">More</button>';
     const s = this.mount(sheet(mode, `${MODES[mode].name} · Offline`, 'Paused', `<p class="pause-sub">${escapeHtml(subtitle)}</p>`, stages.map(line).join('') + actions, footer), 'pause spell-screen');
+    if (!this.pauseOpen) this.h.uiSound('pause');
+    this.pauseOpen = true;
     const reopen = () => this.showPause(subtitle, stages, restartLabel, mode);
     const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
+    this.on(s, '[data-act="mute"]', (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const next = !this.settings.mute;
+      this.setMute(next);
+      btn.setAttribute('aria-pressed', String(next));
+      btn.querySelector('[data-mute-state]')!.textContent = next ? 'Muted' : 'On';
+    });
     this.on(s, '[data-act="resume"], [data-act="return"]', () => this.h.resume());
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnTo('settings')));
     this.on(s, '[data-act="howto"]', () => this.showHowTo(returnTo('howto')));
@@ -1396,6 +1511,7 @@ export class Menus {
       </div>`, 'boss');
     this.sysBar(s, { hub: true, reopen: () => this.showBossIntro(info, actions) });
     this.bossIntro = { ...info };
+    this.h.uiSound('bossCard');
     this.on(s, '[data-act="begin"]', () => actions.begin());
     this.on(s, '[data-act="menu"]', () => actions.back());
     this.bindStaff(s);
@@ -1457,6 +1573,10 @@ export class Menus {
         <button class="ghost" data-act="menu" data-sys-main>Main Menu</button></div>
       </div>`, 'reveal');
     this.sysBar(s, { hub: true, reopen: () => this.showSpellReveal(id, actions) });
+    // Whoosh now; the impact and the shimmer loop land on the icon's reveal-pop (uiSounds.REVEAL_POP_S).
+    // The shimmer holds until the screen goes (Continue, Main Menu...: mount/hide end it).
+    this.revealLive = true;
+    this.h.uiSound('revealStart');
     this.on(s, '[data-act="continue"]', () => actions.next.action());
     this.on(s, '[data-act="menu"]', () => actions.menu());
   }

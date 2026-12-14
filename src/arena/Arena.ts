@@ -402,6 +402,21 @@ export class Arena {
     return (this.movers.get(this.layout) ?? []).map((m) => m.pillar);
   }
 
+  /**
+   * Where each brazier's flame burns, in world space (audio: their crackle loops). Fills `out`, one
+   * vector per brazier (reused when already there), and returns it. Read only.
+   */
+  brazierPositions(out: THREE.Vector3[] = []): THREE.Vector3[] {
+    out.length = Math.min(out.length, this.brazierFlames.length);
+    for (let i = 0; i < this.brazierFlames.length; i++) {
+      const flame = this.brazierFlames[i];
+      const v = out[i] ?? (out[i] = new THREE.Vector3());
+      v.copy(flame.position);
+      if (flame.parent) v.add(flame.parent.position);
+    }
+    return out;
+  }
+
   /** Vape clouds of the current layout: centre and size right now. */
   get softZones(): readonly { x: number; z: number; radius: number; height: number }[] {
     return this.clouds.map((c) => ({ x: c.cx, z: c.cz, radius: c.radius, height: c.height }));

@@ -1,380 +1,721 @@
-import { Howl, Howler } from 'howler';
-import * as THREE from 'three';
-import { CONFIG } from '../config';
-import { resolveAudio } from '../assets/AssetLoader';
-import { SOUNDS, type SoundAsset, type SoundKey } from '../assets/manifest';
-import type { PowerKind, ProjectileSkin } from '../campaign/levels';
-import type { CineCue } from '../campaign/transformStyles';
-import { events } from '../core/events';
+/**
+ * The audio facade and composition root (SOUND_ARCHITECTURE.md §2.4, §8.3). Keeps the public API
+ * App.ts, main.ts, Menus.ts and the QA harness use (`play` with legacy keys, `setVolumes`,
+ * `setListener`, `playMusic`, `setAmbient`, `setPaused`, `loadAll`, `bind`, `gameplayMuted`) on top
+ * of the WebAudio engine, and wires the binding modules (director, boss, combat, projectile, UI,
+ * ambience) in `bind(game)`.
+ *
+ * Every binding plays through `this.play` via a late-bound `SfxPort`, so the QA harness's
+ * monkey-patch of `audio.play` still sees every play.
+ *
+ * Audio never throws into gameplay: every public method, every event-bus handler the bindings
+ * subscribe through, and each module's frame update is wrapped; a failure is logged once per call
+ * site (console.warn), and at most `WARN_BURST` warnings go out per `WARN_WINDOW_MS`. Without Web
+ * Audio every method is a no-op and nothing is fetched.
+ *
+ * Lifecycle (AUDIO_SPEC §9):
+ * - **Unlock:** `pointerdown`, `keydown`, `touchend` and `click` listeners (capture, passive), never
+ *   removed, call `unlock()` on every gesture; the engine creates the context on the first and
+ *   resumes it whenever its state is not `running` (iOS reports `interrupted` after a call or a
+ *   Bluetooth switch, and may need several gestures). Gamepad-only players: App polls the pad and
+ *   calls `unlock()` on a button press (`gamepadGesture`).
+ * - **Tab hidden:** `visibilitychange` → `engine.setHidden`. **bfcache / back from the hub:**
+ *   `pageshow` with `persisted` re-syncs hidden and resumes the context.
+ * - **Pause:** App calls `setPaused` from its own pause and resume (local fights only: an online
+ *   match runs on, so its overlay leaves audio alone).
+ *
+ * Volumes: Settings sliders are positions 0..1; `sliderGain(v) = v²` turns them into linear gain
+ * before the engine sees them (0.5 → −12 dB, 0.25 → −24 dB, 0.1 → −40 dB), so equal slider steps
+ * sound roughly equal. Mute is a separate gain: the sliders keep their values.
+ */
+import type { Camera } from 'three';
+import assetIndex from 'virtual:asset-index';
+import type { BossDef } from '../campaign/levels';
+import { events, type GameEvents } from '../core/events';
+import { feel } from '../core/feel';
 import type { Game } from '../core/Game';
+import type { RewardSpellId } from '../spells/rewardCatalog';
+import { peekSavedStaff } from '../staff/loadout';
+import type { StaffId } from '../staff/catalog';
+import { Ambience } from './ambience';
+import { audioDebug, gainToDb } from './audioConfig';
+import { bindBossSounds, bossScopeIds } from './bossSounds';
+import { bindCombatSounds, COMBAT_IDS } from './combatSounds';
+import { bossMusicId, createMusicDirector, GAUNTLET_IDS, getDirectorLog, STING_IDS } from './director';
+import { WebAudioEngine, type EngineOptions } from './engine';
+import { isLegacyKey, resolveAlias, type SoundKey } from './legacy';
+import { AudioLoader, type LoaderDeps } from './loader';
+import { MANIFEST, type Manifest } from './manifest';
+import { ProjectileVoices } from './projectileSounds';
+import { listenerFromMatrix, type ListenerState } from './spatial';
+import { matchScopeIds, skinScopeIds } from './staffSounds';
+import type {
+  AmbienceMode, BusOn, DirectorHost, Disposer, MatchInfo, MatchView, MusicDirector, PlayOpts, Screen, ScopeId, SfxPort,
+  SoundId, UserVolumeBus, Vec3Like, VoiceHandle,
+} from './types';
+import { bindUiSounds, UI_IDS, type MenuCue, type MenuUiSounds } from './uiSounds';
 
-interface PlayOptions {
-  /** World position for distance attenuation and stereo pan. */
-  pos?: THREE.Vector3;
+export { skinSound } from './staffSounds';
+
+/** `play` options: the engine's, plus the legacy linear `volume`. */
+export interface LegacyPlayOpts extends PlayOpts {
+  /** Linear volume multiplier (legacy); becomes `gainDb`. */
   volume?: number;
-  rate?: number;
-  /** Skip random pitch variation. */
-  exactPitch?: boolean;
 }
 
-const tmp = new THREE.Vector3();
-
-/** Sounds the title screen and menus use: the only ones fetched at boot. */
-const MENU_SOUNDS: ReadonlySet<SoundKey> = new Set<SoundKey>(['uiClick', 'uiHover', 'musicMenu']);
-
-/**
- * Launch sound per object skin, with playback rate and volume for bolts and for blasts (skins that
- * share a sound pitch down and swell for the bigger blast object).
- */
-const SKIN_SOUNDS: Record<Exclude<ProjectileSkin, 'orb'>, { key: SoundKey; rate: number; volume: number }> = {
-  rugRoll: { key: 'rugWhoosh', rate: 1.15, volume: 0.85 },
-  carpet: { key: 'rugWhoosh', rate: 0.8, volume: 1 },
-  phone: { key: 'phoneBlip', rate: 1, volume: 1 },
-  pig: { key: 'pigOink', rate: 1, volume: 1 },
-  floret: { key: 'veggieCrunch', rate: 1.15, volume: 0.85 },
-  broccoli: { key: 'veggieCrunch', rate: 0.8, volume: 1 },
-  bullet: { key: 'gunshot', rate: 1, volume: 1 },
-  missile: { key: 'gunshot', rate: 0.8, volume: 1 },
-  grenade: { key: 'grenadeThump', rate: 1, volume: 1 },
-  hellfire: { key: 'fireRoar', rate: 1.2, volume: 0.8 },
-  skull: { key: 'fireRoar', rate: 0.85, volume: 1 },
-};
-
-/** What each boss transformation's cues sound like (rate and volume; the cue's own rate multiplies in). */
-const CINE_CUES: Record<CineCue, { key: SoundKey; rate: number; volume: number }> = {
-  whoosh: { key: 'carpetWhoosh', rate: 0.9, volume: 0.9 },
-  coins: { key: 'pumpCoin', rate: 0.85, volume: 1 },
-  phone: { key: 'phoneBlip', rate: 0.9, volume: 0.8 },
-  candle: { key: 'pumpCoin', rate: 1, volume: 0.55 },
-  crash: { key: 'pillarCrumble', rate: 0.7, volume: 0.9 },
-  oink: { key: 'pigOink', rate: 0.9, volume: 0.9 },
-  hop: { key: 'pillarHit', rate: 1.1, volume: 0.5 },
-  thud: { key: 'pillarHit', rate: 0.6, volume: 0.7 },
-  inhale: { key: 'vapePuff', rate: 0.45, volume: 0.9 },
-  exhale: { key: 'vapePuff', rate: 0.32, volume: 1 },
-  crunch: { key: 'veggieCrunch', rate: 0.9, volume: 0.8 },
-  beep: { key: 'lockBeep', rate: 1, volume: 0.5 },
-  glitch: { key: 'stunBeam', rate: 1.9, volume: 0.45 },
-  gunfire: { key: 'gunshot', rate: 1, volume: 0.6 },
-  casing: { key: 'pillarHit', rate: 2.6, volume: 0.4 },
-  fire: { key: 'fireRoar', rate: 0.8, volume: 0.8 },
-  roar: { key: 'breathRoar', rate: 0.72, volume: 1 },
-};
-
-/** Boss powers: the warning as one starts, and what each piece sounds like as it fires. */
-const POWER_CAST: Record<PowerKind, { key: SoundKey; rate: number; volume: number }> = {
-  strike: { key: 'lockBeep', rate: 0.8, volume: 0.8 },
-  barrage: { key: 'blastCharge', rate: 1.1, volume: 0.9 },
-  march: { key: 'stunCharge', rate: 0.7, volume: 0.9 },
-  rings: { key: 'ultCharge', rate: 1.4, volume: 0.8 },
-  sweep: { key: 'stunCharge', rate: 1.2, volume: 0.9 },
-  cone: { key: 'blastCharge', rate: 0.75, volume: 1 },
-  seekers: { key: 'phoneBlip', rate: 0.7, volume: 0.9 },
-  flash: { key: 'grenadeThump', rate: 1, volume: 1 },
-  cloud: { key: 'vapePuff', rate: 0.6, volume: 0.9 },
-};
-const POWER_FIRE: Partial<Record<PowerKind, { key: SoundKey; rate: number; volume: number }>> = {
-  strike: { key: 'blastExplode', rate: 0.9, volume: 1 },
-  barrage: { key: 'blastExplode', rate: 1.25, volume: 0.6 },
-  march: { key: 'blastExplode', rate: 1.45, volume: 0.55 },
-  rings: { key: 'ultWave', rate: 1.35, volume: 0.8 },
-  sweep: { key: 'stunBeam', rate: 0.7, volume: 1 },
-  cone: { key: 'blastCast', rate: 0.7, volume: 1 },
-  seekers: { key: 'fireRoar', rate: 1.3, volume: 0.6 },
-  flash: { key: 'stunHit', rate: 1.6, volume: 1 },
-  cloud: { key: 'vapePuff', rate: 0.45, volume: 1 },
-};
-
-/** The sound a skin's launch plays (QA and docs). */
-export const skinSound = (skin: Exclude<ProjectileSkin, 'orb'>): SoundKey => SKIN_SOUNDS[skin].key;
+/** The audio part of Settings: slider positions 0..1 and the mute toggle. */
+export interface AudioSettings {
+  master: number;
+  music: number;
+  sfx: number;
+  /** Ambience and Interface scale within Effects (the engine multiplies them by the sfx volume). */
+  ambience?: number;
+  ui?: number;
+  mute: boolean;
+}
 
 /**
- * Howler-based audio. Every manifest key resolves to the generated file if it exists, otherwise to
- * the synthesized placeholder in public/assets/audio/placeholder/. Gameplay never calls this
- * directly: `bind()` maps game events to sounds.
+ * Slider position (0..1) → linear gain: v² (AUDIO_SPEC §9). Linear sliders put most of the audible
+ * change in the bottom quarter; squared spreads it out (half way = −12 dB). Non-finite → 1.
  */
+export function sliderGain(v: number): number {
+  const x = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+  return x * x;
+}
+
+/** The inverse of `sliderGain`: the slider position that gives linear gain `g`. */
+export const sliderForGain = (g: number): number => Math.sqrt(Math.max(0, Math.min(1, g)));
+
+/** Gestures that unlock and resume audio (AUDIO_SPEC §9). Never removed. */
+export const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend', 'click'] as const;
+/** Warning rate limit: at most this many per window (each call site warns once anyway). */
+const WARN_BURST = 8;
+const WARN_WINDOW_MS = 10_000;
+
+/** True when the page has Web Audio (`AudioContext` or `webkitAudioContext`). */
+export function hasWebAudio(): boolean {
+  const g = globalThis as { AudioContext?: unknown; webkitAudioContext?: unknown };
+  return typeof g.AudioContext === 'function' || typeof g.webkitAudioContext === 'function';
+}
+
+type EventSource = Pick<EventTarget, 'addEventListener'>;
+
+export interface AudioManagerDeps {
+  loader?: LoaderDeps;
+  engine?: EngineOptions;
+  manifest?: Manifest;
+  /** Gesture listener target (default: `engine.gestures` if given, else `window`). Null: none. */
+  gestures?: EventSource | null;
+  /** `visibilitychange` source (default: `engine.doc` if given, else `document`). Null: none. */
+  doc?: (EventSource & { readonly hidden: boolean }) | null;
+  /** `pageshow` source (default: `window`, or null when `gestures` is null). */
+  page?: EventSource | null;
+  /** Warning sink (default `console.warn`). */
+  warn?: (msg: string) => void;
+  /** Wall clock (ms) for the warning rate limit (default `Date.now`). */
+  clock?: () => number;
+}
+
+/** Director screen → ambience level (§7.4). */
+const SCREEN_AMBIENCE: Record<Screen, AmbienceMode> = {
+  menu: 'menu',
+  story: 'off',
+  prefight: 'prefight',
+  results: 'results',
+  reward: 'results',
+  complete: 'results',
+};
+
+const available = new Set<string>(assetIndex);
+const BASE = `${import.meta.env.BASE_URL}assets/`;
+
+/** Loader dependencies for the browser: `virtual:asset-index`, fetch and `canPlayType`. */
+export function browserLoaderDeps(): LoaderDeps {
+  let probe: HTMLAudioElement | null = null;
+  return {
+    exists: (p) => available.has(p),
+    url: (p) => BASE + p,
+    fetch: async (url, signal) => {
+      const res = await fetch(url, signal ? { signal } : undefined);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    },
+    canPlayType: (mime) => {
+      try {
+        probe ??= document.createElement('audio');
+        return probe.canPlayType(mime);
+      } catch {
+        return '';
+      }
+    },
+  };
+}
+
 export class AudioManager {
-  private readonly howls = new Map<SoundKey, Howl>();
-  private readonly voices = new Map<SoundKey, number[]>();
-  private musicKey: SoundKey | null = null;
-  private musicId: number | null = null;
-  private ambientId: number | null = null;
-  private sfxVolume: number = CONFIG.audio.sfx;
-  private musicVolume: number = CONFIG.audio.music;
-  /** When true, sounds triggered by gameplay events are skipped (menu attract mode). */
-  gameplayMuted = false;
-  private readonly listener = new THREE.Vector3();
-  private readonly listenerRight = new THREE.Vector3(1, 0, 0);
-  /** When each object launch sound last started (ms), for CONFIG.audio.skinLaunchGap. */
-  private readonly lastLaunch = new Map<SoundKey, number>();
+  readonly manifest: Manifest;
+  readonly loader: AudioLoader;
+  readonly engine: WebAudioEngine;
+  director: MusicDirector | null = null;
+  ambience: Ambience | null = null;
+  uiSounds: MenuUiSounds | null = null;
+  projectiles: ProjectileVoices | null = null;
+  /** The late-bound port every binding plays through: patching `audio.play` intercepts them all. */
+  readonly sfx: SfxPort = { play: (id, o) => this.play(id, o) };
+  private game: Game | null = null;
+  private readonly disposers: Disposer[] = [];
+  private mode: MatchInfo['mode'] = 'quick';
+  private bossScope: ScopeId | null = null;
+  private readonly logged = new Set<string>();
+  private readonly warned = new Set<string>();
+  private warnWindowStart = 0;
+  private warnCount = 0;
+  private warnDropped = 0;
+  private readonly warnSink: (msg: string) => void;
+  private readonly clock: () => number;
+  /** A context factory was injected (tests): Web Audio counts as present. */
+  private readonly injectedCtx: boolean;
+  /** Slider positions (0..1) for the buses beyond the engine's `setVolumes` three. */
+  private readonly busSliders: Record<'ambience' | 'ui', number> = { ambience: 1, ui: 1 };
+  /** Reused every frame: the listener from the camera (no per-frame allocation). */
+  private readonly listenerScratch: ListenerState = {
+    pos: { x: 0, y: 0, z: 0 }, forward: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 },
+  };
 
-  constructor() {
-    for (const key of Object.keys(SOUNDS) as SoundKey[]) {
-      const spec = SOUNDS[key] as SoundAsset;
-      // The placeholder under any audio extension (gen:audio writes MP3; WAV without ffmpeg).
-      const url = resolveAudio(spec.path) ?? resolveAudio(`audio/placeholder/${key}.mp3`);
-      if (!url) continue;
-      // Only the menu's sounds load at boot; the rest wait for `loadAll` (see MENU_SOUNDS).
-      this.howls.set(key, new Howl({ src: [url], loop: !!spec.loop, volume: spec.volume, preload: MENU_SOUNDS.has(key) }));
+  constructor(deps: AudioManagerDeps = {}) {
+    this.warnSink = deps.warn ?? ((m) => console.warn(m));
+    this.clock = deps.clock ?? Date.now;
+    this.injectedCtx = typeof deps.engine?.createContext === 'function';
+    this.manifest = deps.manifest ?? MANIFEST;
+    this.loader = new AudioLoader(this.manifest, deps.loader ?? browserLoaderDeps());
+    this.engine = new WebAudioEngine(this.manifest, this.loader, deps.engine);
+    const win = typeof window !== 'undefined' ? window : null;
+    const gestures = deps.gestures !== undefined ? deps.gestures : deps.engine?.gestures !== undefined ? deps.engine.gestures : win;
+    const doc = deps.doc !== undefined ? deps.doc : deps.engine?.doc !== undefined ? deps.engine.doc : typeof document !== 'undefined' ? document : null;
+    const page = deps.page !== undefined ? deps.page : gestures === null ? null : win;
+    this.guard('listen', () => this.listen(gestures, doc ?? null, page), undefined);
+    this.exposeDebug();
+  }
+
+  /** Web Audio is (still) possible on this page. False: every method is a no-op. */
+  get available(): boolean {
+    return !this.engine.unavailable && (this.engine.ctx !== null || this.injectedCtx || hasWebAudio());
+  }
+
+  /** The context exists and is running (sound can be heard, mute aside). */
+  get running(): boolean {
+    return (this.engine.ctx?.state as string | undefined) === 'running';
+  }
+
+  /** When true, sounds triggered by gameplay events are skipped (menu attract mode). */
+  get gameplayMuted(): boolean {
+    return this.engine.gameplayMuted;
+  }
+
+  set gameplayMuted(m: boolean) {
+    this.engine.gameplayMuted = m;
+  }
+
+  // ---------------------------------------------------------------- lifecycle
+
+  /**
+   * A user gesture (or a gamepad press): creates the context the first time, resumes it whenever it
+   * is not running. Safe to call on every gesture.
+   */
+  unlock(): void {
+    try {
+      if (!this.available) return;
+      const first = !this.engine.ready;
+      this.engine.unlock();
+      if (!this.engine.ready) {
+        // No context could be made: stop fetching what can never decode.
+        if (this.engine.unavailable || !hasWebAudio()) this.loader.noContext();
+        return;
+      }
+      if (!first) return;
+      // Bus volumes set before the context existed only reach the graph now.
+      this.applyBusVolumes();
+      // The menu screen was entered before anything could decode, so the director found no track.
+      // Once the boot scope is in, enter it again so mus_menu fades in (§4: "starts when decoded").
+      this.settle(this.loadBoot().then(() => {
+        const d = this.director;
+        if (d && d.state === 'menu') {
+          this.guard('director.stop', () => d.stop(0), undefined);
+          this.screen('menu');
+        }
+      }), 'unlock.boot');
+    } catch (err) {
+      this.report('unlock', err);
     }
-    Howler.volume(CONFIG.audio.master);
   }
 
   /**
-   * Start fetching every sound not loaded yet (fight sounds, battle music). App calls it once the
-   * first menu is up and again as a match starts. Cheap to repeat.
+   * A gamepad button went down (App polls the pad: browsers fire no event for it). Counts as a
+   * gesture attempt; returns true when audio still needs a click, tap or key (show a hint).
    */
-  loadAll(): void {
-    for (const howl of this.howls.values()) this.ensureLoaded(howl);
+  gamepadGesture(): boolean {
+    if (!this.available || this.running) return false;
+    this.unlock();
+    return this.available && !this.running;
   }
 
-  /** Start loading `howl` if nothing has yet. Music and ambience played before then wait for it (Howler queues them). */
-  private ensureLoaded(howl: Howl): Howl {
-    if (howl.state() === 'unloaded') howl.load();
-    return howl;
-  }
-
-  setVolumes(master: number, sfx: number, music: number): void {
-    Howler.volume(master);
-    this.sfxVolume = sfx;
-    this.musicVolume = music;
-    if (this.musicKey && this.musicId !== null) {
-      this.howls.get(this.musicKey)?.volume((SOUNDS[this.musicKey] as SoundAsset).volume * music, this.musicId);
+  /** Fetch the boot scope (UI, menu music) and the menu arena's bed. Bytes only until `unlock`. */
+  prefetchBoot(): void {
+    try {
+      if (!this.available) return;
+      void this.loadBoot();
+      this.theme('moonlit');
+    } catch (err) {
+      this.report('prefetchBoot', err);
     }
-    if (this.ambientId !== null) this.howls.get('fireLoop')?.volume(SOUNDS.fireLoop.volume * sfx, this.ambientId);
   }
 
-  /** Camera position and right vector, for attenuation and panning. */
-  setListener(pos: THREE.Vector3, right: THREE.Vector3): void {
-    this.listener.copy(pos);
-    this.listenerRight.copy(right);
+  private bootLoad: Promise<void> | null = null;
+
+  private loadBoot(): Promise<void> {
+    return (this.bootLoad ??= this.settle(this.engine.loadScope('boot', union(this.manifest.idsInScope('boot'), UI_IDS)), 'loadScope boot'));
   }
 
-  play(key: SoundKey, opts: PlayOptions = {}): number | null {
-    const howl = this.howls.get(key);
-    if (!howl) return null;
-    // Not in yet (a match started within moments of boot): start the load and skip this one. A
-    // queued effect would play late, when the file lands, out of step with what made it.
-    if (howl.state() !== 'loaded') {
-      this.ensureLoaded(howl);
+  /**
+   * Fight sounds, stingers and the saved staff's set (`match` scope). Cheap to repeat; `matchBegin`
+   * calls it again with the real staffs.
+   */
+  loadAll(staffs?: readonly (StaffId | null)[]): void {
+    try {
+      if (!this.available) return;
+      const ids = union(this.manifest.idsInScope('match'), COMBAT_IDS, STING_IDS, this.guard('matchScopeIds', () => matchScopeIds(staffs ?? [peekSavedStaff()]), []));
+      this.settle(this.engine.loadScope('match', ids), 'loadScope match');
+    } catch (err) {
+      this.report('loadAll', err);
+    }
+  }
+
+  // ---------------------------------------------------------------- legacy API
+
+  /**
+   * Plays a sound: a manifest id, or a legacy camelCase key (resolved through `ALIASES`; its `pos`
+   * becomes the `combat` preset). `volume` becomes `gainDb`.
+   */
+  play(key: SoundKey | SoundId, opts: LegacyPlayOpts = {}): VoiceHandle | null {
+    try {
+      const legacy = isLegacyKey(key);
+      const id = resolveAlias(key);
+      const { volume, ...rest } = opts;
+      const o: PlayOpts = rest;
+      if (volume !== undefined) o.gainDb = (o.gainDb ?? 0) + gainToDb(Math.max(volume, 1e-4));
+      if (legacy && o.pos && !o.spatial) o.spatial = 'combat';
+      return this.engine.play(id, o);
+    } catch (err) {
+      this.report(`play:${String(key)}`, err);
       return null;
     }
-    const spec = SOUNDS[key] as SoundAsset;
-    let volume = spec.volume * this.sfxVolume * (opts.volume ?? 1);
-    let pan = 0;
-    if (opts.pos) {
-      tmp.subVectors(opts.pos, this.listener);
-      const d = tmp.length();
-      const max = CONFIG.audio.maxDistance;
-      if (d > max) return null;
-      // Gentle rolloff: close sounds full, far sounds quieter but present.
-      volume *= 1 / (1 + (d / 9) * (d / 9) * 0.5);
-      if (d > 0.5) pan = THREE.MathUtils.clamp(tmp.dot(this.listenerRight) / d, -1, 1) * 0.7;
-    }
-    if (volume < 0.005) return null;
-
-    // Voice limiting: steal the oldest instance.
-    const limit = spec.maxVoices ?? 4;
-    let list = this.voices.get(key);
-    if (!list) this.voices.set(key, (list = []));
-    for (let i = list.length - 1; i >= 0; i--) if (!howl.playing(list[i])) list.splice(i, 1);
-    if (list.length >= limit) howl.stop(list.shift());
-
-    const id = howl.play();
-    howl.volume(volume, id);
-    if (pan !== 0) howl.stereo(pan, id);
-    const variance = opts.exactPitch ? 0 : CONFIG.audio.pitchVariance;
-    howl.rate((opts.rate ?? 1) * (1 + (Math.random() * 2 - 1) * variance), id);
-    list.push(id);
-    return id;
   }
 
-  playMusic(key: SoundKey | null, fadeMs = 900): void {
-    if (key === this.musicKey) return;
-    if (this.musicKey && this.musicId !== null) {
-      const old = this.howls.get(this.musicKey)!;
-      const oldId = this.musicId;
-      old.fade(old.volume(oldId) as number, 0, fadeMs, oldId);
-      old.once('fade', () => old.stop(oldId), oldId);
+  /** Legacy: 'musicMenu' → the menu screen; null → stop. Battle music is the director's now. */
+  playMusic(key: SoundKey | null, fadeMs?: number): void {
+    try {
+      if (key === null) this.director?.stop(fadeMs);
+      else if (key === 'musicMenu') this.screen('menu');
+      else this.logOnce(`playMusic:${key}`, `playMusic(${key}) is a no-op: the music director picks match music`);
+    } catch (err) {
+      this.report('playMusic', err);
     }
-    this.musicKey = key;
-    this.musicId = null;
-    if (!key) return;
-    const howl = this.howls.get(key);
-    if (!howl) return;
-    this.ensureLoaded(howl);
-    const target = (SOUNDS[key] as SoundAsset).volume * this.musicVolume;
-    this.musicId = howl.play();
-    howl.volume(0, this.musicId);
-    howl.fade(0, target, fadeMs, this.musicId);
   }
 
   setAmbient(on: boolean): void {
-    const howl = this.howls.get('fireLoop');
-    if (!howl) return;
-    if (on && this.ambientId === null) {
-      this.ensureLoaded(howl);
-      this.ambientId = howl.play();
-      howl.volume(SOUNDS.fireLoop.volume * this.sfxVolume, this.ambientId);
-    } else if (!on && this.ambientId !== null) {
-      howl.stop(this.ambientId);
-      this.ambientId = null;
+    this.guard('ambience.setEnabled', () => this.ambience?.setEnabled(on), undefined);
+  }
+
+  /**
+   * The audio part of Settings: every volume and the mute toggle. App calls it right after
+   * construction (before any sound can play) and on every Settings change.
+   */
+  applySettings(s: AudioSettings): void {
+    try {
+      this.setVolumes(s.master, s.sfx, s.music);
+      this.busSliders.ambience = s.ambience ?? 1;
+      this.busSliders.ui = s.ui ?? 1;
+      this.applyBusVolumes();
+      this.setMuted(s.mute);
+    } catch (err) {
+      this.report('applySettings', err);
     }
   }
 
-  /** Muffle gameplay while paused. */
+  /** The Master, Effects and Music sliders (positions 0..1; `sliderGain` maps them to gain). */
+  setVolumes(master: number, sfx: number, music: number): void {
+    try {
+      this.engine.setVolumes(sliderGain(master), sliderGain(sfx), sliderGain(music));
+    } catch (err) {
+      this.report('setVolumes', err);
+    }
+  }
+
+  /** The mute toggle (Settings and the pause sheet). Slider values are kept. */
+  setMuted(muted: boolean): void {
+    try {
+      this.engine.setMuted(!!muted);
+    } catch (err) {
+      this.report('setMuted', err);
+    }
+  }
+
+  /** Legacy listener setter (position and right vector). `frame()` supersedes it. */
+  setListener(pos: Vec3Like, right: Vec3Like): void {
+    try {
+      // forward = up × right with up = +Y.
+      const l = this.listenerScratch;
+      l.pos.x = pos.x;
+      l.pos.y = pos.y;
+      l.pos.z = pos.z;
+      l.forward.x = -right.z;
+      l.forward.y = 0;
+      l.forward.z = right.x;
+      l.up.x = 0;
+      l.up.y = 1;
+      l.up.z = 0;
+      this.engine.setListener(l);
+    } catch (err) {
+      this.report('setListener', err);
+    }
+  }
+
   setPaused(paused: boolean): void {
-    for (const [key, howl] of this.howls) {
-      if (key === this.musicKey || key === 'uiHover' || key === 'uiClick') continue;
-      if (paused) howl.pause();
-      else if (key === 'fireLoop') {
-        if (this.ambientId !== null) howl.play(this.ambientId);
-      } else {
-        // The effects cut by the pause are not resumed: end them, or Howler keeps every paused
-        // sound for good (it only recycles ended ones) and each pause adds more.
-        howl.stop();
+    try {
+      this.engine.setPaused(paused);
+    } catch (err) {
+      this.report('setPaused', err);
+    }
+    this.guard('director.setPaused', () => this.director?.setPaused(paused), undefined);
+  }
+
+  // ---------------------------------------------------------------- composition
+
+  /** Creates the director and every binding module. Call once. */
+  bind(game: Game): void {
+    if (this.game) return;
+    this.game = game;
+    try {
+      this.bindModules(game);
+    } catch (err) {
+      this.report('bind', err);
+    }
+  }
+
+  private bindModules(game: Game): void {
+    const engine = this.engine;
+    const sfx = this.sfx;
+    const on: BusOn = (type, fn) => events.on(type, (e) => {
+      if (!engine.gameplayMuted) this.safeHandler(type, fn, e);
+    });
+    const onAll: BusOn = (type, fn) => events.on(type, (e) => this.safeHandler(type, fn, e));
+    const host = this.directorHost(game);
+    this.director = this.guard('createMusicDirector', () => createMusicDirector(engine, host, onAll, sfx), null);
+    const d1 = this.guard('bindCombatSounds', () => bindCombatSounds(engine, sfx, game, on), null);
+    const d2 = this.guard('bindBossSounds', () => bindBossSounds(engine, sfx, game, on), null);
+    if (d1) this.disposers.push(d1);
+    if (d2) this.disposers.push(d2);
+    this.projectiles = this.guard('ProjectileVoices', () => new ProjectileVoices(engine, sfx, game), null);
+    this.uiSounds = this.guard('bindUiSounds', () => bindUiSounds(engine, sfx, game, on), null);
+    // The director and ambience hear every event (menus keep music and a quiet bed).
+    this.ambience = this.guard('Ambience', () => new Ambience(engine, sfx, game, onAll), null);
+    // Projectile loops and ambience emitters freeze while paused (engine.onFrame skips then).
+    engine.onFrame(this.modulesFrame);
+  }
+
+  /** Per frame through `engine.onFrame`: no closures or allocations. */
+  private readonly modulesFrame = (dt: number): void => {
+    const p = this.projectiles;
+    if (p) {
+      try {
+        p.frame(dt);
+      } catch (err) {
+        this.report('projectiles.frame', err);
       }
     }
-    if (this.musicKey && this.musicId !== null) {
-      const v = (SOUNDS[this.musicKey] as SoundAsset).volume * this.musicVolume * (paused ? 0.4 : 1);
-      this.howls.get(this.musicKey)!.volume(v, this.musicId);
+    const a = this.ambience;
+    if (a) {
+      try {
+        a.frame(dt);
+      } catch (err) {
+        this.report('ambience.frame', err);
+      }
+    }
+  };
+
+  private directorHost(game: Game): DirectorHost {
+    return {
+      playerHealth: () => {
+        if (this.engine.gameplayMuted || !game.match || game.match.phase === 'menu') return null;
+        const p = game.player;
+        return p.alive ? Math.max(0, p.health / Math.max(1, p.maxHealth)) : 0;
+      },
+      match: (): MatchView => {
+        const m = game.match;
+        return {
+          wins: m ? [m.wins[0], m.wins[1]] : [0, 0],
+          roundsToWin: m ? m.roundsToWin : 1,
+          single: m ? m.single : false,
+          practice: this.mode === 'practice',
+          localSide: 0,
+        };
+      },
+      furthestStage: () => game.furthestStage(),
+      bossesAlive: () => game.enemies.filter((w) => w.active && w.alive).length,
+      cinematicsLive: () => game.transformCinematics,
+      isLocal: (w) => !!w && game.localSeats.some((i) => game.wizards[i] === w),
+    };
+  }
+
+  // ---------------------------------------------------------------- app entry points (§8.3)
+
+  /** A menu-side screen changed: music state and ambience level. */
+  screen(s: Screen, ctx?: { boss?: BossDef; spell?: RewardSpellId }): void {
+    this.guard('director.screen', () => this.director?.screen(s, ctx), undefined);
+    this.guard('ambience.setMode', () => this.ambience?.setMode(SCREEN_AMBIENCE[s]), undefined);
+  }
+
+  /** A match starts (after `Match.startMatch`): load its sounds, start the director's match flow. */
+  matchBegin(info: MatchInfo): void {
+    this.mode = info.mode;
+    this.setPaused(false);
+    this.loadAll(info.staffs);
+    if (info.boss) this.guard('loadBossScope', () => this.loadBossScope(info.boss!), undefined);
+    this.guard('director.matchBegin', () => this.director?.matchBegin(info), undefined);
+    this.guard('ambience.setMode', () => this.ambience?.setMode('match'), undefined);
+    this.guard('ambience.setEnabled', () => this.ambience?.setEnabled(true), undefined);
+  }
+
+  /**
+   * The arena theme changed (`dressEnemy`). `Ambience.setTheme` loads the `arena:<theme>` scope and
+   * unloads the previous one (moonlit stays loaded for the menus).
+   */
+  theme(theme: string): void {
+    this.guard('ambience.setTheme', () => this.ambience?.setTheme(theme), undefined);
+  }
+
+  /** The gauntlet boss card shows: load the boss and gauntlet scopes, music to prefight. */
+  bossCard(boss: BossDef): void {
+    this.guard('loadBossScope', () => this.loadBossScope(boss), undefined);
+    this.screen('prefight', { boss });
+  }
+
+  /** Back to the main menu from the gauntlet: drop the boss and gauntlet scopes. */
+  leaveGauntlet(): void {
+    try {
+      if (this.bossScope) this.engine.unloadScope(this.bossScope);
+      this.bossScope = null;
+      this.engine.unloadScope('gauntlet');
+    } catch (err) {
+      this.report('leaveGauntlet', err);
     }
   }
 
-  /** Map game events to sounds. */
-  bind(game: Game): void {
-    const isPlayer = (w: unknown) => w === game.player;
-    const on: typeof events.on = (type, fn) => events.on(type, (e) => {
-      if (!this.gameplayMuted) fn(e);
-    });
-    on('castStart', (e) => {
-      const key = e.spell === 'blast' ? 'blastCharge' : e.spell === 'stun' ? 'stunCharge' : 'ultCharge';
-      this.play(key, { pos: e.wizard.pos });
-    });
-    on('cast', (e) => {
-      // Bolts and blasts thrown as objects sound on 'skinLaunch' instead (one per projectile).
-      if (e.spell === 'bolt' && e.wizard.staff?.boltSkin) return;
-      if ((e.spell === 'bolt' || e.spell === 'blast') && (e.wizard.skins?.[e.spell] ?? 'orb') !== 'orb') return;
-      const key: Record<string, SoundKey> = { bolt: 'boltCast', blast: 'blastCast', shield: 'shieldUp', stun: 'stunBeam', ultimate: 'ultWave' };
-      this.play(key[e.spell], { pos: e.spell === 'ultimate' ? undefined : e.pos, volume: isPlayer(e.wizard) ? 1 : 0.85 });
-    });
-    on('skinLaunch', (e) => {
-      if (e.skin === 'orb') return;
-      const s = SKIN_SOUNDS[e.skin];
-      const now = performance.now();
-      if (now - (this.lastLaunch.get(s.key) ?? -1e9) < CONFIG.audio.skinLaunchGap * 1000) return;
-      this.lastLaunch.set(s.key, now);
-      this.play(s.key, { pos: e.pos, rate: s.rate, volume: s.volume * (isPlayer(e.wizard) ? 1 : 0.85) });
-    });
-    on('impact', (e) => {
-      if (e.spell !== 'bolt') return;
-      this.play(e.surface === 'wizard' ? 'boltHit' : e.surface === 'pillar' ? 'pillarHit' : 'fizzle', { pos: e.pos });
-    });
-    on('damage', (e) => {
-      if (e.kind === 'scorch') this.play('fireBurn', { pos: e.point, volume: 0.5 });
-      else if (e.kind !== 'fire') this.play('hurt', { pos: e.point, volume: (isPlayer(e.target) ? 1 : 0.7) * (e.kind === 'breath' ? 0.6 : 1) });
-    });
-    on('explosion', (e) => this.play('blastExplode', { pos: e.pos }));
-    on('block', (e) => this.play(e.perfect ? 'shieldPerfect' : 'shieldBlock', { pos: e.pos, exactPitch: e.perfect }));
-    on('clash', (e) => this.play('clash', { pos: e.pos }));
-    on('dodge', (e) => this.play('dodge', { pos: e.wizard.pos }));
-    // No dedicated jump sounds: a quick high whoosh for takeoff, a soft low thud for touchdown.
-    on('jump', (e) => this.play('dodge', { pos: e.pos, rate: 1.45, volume: 0.45 }));
-    on('land', (e) => this.play('pillarHit', { pos: e.pos, rate: 0.75, volume: THREE.MathUtils.clamp(e.speed / 14, 0.12, 0.45) }));
-    on('stunned', (e) => this.play('stunHit', { pos: e.wizard.pos }));
-    on('burn', (e) => this.play('fireBurn', { pos: e.wizard.pos }));
-    on('pillarBreak', (e) => {
-      if (!e.glass) {
-        this.play('pillarCrumble', { pos: e.pos });
+  /** A UI cue (menus, HUD, online). */
+  ui(cue: MenuCue): void {
+    this.guard('ui.cue', () => this.uiSounds?.cue(cue), undefined);
+  }
+
+  /**
+   * Per frame from App: listener from the camera, voices, ducks, then the modules. Allocation-free,
+   * never throws, and a no-op before the context exists (nothing could sound).
+   */
+  frame(dt: number, camera: Camera): void {
+    if (!this.engine.ready) return;
+    try {
+      const l = listenerFromMatrix(camera.matrixWorld.elements, this.listenerScratch);
+      // Split screen: the listener sits between the local players (Game.ts), oriented by rig 0.
+      if (this.game?.split) {
+        l.pos.x = feel.listener.x;
+        l.pos.y = feel.listener.y;
+        l.pos.z = feel.listener.z;
+      }
+      this.engine.setListener(l);
+      this.engine.frame(dt);
+    } catch (err) {
+      this.report('frame', err);
+    }
+    const d = this.director;
+    if (d) {
+      try {
+        d.update(dt);
+      } catch (err) {
+        this.report('director.update', err);
+      }
+    }
+    const u = this.uiSounds;
+    if (u) {
+      try {
+        u.frame(dt);
+      } catch (err) {
+        this.report('ui.frame', err);
+      }
+    }
+  }
+
+  /** Unbinds every module (tests). */
+  dispose(): void {
+    for (const d of this.disposers.splice(0)) this.guard('dispose', d, undefined);
+    this.guard('director.dispose', () => this.director?.dispose(), undefined);
+    this.guard('ui.dispose', () => this.uiSounds?.dispose(), undefined);
+    this.guard('ambience.dispose', () => this.ambience?.dispose(), undefined);
+    this.guard('projectiles.stopAll', () => this.projectiles?.stopAll(), undefined);
+  }
+
+  // ---------------------------------------------------------------- internals
+
+  private loadBossScope(boss: BossDef): void {
+    const bid = this.guard('bossMusicId', () => bossMusicId(boss), null);
+    if (!bid) return;
+    const scope: ScopeId = `boss:${bid}`;
+    if (this.bossScope && this.bossScope !== scope) this.engine.unloadScope(this.bossScope);
+    this.bossScope = scope;
+    const ids = union(
+      this.manifest.idsInScope(scope),
+      this.guard('bossScopeIds', () => bossScopeIds(boss), []),
+      this.guard('skinScopeIds', () => skinScopeIds(boss), []),
+    );
+    void this.engine.loadScope(scope, ids);
+    void this.engine.loadScope('gauntlet', [...GAUNTLET_IDS]);
+  }
+
+  /** Gesture, visibility and bfcache listeners (once, at construction). */
+  private listen(gestures: EventSource | null, doc: (EventSource & { readonly hidden: boolean }) | null, page: EventSource | null): void {
+    if (gestures && this.available) {
+      const onGesture = (): void => this.unlock();
+      for (const t of UNLOCK_EVENTS) gestures.addEventListener(t, onGesture, { capture: true, passive: true });
+    }
+    if (doc) {
+      doc.addEventListener('visibilitychange', () => this.guard('setHidden', () => this.engine.setHidden(!!doc.hidden), undefined));
+    }
+    if (page) {
+      page.addEventListener('pageshow', (e) => {
+        if (!(e as PageTransitionEvent).persisted) return;
+        // Back from the hub, or any bfcache restore: the page never reloaded, the context may be
+        // suspended (or interrupted). Re-sync hidden, then resume (needs no gesture on most
+        // browsers; where it does, the next gesture resumes it).
+        this.guard('pageshow', () => {
+          if (doc) this.engine.setHidden(!!doc.hidden);
+          if (this.engine.ready) this.engine.unlock();
+        }, undefined);
+      });
+    }
+  }
+
+  /** Swallows a rejection (logged once): no audio promise may surface as an unhandled rejection. */
+  private settle(p: Promise<void>, what: string): Promise<void> {
+    return p.catch((err: unknown) => this.report(what, err));
+  }
+
+  private safeHandler<K extends keyof GameEvents>(type: K, fn: (e: GameEvents[K]) => void, e: GameEvents[K]): void {
+    try {
+      fn(e);
+    } catch (err) {
+      this.report(`event:${String(type)}`, err);
+    }
+  }
+
+  private guard<T>(what: string, fn: () => T, fallback: T): T {
+    try {
+      return fn();
+    } catch (err) {
+      this.report(what, err);
+      return fallback;
+    }
+  }
+
+  /** Ambience and Interface volumes: the engine's `setBusVolume` where it has one, else the bus gain. */
+  private applyBusVolumes(): void {
+    const e = this.engine as WebAudioEngine & { setBusVolume?: (bus: UserVolumeBus, linear: number) => void };
+    for (const bus of ['ambience', 'ui'] as const) {
+      const g = sliderGain(this.busSliders[bus]);
+      if (typeof e.setBusVolume === 'function') e.setBusVolume(bus, g);
+      else if (this.engine.ready) this.engine.bus(bus).setGainDb(gainToDb(g));
+    }
+  }
+
+  /**
+   * A caught error: one console.warn per call site (`key`), and at most `WARN_BURST` per
+   * `WARN_WINDOW_MS` overall (the rest are counted and summarised). Never throws.
+   */
+  private report(key: string, err: unknown): void {
+    try {
+      if (this.warned.has(key)) return;
+      this.warned.add(key);
+      const now = this.clock();
+      if (now - this.warnWindowStart >= WARN_WINDOW_MS) {
+        if (this.warnDropped > 0) this.warnSink(`[audio] ${this.warnDropped} more audio errors suppressed`);
+        this.warnWindowStart = now;
+        this.warnCount = 0;
+        this.warnDropped = 0;
+      }
+      if (this.warnCount >= WARN_BURST) {
+        this.warnDropped++;
         return;
       }
-      // Shattering glass: a bright, high crash plus the shield's glassy ring.
-      this.play('pillarCrumble', { pos: e.pos, rate: 2.2, volume: 0.8 });
-      this.play('shieldBlock', { pos: e.pos, rate: 1.7, volume: 0.7 });
-    });
-    // Boss evolution. Headless-style (no cinematic): a deep charge over the shockwave's boom. In a
-    // live fight the cinematic's beats sound instead: a rising drone, the roar as the old form
-    // bursts, the slam as he lands, the resume count.
-    on('bossEvolve', (e) => {
-      if (game.transformCinematics) return;
-      this.play('bossRise', { rate: 1.4, exactPitch: true, volume: 0.6 });
-      this.play('blastExplode', { pos: e.pos, rate: 0.7 });
-    });
-    on('bossCinematic', (e) => {
-      const big = e.stage >= 2;
-      if (e.beat === 'start') this.play('bossRise', { exactPitch: true, rate: big ? 0.85 : 1 });
-      else if (e.beat === 'burst') {
-        this.play('bossRoar', { exactPitch: true, rate: big ? 0.9 : 1.05 });
-        this.play('blastExplode', { rate: 0.6, volume: 0.9 });
-      } else if (e.beat === 'slam') this.play('bossSlam', { exactPitch: true, rate: big ? 0.88 : 1 });
-      else if (e.beat === 'count') this.play('countdown', { exactPitch: true });
-      else if (e.beat === 'resume') this.play('roundStart', { exactPitch: true, rate: 1.15, volume: 0.6 });
-    });
-    // Boss special powers: a warning as each starts, a beep as a strike locks, its hits as they land.
-    on('bossPower', (e) => {
-      const k = e.power.kind;
-      if (e.phase === 'cast') {
-        const c = POWER_CAST[k];
-        this.play(c.key, { pos: e.pos, rate: c.rate, volume: c.volume, exactPitch: true });
-      } else if (e.phase === 'lock') {
-        this.play('lockBeep', { pos: e.pos, rate: 1.5, exactPitch: true });
-      } else if (e.phase === 'fire') {
-        const c = POWER_FIRE[k];
-        if (c) this.play(c.key, { pos: e.pos, rate: c.rate * (0.92 + Math.random() * 0.16), volume: c.volume });
-      } else if (k === 'seekers') {
-        this.play('boltHit', { pos: e.pos, rate: 0.8 });
-      }
-    });
-    // A boss's own transformation: his props and moves (carpets, candles, hops, the vape, gunfire, hellfire).
-    on('bossCinematicCue', (e) => {
-      const c = CINE_CUES[e.cue];
-      this.play(c.key, { exactPitch: true, rate: c.rate * e.rate, volume: c.volume });
-    });
-    // Boss reward spells: a whoosh, a coin pump, a puff, a lock beep, a fire roar.
-    const REWARD_SOUNDS: Record<string, SoundKey> = { carpet: 'carpetWhoosh', pump: 'pumpCoin', vape: 'vapePuff', lockon: 'lockBeep', breath: 'breathRoar' };
-    on('rewardCast', (e) => this.play(REWARD_SOUNDS[e.spell], { pos: isPlayer(e.wizard) ? undefined : e.pos, exactPitch: e.spell === 'lockon' }));
-    // The carpet flown into someone: a thump and a whoosh.
-    on('carpetRam', (e) => {
-      this.play('pillarHit', { pos: e.pos, rate: 0.7, volume: 0.9 });
-      this.play('carpetWhoosh', { pos: e.pos, rate: 1.3, volume: 0.7 });
-    });
-    on('rewardEnd', (e) => {
-      if (e.spell === 'carpet' && e.wizard.active) this.play('pillarHit', { pos: e.wizard.pos, rate: 0.8, volume: 0.35 });
-    });
-    // Arena shifts: a deep rumble as the floor changes, a hiss before a vent and its roar, the spring's chime.
-    on('arenaShift', () => {
-      this.play('ultWave', { rate: 0.55, volume: 0.9 });
-      this.play('pillarHit', { rate: 0.5, volume: 0.7 });
-    });
-    on('ventWarn', (e) => this.play('stunCharge', { pos: e.pos, rate: 0.6, volume: 0.7 }));
-    on('ventErupt', (e) => this.play('fireRoar', { pos: e.pos, rate: 0.9, volume: 1 }));
-    on('springHeal', (e) => {
-      if (isPlayer(e.wizard)) this.play('lifePackPickup', { rate: 1.5, volume: 0.35 });
-    });
-    on('lifePackSpawn', (e) => this.play('lifePackSpawn', { pos: e.pos, exactPitch: true }));
-    on('lifePackPickup', () => this.play('lifePackPickup', { exactPitch: true }));
-    on('phasePotion', (e) => {
-      if (isPlayer(e.wizard)) this.play('lifePackPickup', { exactPitch: true });
-    });
-    on('checkpoint', () => this.play('lifePackSpawn', { exactPitch: true }));
-    on('lifePackExpire', (e) => this.play('ticketExpire', { pos: e.pos, rate: 0.8, volume: 0.6 }));
-    on('ultReady', (e) => {
-      if (isPlayer(e.wizard)) this.play('ultReady', { exactPitch: true });
-    });
-    on('noMana', (e) => {
-      if (isPlayer(e.wizard)) this.play('noMana');
-    });
-    on('ticketSpawn', (e) => this.play('ticketSpawn', { pos: e.pos }));
-    on('ticketPickup', (e) => this.play('ticketPickup', isPlayer(e.wizard) ? { exactPitch: true } : { pos: e.pos, volume: 0.8 }));
-    on('ticketExpire', (e) => this.play('ticketExpire', { pos: e.pos, volume: 0.6 }));
-    on('manaBoostEnd', (e) => {
-      if (isPlayer(e.wizard)) this.play('ticketExpire', { exactPitch: true, volume: 0.9 });
-    });
-    on('countdown', () => this.play('countdown', { exactPitch: true }));
-    on('roundStart', () => this.play('roundStart', { exactPitch: true }));
-    on('roundEnd', (e) => {
-      if (e.winner) this.play(isPlayer(e.winner) ? 'roundWin' : 'roundLose', { exactPitch: true });
-    });
-    on('matchEnd', (e) => this.play(isPlayer(e.winner) ? 'victory' : 'defeat', { exactPitch: true }));
+      this.warnCount++;
+      this.warnSink(`[audio] ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      /* logging must not throw either */
+    }
   }
+
+  /** Informational, dev only (`audioDebug()`): once per key. */
+  private logOnce(key: string, msg: string): void {
+    if (this.logged.has(key)) return;
+    this.logged.add(key);
+    if (audioDebug()) console.debug(`[audio] ${msg}`);
+  }
+
+  /** `window.__audio` for the browser playtest: engine state, scopes, voices, director state and log. */
+  private exposeDebug(): void {
+    if (typeof window === 'undefined') return;
+    const self = this;
+    const view = {
+      get engine() {
+        return self.engine.debugState();
+      },
+      get scopes() {
+        return self.loader.scopes();
+      },
+      get voices() {
+        return self.engine.voices().map((v) => ({ id: v.id, bus: v.bus, group: v.group, alive: v.alive }));
+      },
+      get director() {
+        const d = self.director;
+        return d ? { state: d.state, modifiers: [...d.modifiers] } : null;
+      },
+      get directorLog() {
+        try {
+          return getDirectorLog();
+        } catch {
+          return [];
+        }
+      },
+      play: (id: string, opts?: LegacyPlayOpts) => self.play(id, opts),
+    };
+    try {
+      Object.defineProperty(window, '__audio', { value: view, configurable: true, writable: true });
+      // `?audiolog=1` (AUDIO_SPEC §9): the director's `{ t, from, to, reason }` log as `window.__audioLog`.
+      if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('audiolog') === '1') {
+        Object.defineProperty(window, '__audioLog', {
+          configurable: true,
+          get: () => {
+            try {
+              return getDirectorLog();
+            } catch {
+              return [];
+            }
+          },
+        });
+      }
+    } catch {
+      /* not writable */
+    }
+  }
+}
+
+function union(...lists: readonly (readonly SoundId[])[]): SoundId[] {
+  const s = new Set<SoundId>();
+  for (const l of lists) for (const id of l) s.add(id);
+  return [...s];
 }

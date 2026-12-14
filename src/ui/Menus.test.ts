@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Menus, loadSettings, saveSettings, type MenuHandlers, type ResultData } from './Menus';
+import { CONFIG } from '../config';
+import { Menus, buttonCue, loadSettings, sanitizeSettings, saveSettings, type MenuHandlers, type ResultData } from './Menus';
+import type { MenuCue } from '../audio/uiSounds';
 
 /**
  * Server and hub strings (opponent names, reasons, room codes) reach the menus. They must render as
@@ -330,5 +332,180 @@ describe('Exchange screen', () => {
     expect(text).toContain('Received 3 Verse');
     expect(text).toContain('Verse wallet: 33');
     expect(text).toContain('Tickets left: 40');
+  });
+});
+
+describe('Menus audio: mute setting and UI cues', () => {
+  let parent: HTMLElement;
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.body.innerHTML = '';
+    parent = document.createElement('div');
+    document.body.appendChild(parent);
+  });
+
+  const withCues = (over: Partial<MenuHandlers> = {}) => {
+    const cues: MenuCue[] = [];
+    const muted: boolean[] = [];
+    const menus = new Menus(parent, loadSettings(), {
+      ...handlers, uiSound: (k) => cues.push(k), setMuted: (m) => muted.push(m), ...over,
+    });
+    return { menus, cues, muted };
+  };
+
+  it('mute defaults off, persists, and a non-boolean save falls back (sanitizeSettings)', () => {
+    const defaults = loadSettings();
+    expect(defaults.mute).toBe(false);
+    expect(sanitizeSettings({ mute: true }, defaults).mute).toBe(true);
+    expect(sanitizeSettings({ mute: 'yes' }, defaults).mute).toBe(false);
+    expect(sanitizeSettings({ mute: 1 }, defaults).mute).toBe(false);
+    expect(sanitizeSettings({ master: 0.4 }, defaults).mute).toBe(false);
+    saveSettings({ ...defaults, mute: true, master: 0.3, music: 0.2, sfx: 0.6 });
+    const back = loadSettings();
+    expect([back.mute, back.master, back.music, back.sfx]).toEqual([true, 0.3, 0.2, 0.6]);
+  });
+
+  it('volume defaults: the CONFIG gains as squared-slider positions on the 5 % grid, Ambience and Interface full', () => {
+    const d = loadSettings();
+    expect(d.master).toBe(0.9); // √0.8 ≈ 0.894
+    expect(d.music).toBe(0.65); // √0.4 ≈ 0.632
+    expect(d.sfx).toBe(1);
+    expect([d.ambience, d.ui, d.mute, d.volumeCurve]).toEqual([1, 1, false, 2]);
+    // Within half a dB of the old linear defaults.
+    expect(Math.abs(20 * Math.log10((d.music * d.music) / CONFIG.audio.music))).toBeLessThan(0.5);
+    expect(Math.abs(20 * Math.log10((d.master * d.master) / CONFIG.audio.master))).toBeLessThan(0.5);
+  });
+
+  it('every volume and mute round-trip through storage', () => {
+    const s = { ...loadSettings(), master: 0.35, music: 0.2, sfx: 0.75, ambience: 0.4, ui: 0.55, mute: true };
+    saveSettings(s);
+    const back = loadSettings();
+    expect([back.master, back.music, back.sfx, back.ambience, back.ui, back.mute]).toEqual([0.35, 0.2, 0.75, 0.4, 0.55, true]);
+  });
+
+  it('a save from the linear sliders keeps its loudness (√v) once, and mute stays as it was', () => {
+    localStorage.setItem('arcane-duel-settings', JSON.stringify({ master: 0.64, music: 0.25, sfx: 1, mute: true }));
+    const s = loadSettings();
+    expect([s.master, s.music, s.sfx, s.mute, s.volumeCurve]).toEqual([0.8, 0.5, 1, true, 2]);
+    expect(s.ambience).toBe(1);
+    saveSettings(s);
+    expect(loadSettings().master).toBe(0.8);
+  });
+
+  it('the Audio tab has Ambience and Interface sliders that save like the others', () => {
+    const { menus, cues } = withCues();
+    menus.showSettings(() => {});
+    const keys = [...parent.querySelectorAll<HTMLInputElement>('[data-pane="Audio"] input[data-key]')].map((i) => i.dataset.key);
+    expect(keys).toEqual(['mute', 'master', 'music', 'sfx', 'ambience', 'ui']);
+    for (const key of ['ambience', 'ui']) {
+      const input = parent.querySelector<HTMLInputElement>(`input[data-key="${key}"]`)!;
+      expect(input.closest('label')!.classList.contains('rune-slider')).toBe(true);
+      input.value = '0.3';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(input.parentElement!.querySelector('output')!.textContent).toBe('30%');
+      expect(cues.at(-1)).toBe('slider');
+    }
+    expect([loadSettings().ambience, loadSettings().ui]).toEqual([0.3, 0.3]);
+  });
+
+  it('the Audio tab\'s mute toggle saves, tells the app and keeps the sliders', () => {
+    const changed: boolean[] = [];
+    const { menus, cues, muted } = withCues({ settingsChanged: (s) => changed.push(s.mute) });
+    menus.showSettings(() => {});
+    const box = parent.querySelector<HTMLInputElement>('input[data-key="mute"]')!;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(muted).toEqual([true]);
+    expect(changed).toEqual([true]);
+    expect(loadSettings().mute).toBe(true);
+    expect(cues.at(-1)).toBe('toggle');
+    const master = parent.querySelector<HTMLInputElement>('input[data-key="master"]')!;
+    master.value = '0.45';
+    master.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(cues.at(-1)).toBe('slider');
+    expect(loadSettings().master).toBeCloseTo(0.45);
+    expect(loadSettings().mute).toBe(true);
+  });
+
+  it('the pause sheet: one pause cue, a mute button, resume cue on Resume', () => {
+    const { menus, cues, muted } = withCues();
+    menus.showPause();
+    expect(cues).toEqual(['pause']);
+    const mute = parent.querySelector<HTMLButtonElement>('[data-act="mute"]')!;
+    mute.click();
+    expect(muted).toEqual([true]);
+    expect(mute.getAttribute('aria-pressed')).toBe('true');
+    expect(mute.textContent).toContain('Muted');
+    expect(loadSettings().mute).toBe(true);
+    expect(cues.at(-1)).toBe('toggleOff');
+    mute.click();
+    expect(muted).toEqual([true, false]);
+    expect(cues.at(-1)).toBe('toggle');
+    // Settings from the pause sheet and back: no second pause sound.
+    parent.querySelector<HTMLButtonElement>('[data-act="settings"]')!.click();
+    expect(cues.at(-1)).toBe('open');
+    parent.querySelector<HTMLButtonElement>('[data-act="back"]')!.click();
+    expect(cues.filter((c) => c === 'pause')).toHaveLength(1);
+    expect(menus.back()).toBe(true);
+    expect(cues.at(-1)).toBe('resume');
+    menus.hide();
+    menus.showPause();
+    expect(cues.filter((c) => c === 'pause')).toHaveLength(2);
+  });
+
+  it('maps buttons to cues', () => {
+    const btn = (html: string, screen = 'main') => {
+      parent.innerHTML = `<div class="menu-screen ${screen}">${html}</div>`;
+      return parent.querySelector<HTMLElement>('button')!;
+    };
+    const cases: [string, string, MenuCue][] = [
+      ['<button data-act="back">Back</button>', 'more', 'back'],
+      ['<button data-act="stay" data-back>Cancel</button>', 'confirm', 'back'],
+      ['<button data-act="begin">Begin</button>', 'boss', 'start'],
+      ['<button data-act="start">Start duel</button>', 'main', 'start'],
+      ['<button data-act="continue">Next fight</button>', 'reveal', 'click'],
+      ['<button data-act="continue">Continue</button>', 'main', 'start'],
+      ['<button data-act="settings">Settings</button>', 'main', 'open'],
+      ['<button data-category="Audio">Audio</button>', 'settings', 'tab'],
+      ['<button data-act="next">Next</button>', 'story', 'story'],
+      ['<button data-act="skip" data-back>Skip</button>', 'story', 'story'],
+      ['<button data-staff="x" class="staff-pick equipped">S</button>', 'loadout', 'equip'],
+      ['<button data-staff="x" class="staff-pick">S</button>', 'loadout', 'error'],
+      ['<button data-skin="y" aria-disabled="true">Locked</button>', 'loadout', 'error'],
+      ['<button data-act="quit" data-sys-main>Leave</button>', 'pause', 'close'],
+      ['<button data-act="resume">Resume</button>', 'pause', 'resume'],
+      ['<button data-difficulty="hard">Archmage</button>', 'main', 'toggle'],
+      ['<button data-act="confirm">Exchange</button>', 'exchange', 'click'],
+    ];
+    for (const [html, screen, cue] of cases) expect([html, buttonCue(btn(html, screen))]).toEqual([html, cue]);
+  });
+
+  it('the spell reveal starts its layers on show and ends them when the screen goes', () => {
+    const { menus, cues } = withCues();
+    let next = 0;
+    menus.showSpellReveal('carpet', { next: { label: 'Next', action: () => { next++; menus.showMain(); } }, menu: () => {} });
+    expect(cues).toEqual(['revealStart']);
+    parent.querySelector<HTMLButtonElement>('[data-act="continue"]')!.click();
+    expect(next).toBe(1);
+    expect(cues.slice(0, 3)).toEqual(['revealStart', 'revealEnd', 'click']);
+    menus.hide();
+    expect(cues.filter((c) => c === 'revealEnd')).toHaveLength(1);
+  });
+
+  it('toasts and the staff rack sound', () => {
+    const { menus, cues } = withCues({
+      staffRack: () => ({ owned: [{ id: 'a', name: 'A', line: '', accent: '#fff', bolt: '#fff' }, { id: 'b', name: 'B', line: '', accent: '#fff', bolt: '#fff' }], selected: 'a', ranked: false }),
+    });
+    menus.toast('God Mode On');
+    menus.toast('Character unlocked', 'Sahil');
+    expect(cues).toEqual(['toast', 'unlock']);
+    menus.showLoadout();
+    const first = parent.querySelector<HTMLButtonElement>('[data-staff="a"]')!;
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(cues.at(-1)).toBe('scroll');
+    expect(document.activeElement).toBe(parent.querySelector('[data-staff="b"]'));
   });
 });

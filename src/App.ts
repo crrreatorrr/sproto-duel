@@ -16,7 +16,7 @@ import { BOSSES, bossDisplayName, type BossDef } from './campaign/levels';
 import { DoubleTap } from './core/DoubleTap';
 import { awayNotice, stallForfeit, STALL_FORFEIT, STAY_HINT, watchAway } from './core/onlineAway';
 import { events } from './core/events';
-import { bindRumble, connectedPadIndices, GamepadInput, padsHolding, rewardLabels, spellLabels } from './core/Gamepad';
+import { bindRumble, connectedPadIndices, GamepadInput, PAD_BUTTONS, padsHolding, rewardLabels, spellLabels } from './core/Gamepad';
 import { bossModelKeys, nearestStanding, type Game } from './core/Game';
 import { Match } from './core/Match';
 import { GAUNTLET, ONLINE, PRACTICE, QUICK, VERSUS, type MatchRules } from './core/rules';
@@ -57,7 +57,6 @@ export interface FeedbackHold {
  */
 export type GameMode = 'quick' | 'gauntlet' | 'versus' | 'online' | 'practice';
 
-const tmpRight = new THREE.Vector3();
 const WHITE = new THREE.Color(1, 1, 1);
 /** What an online match that ended without a result says on the online menu. */
 const ONLINE_REASONS: Record<string, string> = {
@@ -177,6 +176,8 @@ export class App {
   /** The character skin the player wears now, and the latest pending wear (models load async). */
   private wornSkin = DEFAULT_SKIN;
   private skinToken = 0;
+  /** The "Sound is off" toast for gamepad players went up (once per session). */
+  private audioHintShown = false;
   /** When the last pause happened (ms); the Esc that released pointer lock must not also resume. */
   private pausedAt = 0;
   /**
@@ -203,7 +204,10 @@ export class App {
     this.syncLearned();
     game.input.mouseNeedsLock = this.requireLock;
     this.match = new Match(game);
+    // Saved volumes and mute go in before anything can sound (the context only exists after the
+    // first gesture; applySettings below repeats this with the rest of Settings).
     this.audio = new AudioManager();
+    this.audio.applySettings(this.settings);
     this.audio.bind(game);
     this.ai = new AIController(game.enemy, game.player, game.spells, game.physics, game.arena, 'normal');
     this.partnerAi = new AIController(game.partner, game.player, game.spells, game.physics, game.arena, 'normal');
@@ -228,6 +232,7 @@ export class App {
     game.onTick((dt) => this.attractTick(dt));
 
     this.hud = new HUD(game.ui, game, this.match);
+    this.hud.cueSound = (k) => this.audio.ui(k);
     this.director = new StoryDirector(this.hud, game, this.match, this.story);
     this.tutorial = new Tutorial(game, game.ui);
     this.cinematic = new BossCinematic(game, this.hud.root);
@@ -275,7 +280,8 @@ export class App {
         this.hub.exitHub();
       },
       controlsChanged: () => this.relabel(),
-      uiSound: (kind) => this.audio.play(kind === 'hover' ? 'uiHover' : 'uiClick', { exactPitch: true }),
+      uiSound: (kind) => this.audio.ui(kind),
+      setMuted: (muted) => this.audio.setMuted(muted),
     });
     this.applySettings(this.settings);
 
@@ -520,15 +526,9 @@ export class App {
       // Menus and results: Esc backs out (leaves an online search, declines a match, Back).
       if (back && !this.escapeOnline()) this.menus.back();
     });
-    // Browsers only start audio after a gesture.
-    const firstGesture = () => {
-      if (this.state === 'menu') this.audio.playMusic('musicMenu');
-      this.audio.setAmbient(true);
-      window.removeEventListener('pointerdown', firstGesture);
-      window.removeEventListener('keydown', firstGesture);
-    };
-    window.addEventListener('pointerdown', firstGesture);
-    window.addEventListener('keydown', firstGesture);
+    // Browsers only start audio after a gesture: AudioManager listens for pointerdown, keydown,
+    // touchend and click itself (never removed, so an iOS interruption resumes on the next tap), and
+    // re-enters the menu music once the boot sounds decode. Gamepad presses: padFrame.
     this.bindGamepad();
   }
 
@@ -565,12 +565,28 @@ export class App {
     g.onFrame((dt) => this.padFrame(dt));
   }
 
+  /**
+   * A pad press while audio is not running: try to unlock. Most browsers do not count a pad press
+   * as a gesture, so if sound is still off shortly after, a quiet toast (once) says what will.
+   */
+  private padAudioUnlock(): void {
+    // QA injects synthetic pads: no hint toast in its scenarios.
+    if (!this.audio.gamepadGesture() || this.audioHintShown || this.game.qaMode) return;
+    this.audioHintShown = true;
+    setTimeout(() => {
+      if (this.audio.available && !this.audio.running) this.menus.toast('Sound is off', 'Click, tap or press a key to turn it on');
+      else this.audioHintShown = false;
+    }, 800);
+  }
+
   /** Per-frame controller handling outside gameplay: Start toggles pause; menus get pad navigation. */
   padFrame(dt: number): void {
     const pad = this.game.input.pad;
     pad.update();
     const split = this.game.split;
     if (split) this.p2Pad.update();
+    // Gamepad-only players: a button press is a gesture attempt for audio (browsers send no event).
+    if (!this.audio.running && (pad.wasPressed(PAD_BUTTONS) || (split && this.p2Pad.wasPressed(PAD_BUTTONS)))) this.padAudioUnlock();
     // The feedback window is up: Start and pad menu navigation would act on what is under it.
     if (this.feedbackOpen) return;
     // Controller Settings is waiting for a button: it takes the press, Start included.
@@ -589,7 +605,7 @@ export class App {
   private joinFrame(): void {
     const j = this.join!;
     const action = joinStep(j, { pads: connectedPadIndices(), aHeld: padsHolding('a'), bHeld: padsHolding('b') });
-    if (action === 'joined' || action === 'left') this.audio.play('uiClick', { exactPitch: true });
+    if (action === 'joined' || action === 'left') this.audio.ui('join');
     if (action === 'start') return this.startVersusFromJoin();
     if (action === 'back') {
       this.join = null;
@@ -736,12 +752,24 @@ export class App {
     const cancel = () => this.openOnline();
     s.on('state', (st) => this.onlineState(s, st, cancel));
     s.on('start', (m) => this.beginOnline(s, m));
-    s.on('peer', (p) => this.menus.toast(p.present ? 'Opponent is back' : 'Opponent disconnected', p.present ? '' : `Waiting up to ${p.graceS} s`));
+    s.on('peer', (p) => {
+      this.audio.ui(p.present ? 'peerBack' : 'peerLeft');
+      this.menus.toast(p.present ? 'Opponent is back' : 'Opponent disconnected', p.present ? '' : `Waiting up to ${p.graceS} s`);
+    });
     s.on('outcome', (o) => this.onOutcome(s, o));
-    s.on('cancel', (reason) => this.onOnlineEnded(s, reason));
-    s.on('found', (f) => this.onFound(s, f));
+    s.on('cancel', (reason) => {
+      this.audio.ui('peerLeft');
+      this.onOnlineEnded(s, reason);
+    });
+    s.on('found', (f) => {
+      this.audio.ui('matchFound');
+      this.onFound(s, f);
+    });
     s.on('acceptEnd', (m) => this.onAcceptEnd(s, m));
-    s.on('rematch', (m) => this.onRematch(s, m));
+    s.on('rematch', (m) => {
+      this.audio.ui('rematch');
+      this.onRematch(s, m);
+    });
     if (kind === 'quick') void s.quickMatch();
     else if (kind === 'create') {
       void s.createRoom().then((c) => {
@@ -1075,7 +1103,7 @@ export class App {
     g.rig.sensitivity = CONFIG.camera.sensitivity * s.sensitivity;
     g.rig.invertY = s.invertY;
     g.renderer.setQuality({ bloom: s.bloom, shadows: s.shadows });
-    this.audio.setVolumes(s.master, s.sfx, s.music);
+    this.audio.applySettings(s);
     g.playerController.applyPadSettings(s);
     this.p2Source?.applyPadSettings(s);
     for (const r of g.rigs) r.sensitivity = CONFIG.camera.sensitivity * s.sensitivity;
@@ -1178,6 +1206,7 @@ export class App {
       return;
     }
     this.enterMenuState('gauntlet');
+    this.audio.bossCard(boss);
     this.freshRun = freshRun;
     // The fight after this one, while the card is read.
     this.prefetchNextBoss(true);
@@ -1290,6 +1319,7 @@ export class App {
     g.setupEnemy(boss);
     const theme = boss ? boss.theme : 'moonlit';
     if (g.arena.theme !== theme) g.arena.applyTheme(theme);
+    this.audio.theme(theme);
     if (boss) this.ai.setProfile(boss.ai);
     if (boss?.partner) this.partnerAi.setProfile(boss.partner.ai);
     this.applyRivalColors(boss ? boss.palette : null);
@@ -1346,10 +1376,13 @@ export class App {
     if (replica) this.match.prepareReplica(r ?? ONLINE);
     else this.match.startMatch(boss, r);
     this.audio.setPaused(false);
-    // Usually fetched already, in the menu's idle time (main.ts); a quick start fetches them now.
-    this.audio.loadAll();
-    this.audio.playMusic('musicBattle');
-    this.audio.setAmbient(true);
+    // Loads this match's sounds (usually fetched already in the menu's idle time) and starts the
+    // director's match flow. Online staffs come from the start message.
+    this.audio.matchBegin({
+      mode: this.mode,
+      boss,
+      staffs: online ? online.staffs.map((id) => (isStaffId(id) ? id : null)) : g.wizards.map((w) => w.staff?.id ?? null),
+    });
     if (this.requireLock) {
       // An online match never waits for the mouse: the other player's game keeps going.
       if (r?.pause !== false) g.simulating = g.input.locked;
@@ -1471,6 +1504,7 @@ export class App {
     this.director.arm(false);
     this.syncLearned();
     this.applySkin();
+    this.audio.leaveGauntlet();
     this.enterMenuState('quick');
     this.dressEnemy(null);
     this.ai.setProfile(this.quickProfile());
@@ -1503,7 +1537,7 @@ export class App {
     this.audio.gameplayMuted = true;
     this.hud.show(false);
     this.audio.setPaused(false);
-    this.audio.playMusic('musicMenu');
+    this.audio.screen('menu');
     // The background duel is a show, not a test drive: stock stats even with god mode on.
     g.holdGodMode(true);
   }
@@ -1565,7 +1599,7 @@ export class App {
    */
   showSpellReveal(id: RewardSpellId, then: MenuAction): void {
     this.state = 'results';
-    this.audio.play('spellLearned', { exactPitch: true });
+    this.audio.screen('reward', { spell: id });
     this.menus.showSpellReveal(id, { next: then, menu: () => this.toMenu() });
   }
 
@@ -1580,6 +1614,7 @@ export class App {
     this.ai.setProfile(this.quickProfile());
     this.resetAttract();
     const skip = openingSkipLines();
+    this.audio.screen('story');
     this.menus.showStory({
       kicker: 'Moonlit Ruins',
       title: 'Channel Changed',
@@ -1606,6 +1641,7 @@ export class App {
       this.startBossFight();
       return;
     }
+    this.audio.screen('story');
     this.menus.showStory({
       kicker: `Fight ${this.campaign.index + 1} of ${BOSSES.length}`,
       title: bossDisplayName(boss),
@@ -1622,6 +1658,7 @@ export class App {
     }
     const side = pending.bossId in CONNECT_SIDE ? CONNECT_SIDE[pending.bossId as keyof typeof CONNECT_SIDE] : '';
     const lines = connectScript(pending.bossId, pending.spellNew).map(caption);
+    this.audio.screen('story');
     this.menus.showStory({
       kicker: 'The Remote',
       title: 'Between fights',
@@ -1634,6 +1671,7 @@ export class App {
         if (!side) return;
         this.story.inspect(side);
         const more = sideScript(side).map(caption);
+        this.audio.screen('story');
         this.menus.showStory({
           kicker: 'Look closer',
           title: 'A keepsake',
@@ -1649,6 +1687,7 @@ export class App {
     this.ai.setProfile(this.quickProfile());
     this.resetAttract();
     const approach = (returning ? [shopReturnLine()].filter((l) => l !== null) : endingApproach(this.story.sideSeen('se-6'))).map((l) => caption(l!));
+    this.audio.screen('story');
     this.menus.showStory({
       kicker: 'Moonlit Ruins',
       title: 'Paid in Full',
@@ -1674,6 +1713,7 @@ export class App {
       return;
     }
     this.story.buy();
+    this.audio.screen('story');
     this.menus.showStory({
       kicker: 'Moonlit Ruins',
       title: 'Paid in Full',
@@ -1704,6 +1744,7 @@ export class App {
     this.resetAttract();
     const clears = this.campaign.saved.clears;
     const story = !this.game.qaMode && this.story.data.paidInFull && clears > 1 && this.story.noteRestock() ? restockLine()?.text : undefined;
+    this.audio.screen('complete');
     this.menus.showCampaignComplete(
       { clears, unsaved: this.winUnsaved, story },
       { again: () => this.newGauntlet(), menu: () => this.toMenu() },
@@ -1821,7 +1862,7 @@ export class App {
     }
     this.menus.showResults(data);
     if (this.mode === 'online') this.paintRematch();
-    this.audio.playMusic('musicMenu');
+    this.audio.screen('results');
   }
 
   /** Gauntlet results: fight length, how far each boss got, life packs, health left. */
@@ -1868,9 +1909,7 @@ export class App {
       this.resultsTimer -= dt;
       if (this.resultsTimer <= 0) this.showResults();
     }
-    const cam = g.renderer.camera;
-    tmpRight.setFromMatrixColumn(cam.matrixWorld, 0);
-    this.audio.setListener(cam.position, tmpRight);
+    this.audio.frame(dt, g.renderer.camera);
   }
 
   /** Countdown rings and the search clock. Text only; the ring dash is the time left. */

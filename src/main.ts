@@ -53,6 +53,8 @@ async function boot() {
   if (account) await game.assets.loadProp(staffModelPath(peekSavedStaff()));
   loading.remove();
   const app = new App(game, campaign, hub);
+  // UI sounds and menu music: fetched now, decoded at the first gesture (audio.unlock).
+  app.audio.prefetchBoot();
   game.start();
   // Install once, on demand if the player opens More before the idle warm-up.
   let feedback: Promise<FeedbackHandle | null> | undefined;
@@ -66,7 +68,7 @@ async function boot() {
     });
   };
   whenIdle(() => { void loadFeedback(); }, import.meta.env.DEV ? 0 : 1000);
-  // Fight sounds and battle music (the menu's three sounds loaded with the page): once it is idle.
+  // Fight sounds, stingers and the saved staff's set (the `match` scope): once it is idle.
   whenIdle(() => app.audio.loadAll(), import.meta.env.DEV ? 0 : 2500);
 
   if (import.meta.env.DEV) {

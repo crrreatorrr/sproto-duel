@@ -1,0 +1,66 @@
+{
+  "game": "sproto-duel",
+  "note": "Music loops (eleven_music_v2_5, instrumental). Base themes and the two mode themes get 2 takes; intense themes get 1 take with the chosen base take wired into the audio port as a style reference. Durations are bar-aligned plus ~2 s for the seam crossfade.",
+  "entries": [
+    {
+      "id": "mus_menu", "bpm": 96, "bars": 28, "takes": 2,
+      "model_parameters": { "duration_seconds": 72, "instrumental": true },
+      "prompt": "Whimsical orchestral fantasy main theme for a cartoon wizard duelling game, moonlit night mood, celesta and harp arpeggios, pizzicato strings, warm french horn melody, soft frame drum and light timpani, a hint of magical chimes, 96 BPM, curious and adventurous with quiet confidence, steady energy throughout, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_duel_moonlit", "bpm": 132, "bars": 48, "takes": 2,
+      "model_parameters": { "duration_seconds": 90, "instrumental": true },
+      "prompt": "Energetic cartoon fantasy duel battle music, driving orchestral rock hybrid, staccato strings ostinato, punchy taiko and snare, bold brass melody, electric bass, sparkling celesta and glockenspiel magic accents, 132 BPM in a minor key, competitive and heroic, steady high energy throughout, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_sahil_base", "bpm": 120, "bars": 36, "takes": 2,
+      "model_parameters": { "duration_seconds": 74, "instrumental": true },
+      "prompt": "Playful sly Middle Eastern bazaar boss battle music for a cartoon wizard duel, oud and qanun riffs, darbuka and riq groove, pizzicato strings, a mischievous clarinet and ney flute melody, 120 BPM in a Hijaz mode, cheeky and shifty with building tension, steady energy throughout, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_sahil_intense", "bpm": 120, "bars": 36, "takes": 1, "reference": "mus_boss_sahil_base",
+      "model_parameters": { "duration_seconds": 74, "instrumental": true },
+      "prompt": "Intense frantic version of a Middle Eastern bazaar boss battle theme, same oud, qanun and ney palette, full frame drum ensemble, zurna lead, whirling string ostinato, brass stabs and booming low drums, 120 BPM in a Hijaz mode, faster feel and maximum intensity, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_pumpdump_base", "bpm": 128, "bars": 36, "takes": 2,
+      "model_parameters": { "duration_seconds": 70, "instrumental": true },
+      "prompt": "Bouncy cartoon synth-funk boss battle music, slap bass, marching snare, cheesy campaign-rally brass hits, bubbly stock-ticker synth arpeggios, toy piano and kazoo-like synth hook, 128 BPM in a major key, cocky hype energy, steady energy throughout, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_pumpdump_intense", "bpm": 128, "bars": 36, "takes": 1, "reference": "mus_boss_pumpdump_base",
+      "model_parameters": { "duration_seconds": 70, "instrumental": true },
+      "prompt": "Frantic EDM build version of a cartoon synth-funk boss battle theme, same slap bass and rally brass palette, supersaw lead, sidechained pumping synths, constant riser sweeps and alarm-like arpeggios, four-on-the-floor kick, 128 BPM, euphoric and chaotic at maximum intensity, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_broccoli_base", "bpm": 140, "bars": 40, "takes": 2,
+      "model_parameters": { "duration_seconds": 71, "instrumental": true },
+      "prompt": "Hazy lo-fi trap boss battle music for a cartoon game, half-time groove at 140 BPM, vinyl crackle, warm Rhodes chords, mellow 808 bass, crisp hi-hat rolls, dreamy sunset synth pad, chopped vocal-like synth stabs, laid-back but menacing, steady energy throughout, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_broccoli_intense", "bpm": 140, "bars": 40, "takes": 1, "reference": "mus_boss_broccoli_base",
+      "model_parameters": { "duration_seconds": 71, "instrumental": true },
+      "prompt": "Aggressive hyperpop phonk version of a lo-fi trap boss battle theme, same Rhodes and pad palette, distorted 808 cowbell melody, glittery fast arpeggios, booming distorted 808 bass, rapid hi-hats, detuned big lead, 140 BPM, chaotic and loud at maximum intensity, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_agent_base", "bpm": 120, "bars": 36, "takes": 2,
+      "model_parameters": { "duration_seconds": 74, "instrumental": true },
+      "prompt": "Cool spy thriller boss battle music for a cartoon game, walking upright bass, twangy surf guitar riff, brushed snare groove, muted trumpet, vibraphone, low tension strings, 120 BPM in a minor key, sneaky and suspicious, steady energy throughout, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_agent_intense", "bpm": 120, "bars": 36, "takes": 1, "reference": "mus_boss_agent_base",
+      "model_parameters": { "duration_seconds": 74, "instrumental": true },
+      "prompt": "Intense industrial breakbeat version of a spy thriller boss battle theme, same surf guitar and muted brass palette, hard breakbeat drums, bitcrushed glitch stutters, big-band brass hits, siren-like synth, pounding bass, 120 BPM in a minor key, urgent at maximum intensity, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_tinubu_base", "bpm": 100, "bars": 30, "takes": 2,
+      "model_parameters": { "duration_seconds": 74, "instrumental": true },
+      "prompt": "Ominous dark fantasy final boss music for a cartoon wizard game, West African talking drum and dundun ostinato, shekere, deep low male choir drone, bowed double bass, distant low brass swells, 100 BPM in a minor key, brooding and demonic with slow-burning menace, steady energy throughout, seamless loop, no intro fade, no ending."
+    },
+    {
+      "id": "mus_boss_tinubu_intense", "bpm": 100, "bars": 30, "takes": 1, "reference": "mus_boss_tinubu_base",
+      "model_parameters": { "duration_seconds": 74, "instrumental": true },
+      "prompt": "Epic climactic final boss battle music, same talking drum and choir palette, full orchestra with pounding taiko hits, chanting choir in the high register, pipe organ, distorted low guitar riffs, fast driving drum line, 100 BPM in a minor key, apocalyptic at maximum intensity, seamless loop, no intro fade, no ending."
+    }
+  ]
+}

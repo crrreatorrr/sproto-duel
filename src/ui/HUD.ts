@@ -168,6 +168,8 @@ export class HUD {
   private readonly quipWho: HTMLElement;
   private readonly quipText: HTMLElement;
   private quipLeft = 0;
+  /** UI sound hook (App wires it to the audio facade's `ui`): a quip line plays `quip`. */
+  cueSound: ((kind: 'quip') => void) | null = null;
 
   constructor(parent: HTMLElement, private readonly game: Game, private readonly match: Match) {
     this.root = document.createElement('div');
@@ -341,6 +343,7 @@ export class HUD {
     this.quipText.textContent = text;
     this.quip.classList.add('on');
     this.quipLeft = seconds;
+    this.cueSound?.('quip');
   }
 
   clearQuip(): void {

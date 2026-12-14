@@ -1,0 +1,186 @@
+# Sproto Duel audio overhaul: report
+
+Branch `claude/audio-immersive-sound-82ea69` (not pushed). ElevenLabs flow `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio").
+Status at 2026-12-14 (second pass): the engine, director and every binding are built, hardened to AUDIO_SPEC §9 and tested.
+The music base themes are real, and 23 SFX plus 3 shared-pack sounds are delivered. The other 423 SFX nodes are queued on
+the flow. Generation is **paused**: the account keeps hitting ElevenLabs' daily Flows limit, and the orchestrator now hands
+out the allowance one game at a time. The intense themes still need the user's OK.
+
+## What was added
+
+| Item | Count |
+|---|---|
+| Sound ids in `src/audio/sound_manifest.json` | 325: 262 SFX, 22 UI, 23 stingers, 12 music loops, 6 ambience |
+| Prompt entries in `docs/audio/prompts.json` (variants included) | 449, estimated at 1,626 credits; all 449 nodes are built on the flow. 23 have run; 423 are queued in priority order (`sfx_wizard_low_health_loop`, `sfx_boss_transform_riser` and `sfx_boss_transform_burst` are covered by the shared pack and dropped from the queue) |
+| Real music delivered (`public/assets/audio/music/`, Opus + AAC) | 7 loops: `mus_menu`, `mus_duel_moonlit`, and base themes for sahil, pumpdump, broccoli, agent, tinubu. All pass `process-audio.mjs --check --loop` (−16 LUFS, peak ≤ −1.1 dBTP, whole bars) |
+| Intense boss themes | 5 nodes built and wired to their base theme as a style reference; not generated (awaiting the user's OK, about 2,722 credits) |
+| Generated SFX delivered (`public/assets/audio/sfx/`) | 23: bolt impacts (wizard, cover, fizzle, timeout), blast (windup, cast, travel loop, explode), shield (up, block, heavy, beam, perfect, reflect, expire), stun (windup, beam, hit, beam end, recover), ult (windup, release, ready). Ids with several variants have `_01` only so far |
+| Shared generic pack (`status: existing`, 0 credits here) | 3: heartbeat → `sfx_wizard_low_health_loop` (−8 dB), boss riser → `sfx_boss_transform_riser`, phase hit → `sfx_boss_transform_burst` |
+| Ids with real files | 33 (7 music, 23 SFX, 3 shared pack) |
+| Ids that play a legacy placeholder until generated | 194 |
+| Ids that are silent until generated | 98, each listed with a reason in `coverage.test.ts`'s `SILENT_ALLOWED` (5 of them the intense themes, which use the runtime intensity path) |
+
+## Architecture changes
+
+See `docs/audio/SOUND_ARCHITECTURE.md`. In short:
+- **Howler is removed.** One native `AudioContext` (`src/audio/engine.ts`) with buses master → music (track + stinger),
+  ambience, sfx (player, enemy, boss, world, plus a `focus` input that skips ducks), ui. A master `DynamicsCompressor`
+  limiter, keyed ducks, mute, tab-hidden suspend, pause ducks.
+- **Manifest-driven loader** (`loader.ts`, `manifest.ts`): Opus `.ogg` or AAC `.m4a` by `canPlayType`; it only requests
+  files that exist (the existing `virtual:asset-index`). The fallback chain is the other format, then the legacy placeholder,
+  then silence. Scopes `boot`, `match`, `gauntlet`, `arena:<theme>` and `boss:<id>` are refcounted and unloaded on leave.
+  A Vite plugin strips prompts and generation records from the client copy of the manifest (193 KB down to 110 KB).
+- **Voices** (`voices.ts`): per-id and per-group caps, priority, steal-oldest, round-robin variants, pitch and gain jitter.
+- **Spatial** (`spatial.ts`): listener from the camera each frame; PannerNode presets tuned to the 27.8 m arena (HRTF for
+  nearby combat and bosses, equalpower further out); moving sources via `follow`.
+- **Music director** (`director.ts`, `musicConfig.ts`): menu, story, prefight, duel, duel_final_round, boss_intro,
+  boss_p1–p3, transform, victory, defeat, reward, complete. It adds:
+  - modifiers: low_health (enters below 0.30, exits above 0.40), urgency and paused;
+  - transitions quantised to the bar or beat;
+  - boss intro sting and dip, transformation beats (riser into the burst hit, the new phase on the resume downbeat), and the
+    final blow (near-silence, then the death and result sting);
+  - the double fight follows the furthest stage reached;
+  - **runtime intensity fallback** for stages 2–3 while the intense themes are missing (gain, high shelf and a pulse layer on
+    the bar or beat grid);
+  - retries tracks and stingers that are still decoding;
+  - a dev log on `window.__audio.directorLog`.
+- **Bindings:**
+  - `combatSounds.ts`: per-staff casts, wind-ups that stop on cancel, impacts, blocks and perfect blocks, clashes, footsteps,
+    pickups and reward spells.
+  - `projectileSounds.ts`: 3D travel loops per projectile `netId`, the nearest 8 kept, HRTF for opponents, fly-bys and the
+    ult wave.
+  - `bossSounds.ts`: per-boss power tells that stop on fire, cinematic cues, volleys and deaths.
+  - `uiSounds.ts`: menu cues, countdown and clock, and the reward reveal layers.
+  - `ambience.ts`: per-arena beds, the positional fire ring (it swells as it closes), the nearest braziers and arena-shift
+    layers.
+- **Client-only hooks:**
+  - `SimDriver` now re-emits fizzle, notCharged, beam, coverBlock, infected and castCancel.
+  - `Animator`/`WizardVisual` expose a read-only `stepCount`.
+  - `BossCinematic` emits `preburst`.
+  - `Menus` adds a mute toggle in the Audio tab and on the pause sheet, persisted.
+  - The server sim bundle is unchanged (`check:server-sim` passes, version 11cc9625d6ceefae).
+- **Bug fixes:**
+  - A 0-damage hit plays only `sfx_hit_immune`; no hurt or flesh impact.
+  - A draw plays `sting_draw`, not defeat.
+  - A cancelled wind-up stops its charge sound.
+  - `noMana` is rate-limited.
+  - Battle music no longer runs under victory or defeat.
+  - A boss win no longer plays two stingers.
+
+## Second pass: architecture and code (AUDIO_SPEC §9)
+
+Four parallel agents, each owning separate files, then integration. `docs/audio/SOUND_ARCHITECTURE.md` was rewritten to
+match the code, including §12 "Deviations from AUDIO_SPEC §9". `docs/audio/SPEC_GAPS.md` lists every spec requirement with
+its status.
+- **Mixer.** Limiter −6 dB, knee 0, ratio 8, attack 3 ms, release 250 ms. Ducks are keyed and the deepest one wins per bus
+  and per sfx group. The sting duck (−8 dB, 50 ms attack, held, 500 ms release) starts with the stinger. Final blow: music
+  and ambience −30 dB, other sfx −12 dB. Voice caps: 32 global (24 on mobile) with an allocation-free `admit()` that stops
+  victims only after it accepts the new voice; `minGapMs` 25; 15 ms steal fade; at most 8 HRTF panners. Gain and panner
+  nodes are pooled.
+- **Robustness.** The iOS silent switch is respected. The context resumes on any gesture, on statechange and on visibility
+  whenever it is not `running`, which covers iOS `interrupted`. Gesture listeners are never removed, a gamepad press counts
+  as a gesture and gets a quiet hint, and `pageshow` resumes. A missing Web Audio API gives a silent no-op engine. Every
+  public method, handler and frame hook is guarded. Loader timeouts never reject, and a variant with no file is skipped, so
+  real and placeholder takes are never mixed. Audio stays client-only, and the server sim bundle is unchanged
+  (11cc9625d6ceefae).
+- **Director.** The bar grid comes from the decoded loop length. Transitions happen on the next bar at least 0.1 s ahead,
+  or the next beat when a bar is longer than 2.5 s. Music fades are equal-power. Base → intense carries the offset with a
+  0.4 s crossfade. **Runtime intensity** makes boss stages 2–3 escalate on the base theme alone:
+  - stage 2 opens the low-pass from 7 kHz, adds a shelf and gain lift, a per-beat pulse layer and a riser ending on the
+    downbeat;
+  - stage 3 adds more of each, plus an off-beat layer.
+
+  Low health enters below 25 % and exits above 30 %, with a 1.2 kHz low-pass and the heartbeat speeding up as health drops.
+  Near-silence comes before the final blow. `?audiolog=1` turns on a `{t, from, to, reason}` log.
+- **Settings.** Sliders use a v² curve and are persisted, with new Ambience and Interface sliders. Old saves are migrated,
+  and mute is separate from master.
+- **Code quality.** No per-frame allocations in the engine, director, facade or bindings. Null-safe handlers. The dead
+  `SOUNDS` table and `resolveAudio` are removed. The director's one-shots go through the facade port.
+- **New tests:** `engineMixer`, `engineContext`, `engineTracks`, `director.timing`, `AudioManager` and `settings`, plus
+  soak and robustness tests for each binding, and a coverage rule that every playable id has a file, a placeholder or a
+  reasoned silent entry.
+
+## Budget rules
+
+There was no size or transfer budget for audio before, and none was added:
+- `check:assets` covers GLB triangles only;
+- Vite's 4500 kB warning applies to JS;
+- `measure-boot` reports but has no limit.
+
+Audio stays off the critical path. Before the first gesture only the boot scope's bytes are fetched (about 1 MB with
+`mus_menu`); match, arena and boss scopes stream in afterwards. Music adds 5.7 MB Opus + 7.2 MB AAC to `public/`, and a
+browser fetches only one of the two.
+
+## Tests
+
+- New vitest suites under `src/audio/` (14 files) cover the engine graph, ducks, mute and hidden handling, the loader's
+  format and fallback chain, scopes, voices, spatial, manifest parsing, legacy aliases, coverage (every manifest id resolves
+  or is explicitly pending, every module id is in the manifest, every `GameEvents` name is handled or ignored), the director
+  (state flow, bar quantising, intense present vs fallback, low-health hysteresis, double fight, final blow, late loads),
+  combat, staffs, projectiles, bosses, UI and ambience.
+- `npm run typecheck`: clean. `npm test`: 88 files, 785 tests pass (after the second pass; 82 files and 671 tests after
+  the first). `npm run build` (including the prod debug-globals check), `npm run check:assets` and `npm run check:server-sim`
+  (version 11cc9625d6ceefae, unchanged) pass.
+- Second-pass browser check on the dev server:
+  - no console errors and no 404s;
+  - audio starts on the first click and the menu music plays;
+  - all 23 new SFX, 3 shared-pack files and 2 music loops load;
+  - a Quick Duel starts with its round-intro stinger, ambience and fire-ring loop;
+  - the engine reports 0 errors and 0 dropped voices.
+  
+  Live combat could not run there: the app's browser pane was hidden, so the game loop never ticked. Live combat audio is
+  covered by the unit, soak and QA-scenario tests, not by ear.
+- Asset QA: all 7 music loops pass `process-audio.mjs --check --loop`.
+- Browser playtest (the repo's QA agent, plus a recheck after fixes):
+  - menu → Quick Duel → Sahil boss through stage 3;
+  - no console errors and no 404s;
+  - director sequences as designed;
+  - mute persists, and pause and tab-hidden work;
+  - audio costs about 0.07 ms per frame;
+  - the nightly scenario `skins.launch_sounds_and_cues` passes.
+- The playtest's Major finding (an impact sound on immune bolt hits) and its Minor findings (director log gaps, repeated
+  requests for loops with no file, a wasted placeholder download) are fixed in `18ae14c`.
+
+## Credits (from the ledger)
+
+7,907 of 15,799 spent: 7,874 on the 14 base music takes (7 themes × 2 takes) and 33 on 23 SFX. The shared pack's 28 credits
+are logged under `phase0`. Still to spend: the 423 queued SFX nodes (estimated at about 1,600) and the intense themes (about
+2,722 if the user approves).
+
+## Replaced placeholder files
+
+The user approved replacing all 54 placeholders in `public/assets/audio/placeholder/`. Every legacy key now maps to a new
+manifest id (see the alias table in `docs/audio/SOUND_MAP.md` and `src/audio/legacy.ts`). The files stay on disk **only as
+the loader's fallback** until the SFX generate; delete the folder once `coverage.test.ts` reports no ids on a placeholder.
+The two placeholder music tracks are already superseded by real files: `musicMenu.mp3` by `mus_menu` and `musicBattle.mp3`
+by `mus_duel_moonlit` and the boss themes.
+
+The 54 placeholders: blastCast, blastCharge, blastExplode, boltCast, boltHit, bossRise, bossRoar, bossSlam, breathRoar,
+carpetWhoosh, clash, countdown, defeat, dodge, fireBurn, fireLoop, fireRoar, fizzle, grenadeThump, gunshot, hurt,
+lifePackPickup, lifePackSpawn, lockBeep, musicBattle, musicMenu, noMana, phoneBlip, pigOink, pillarCrumble, pillarHit,
+pumpCoin, roundLose, roundStart, roundWin, rugWhoosh, shieldBlock, shieldPerfect, shieldUp, spellLearned, stunBeam,
+stunCharge, stunHit, ticketExpire, ticketPickup, ticketSpawn, uiClick, uiHover, ultCharge, ultReady, ultWave, vapePuff,
+veggieCrunch, victory (all `.mp3`).
+
+## Left undone
+
+1. **Generate the rest of the SFX.**
+   - Run the 423 queued nodes when the orchestrator gives this game its turn, in batches of 5 with a ledger check before
+     each batch. The queue is in priority order: spells and ult, projectiles, stingers, staffs, UI, movement, rewards,
+     bosses, arena, ambience, with every first variant before the extra variants.
+   - Process each take with `process-audio.mjs` (loops with `--loop`) into `public/assets/audio/{sfx,ui,ambience,music}/`.
+   - Run `node scripts/audio/apply-sources.mjs` to fill in the manifest's `source` blocks.
+   - Delete `public/assets/audio/placeholder/`. No code changes are needed.
+2. **Generate the 5 intense boss themes** once the user approves. Process them with `--loop --bpm`; the director switches to
+   them automatically.
+3. Not exercised live in the browser: combat audio after the second pass, the gauntlet final blow and victory, defeat,
+   and the low-health modifier. All are covered by unit tests.
+4. Not built (see `SPEC_GAPS.md`):
+   - rebuilding a *closed* AudioContext (a suspended or interrupted one resumes);
+   - per-arena duel music;
+   - ambience beds for grove and glacier;
+   - split-screen seat panning;
+   - the `sting_boss_<id>_intro` stingers, which wait on generation; the shared pack's `sfx_boss_intro_impact` could stand
+     in.
+5. Unrelated to audio: in `.claude/agents/qa-tester.md`, step 1's `npm run build -- --outDir .qa-build` passes `--outDir`
+   to the wrong command, so the QA snapshot has no debug harness.

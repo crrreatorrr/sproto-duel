@@ -1,0 +1,100 @@
+{
+  "game": "sproto-duel",
+  "generated": "2026-12-14",
+  "flow": "KajBrTVZhK3MS5fJBaHF",
+  "method": "One take per variant; each pick is the only generation for that variant, processed with process-audio.mjs.",
+  "picks": {
+    "sfx_bolt_impact_wizard#1": {
+      "generation": "Eb60SAwFDsnMYn9GBoTO",
+      "node": "ltIoKguuIDmly2huq7Kx"
+    },
+    "sfx_bolt_impact_cover#1": {
+      "generation": "nwVhWEUcU5xGrJcgVEpG",
+      "node": "jBNo8RX8hp9W85keMvuH"
+    },
+    "sfx_bolt_fizzle#1": {
+      "generation": "NewEOLHUKSE7JTQfmmCv",
+      "node": "q3CrHCVSLr1EwmnQv1s1"
+    },
+    "sfx_bolt_timeout#1": {
+      "generation": "YvU3qXGimmWkc1bzBbwg",
+      "node": "pf0JawomjHqyh5ribDQk"
+    },
+    "sfx_blast_windup#1": {
+      "generation": "0qprlWWUoCxSut927lLF",
+      "node": "ZA9KL0xWs2z5w93sRLDN"
+    },
+    "sfx_blast_cast#1": {
+      "generation": "dySxAJ39zDZllmDlSyZG",
+      "node": "O0mvReO9yJO5QqHKYzhq"
+    },
+    "sfx_blast_travel_loop#1": {
+      "generation": "35iJ7bCvkxAgLfedCjOb",
+      "node": "d6Ne4sDmgTUbRLG9WUL9"
+    },
+    "sfx_blast_explode#1": {
+      "generation": "1337c439wF535fFyhPFd",
+      "node": "WdAU7Fsjwh6INkyYDLU0"
+    },
+    "sfx_shield_up#1": {
+      "generation": "qi0qJ0bhxjBUnethl74i",
+      "node": "9OSj1R7J3qHiiBIGeHRP"
+    },
+    "sfx_shield_block#1": {
+      "generation": "4cwoEbzjKj45MNl5GDz7",
+      "node": "G82RuSRu45xbaCgwgvy8"
+    },
+    "sfx_shield_block_heavy#1": {
+      "generation": "xtg0KDOsE6367KcKJlDJ",
+      "node": "ddcrbeLtmJrXEpQSTe1Z"
+    },
+    "sfx_shield_block_beam#1": {
+      "generation": "tusForK7XY3oWdqRC0xt",
+      "node": "OkxmjIlgkXGRm2baLedq"
+    },
+    "sfx_shield_perfect#1": {
+      "generation": "0arlt8gABcXb6s8zXbSk",
+      "node": "ghUkB229K1knG8FgYgxn"
+    },
+    "sfx_shield_reflect#1": {
+      "generation": "z46fGBHAaNBJQtmOYBRR",
+      "node": "8dzmanfehGtS3ukN7IG8"
+    },
+    "sfx_shield_expire#1": {
+      "generation": "7KlLweqldG9gW6wlcpcN",
+      "node": "oMURbkUZtOSgppNc34KD"
+    },
+    "sfx_stun_windup#1": {
+      "generation": "AdsWfkYBnQ8moGJHOADH",
+      "node": "BGfwV3RXWe9KevlBYAZf"
+    },
+    "sfx_stun_beam#1": {
+      "generation": "CDt34gyoGTVokxrH22yN",
+      "node": "3IT422jSf27hi24UcSY8"
+    },
+    "sfx_stun_hit#1": {
+      "generation": "uiwxq9npIMtGv9TALxoK",
+      "node": "czbgGCHepClP3noMUnMG"
+    },
+    "sfx_stun_beam_end#1": {
+      "generation": "PFaWguBgqW1CiassT8jW",
+      "node": "BNL7C1aBWGO7vQfQe9PB"
+    },
+    "sfx_stun_recover#1": {
+      "generation": "CJgkSRBpg0Tb4nUcgYbi",
+      "node": "iRF4CnvPyIJVmL00Q2nK"
+    },
+    "sfx_ult_windup#1": {
+      "generation": "SC26K6YXciyXsjECoKil",
+      "node": "YtyHc9F5iiTbDhiETbY0"
+    },
+    "sfx_ult_release#1": {
+      "generation": "s3o8k7EUEy6Jt8fTz32V",
+      "node": "xKSOHNQxKIh7qjC6FbxH"
+    },
+    "sfx_ult_ready#1": {
+      "generation": "EJAkTwqY4jy1wrcklnv6",
+      "node": "bEgufV9I1IiXJzZ1phpC"
+    }
+  }
+}

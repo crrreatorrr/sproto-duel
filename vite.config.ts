@@ -87,6 +87,24 @@ function assetIndex(): Plugin {
 }
 
 /**
+ * Strips the authoring-only fields (`triggers`, `source`, `prompt`) from src/audio/sound_manifest.json
+ * in the client bundle. The file keeps them in git for the coverage tests and generation records.
+ */
+function slimSoundManifest(): Plugin {
+  const DROP = new Set(['triggers', 'source', 'prompt']);
+  return {
+    name: 'slim-sound-manifest',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.replace(/\?.*$/, '').endsWith('/src/audio/sound_manifest.json')) return undefined;
+      const data = JSON.parse(code) as { sounds?: Record<string, unknown>[] };
+      for (const e of data.sounds ?? []) for (const k of DROP) delete e[k];
+      return { code: JSON.stringify(data), map: null };
+    },
+  };
+}
+
+/**
  * Public base path. Unset (the default) stays `./`, so one build is served both from the dev
  * path `/play/sproto-duel/` and from production `https://play.<domain>/sproto-duel/`.
  * Asset URLs are `import.meta.env.BASE_URL` plus a relative path, never a leading `/`.
@@ -115,7 +133,7 @@ function buildId(): string {
 export default defineConfig(({ mode }) => ({
   define: { __BUILD_ID__: JSON.stringify(buildId()) },
   base: resolveBase(mode),
-  plugins: [assetIndex(), pruneArchivedAssets()],
+  plugins: [assetIndex(), pruneArchivedAssets(), slimSoundManifest()],
   build: {
     // public/assets holds game assets, so keep bundled JS/CSS in a separate folder.
     assetsDir: 'build',

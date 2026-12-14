@@ -1,0 +1,1175 @@
+{
+  "game": "sproto-duel",
+  "generated": "2026-12-14",
+  "flow": "KajBrTVZhK3MS5fJBaHF",
+  "method": "Each raw take is trimmed to (loop bars + crossfade) from t=0 (tempo measured equal to the prompt BPM, beat grid at t=0) and processed with process-audio.mjs --loop --bpm --xfade (1 bar, or 0.5 bar when 1 bar does not fit before the take's ending). Loop lengths are multiples of 4 bars chosen where the 2 bars after the seam best match the first 2 bars (spectral similarity) and before any ending/fade. The seam check in process-audio compares 30 ms RMS on each side of the seam; on a bar-aligned loop it lands on a downbeat attack, so for percussive takes it flags the music itself; seam_evidence shows the jump equals the raw take's own jump at that point.",
+  "picks": {
+    "mus_menu": {
+      "chosen_take": "B",
+      "generation": "069pCxP0lntORKDb4EGA",
+      "node": "dOhRNLzlbCXA5gKkSjC4",
+      "bpm": 96,
+      "target_bars": 28,
+      "loop_bars": 28,
+      "files": [
+        "public/assets/audio/music/mus_menu.ogg",
+        "public/assets/audio/music/mus_menu.m4a"
+      ],
+      "reason": "Both takes pass QA. A has a 2 s ending fade from 70 s (last 1 s -32 dB vs mean) so it only loops cleanly at 24 bars; B plays steady to the end (last 3 s -0.2 dB vs mean), has lower LRA (4.2 vs 4.7) and loops at the 28-bar target with a better seam match (0.83, 2.7 dB).",
+      "takes": {
+        "A": {
+          "generation": "ThUoh1DjU7HqBoj6z1vF",
+          "node": "dOhRNLzlbCXA5gKkSjC4",
+          "credits": 540,
+          "raw": {
+            "duration": 72,
+            "lufs": -14.2,
+            "truePeak": -0.3,
+            "samplePeak": -0.3,
+            "leadingSilence": 0,
+            "I": -14.2,
+            "LRA": 4.7,
+            "medianShortTerm": -14.2,
+            "midDipDb": -3.3,
+            "midDipAt": 8.799979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -16.399283,
+            "rmsFirst3": -18.383651,
+            "rmsLast3": -19.91914,
+            "rmsLast1": -48.073979,
+            "last3VsMeanDb": -3.5,
+            "last1VsMeanDb": -31.7,
+            "tempo": {
+              "bpm_est": 96,
+              "bpm_nominal": 96
+            },
+            "ending_starts_at_s": 69.9
+          },
+          "first_pass_untrimmed": {
+            "bars": 27.803,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -2,
+            "seamJumpDb": 0.41,
+            "problems": [
+              "loop is 27.803 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 24,
+            "xfade_bars": 1,
+            "seam_match": 0.814,
+            "raw_downbeat_jump_db": 10.6,
+            "duration": 60.0065,
+            "tempo": {
+              "bpm": 96,
+              "beats_per_bar": 4,
+              "bars": 24.003,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -1.9,
+            "samplePeak": -1.9,
+            "seamJumpDb": 7.92,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 7.92 dB"
+            ],
+            "bytes": {
+              "ogg": 860028,
+              "m4a": 981712
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 7.62,
+            "same_point_in_raw_db": 7.89,
+            "raw_downbeat_jump_median_db": 4.51,
+            "raw_downbeat_jump_max_db": 9.17,
+            "seam_sample_step": 0.0139,
+            "file_step_p99": 0.0274,
+            "file_step_p999": 0.0394
+          }
+        },
+        "B": {
+          "generation": "069pCxP0lntORKDb4EGA",
+          "node": "dOhRNLzlbCXA5gKkSjC4",
+          "credits": 540,
+          "raw": {
+            "duration": 72,
+            "lufs": -13.9,
+            "truePeak": -1.2,
+            "samplePeak": -1.2,
+            "leadingSilence": 0,
+            "I": -13.9,
+            "LRA": 4.2,
+            "medianShortTerm": -14.3,
+            "midDipDb": -2.3,
+            "midDipAt": 9.099979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -16.082145,
+            "rmsFirst3": -18.188647,
+            "rmsLast3": -16.26812,
+            "rmsLast1": -15.253215,
+            "last3VsMeanDb": -0.2,
+            "last1VsMeanDb": 0.8,
+            "tempo": {
+              "bpm_est": 96,
+              "bpm_nominal": 96
+            },
+            "ending_starts_at_s": 72
+          },
+          "first_pass_untrimmed": {
+            "bars": 27.803,
+            "whole_bars": false,
+            "lufs": -15.9,
+            "truePeak": -3.1,
+            "seamJumpDb": 0.16,
+            "problems": [
+              "loop is 27.803 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 28,
+            "xfade_bars": 0.5,
+            "seam_match": 0.831,
+            "raw_downbeat_jump_db": 2.7,
+            "duration": 70.0065,
+            "tempo": {
+              "bpm": 96,
+              "beats_per_bar": 4,
+              "bars": 28.003,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -3,
+            "samplePeak": -3,
+            "seamJumpDb": 3.99,
+            "ok": true,
+            "problems": [],
+            "bytes": {
+              "ogg": 1009488,
+              "m4a": 1138325
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 3.58,
+            "same_point_in_raw_db": 3.81,
+            "raw_downbeat_jump_median_db": 3.45,
+            "raw_downbeat_jump_max_db": 10.92,
+            "seam_sample_step": 0.0074,
+            "file_step_p99": 0.027,
+            "file_step_p999": 0.0366
+          }
+        }
+      }
+    },
+    "mus_duel_moonlit": {
+      "chosen_take": "B",
+      "generation": "RBFanorU6X45yH3Ej4CD",
+      "node": "BLvLuemiiw511N38G9ny",
+      "bpm": 132,
+      "target_bars": 48,
+      "loop_bars": 40,
+      "files": [
+        "public/assets/audio/music/mus_duel_moonlit.ogg",
+        "public/assets/audio/music/mus_duel_moonlit.m4a"
+      ],
+      "reason": "Both pass QA at 40 bars (48 is not reachable: both takes start an ending at ~87.3 s). B has the closer seam match (0.64 vs 0.57) and smaller seam jump (3.5 vs 4.2 dB); LRA similar (3.3 vs 3.1); B fades less at the end (last 3 s -3.8 vs -5.9 dB).",
+      "takes": {
+        "A": {
+          "generation": "hZInX2TwNakZZ1jafY3i",
+          "node": "BLvLuemiiw511N38G9ny",
+          "credits": 675,
+          "raw": {
+            "duration": 90,
+            "lufs": -12.1,
+            "truePeak": -0.4,
+            "samplePeak": -0.5,
+            "leadingSilence": 0,
+            "I": -12.1,
+            "LRA": 3.1,
+            "medianShortTerm": -12.2,
+            "midDipDb": -2,
+            "midDipAt": 14.099979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -14.847308,
+            "rmsFirst3": -15.422591,
+            "rmsLast3": -20.720942,
+            "rmsLast1": -47.894321,
+            "last3VsMeanDb": -5.9,
+            "last1VsMeanDb": -33,
+            "tempo": {
+              "bpm_est": 132.05,
+              "bpm_nominal": 132
+            },
+            "ending_starts_at_s": 87.4
+          },
+          "first_pass_untrimmed": {
+            "bars": 48.504,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -3.9,
+            "seamJumpDb": 1.34,
+            "problems": [
+              "loop is 48.504 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 40,
+            "xfade_bars": 1,
+            "seam_match": 0.565,
+            "raw_downbeat_jump_db": 5.4,
+            "duration": 72.733792,
+            "tempo": {
+              "bpm": 132,
+              "beats_per_bar": 4,
+              "bars": 40.004,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -3.8,
+            "samplePeak": -3.9,
+            "seamJumpDb": 4.21,
+            "ok": true,
+            "problems": [],
+            "bytes": {
+              "ogg": 872395,
+              "m4a": 1185359
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 4.02,
+            "same_point_in_raw_db": 4.15,
+            "raw_downbeat_jump_median_db": 3.86,
+            "raw_downbeat_jump_max_db": 6.18,
+            "seam_sample_step": 0.0742,
+            "file_step_p99": 0.0723,
+            "file_step_p999": 0.1142
+          }
+        },
+        "B": {
+          "generation": "RBFanorU6X45yH3Ej4CD",
+          "node": "BLvLuemiiw511N38G9ny",
+          "credits": 675,
+          "raw": {
+            "duration": 90,
+            "lufs": -13.2,
+            "truePeak": -0.2,
+            "samplePeak": -0.2,
+            "leadingSilence": 0,
+            "I": -13.2,
+            "LRA": 3.3,
+            "medianShortTerm": -13.4,
+            "midDipDb": -2.1,
+            "midDipAt": 10.499979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -15.659299,
+            "rmsFirst3": -15.737702,
+            "rmsLast3": -19.499156,
+            "rmsLast1": -24.300103,
+            "last3VsMeanDb": -3.8,
+            "last1VsMeanDb": -8.6,
+            "tempo": {
+              "bpm_est": 132.05,
+              "bpm_nominal": 132
+            },
+            "ending_starts_at_s": 87.2
+          },
+          "first_pass_untrimmed": {
+            "bars": 48.504,
+            "whole_bars": false,
+            "lufs": -16.1,
+            "truePeak": -2.6,
+            "seamJumpDb": 1.2,
+            "problems": [
+              "loop is 48.504 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 40,
+            "xfade_bars": 1,
+            "seam_match": 0.639,
+            "raw_downbeat_jump_db": 3.4,
+            "duration": 72.733792,
+            "tempo": {
+              "bpm": 132,
+              "beats_per_bar": 4,
+              "bars": 40.004,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -2.9,
+            "samplePeak": -3,
+            "seamJumpDb": 3.52,
+            "ok": true,
+            "problems": [],
+            "bytes": {
+              "ogg": 877606,
+              "m4a": 1187951
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 3.45,
+            "same_point_in_raw_db": 3.52,
+            "raw_downbeat_jump_median_db": 6.85,
+            "raw_downbeat_jump_max_db": 9.02,
+            "seam_sample_step": 0.0636,
+            "file_step_p99": 0.068,
+            "file_step_p999": 0.0995
+          }
+        }
+      }
+    },
+    "mus_boss_sahil_base": {
+      "chosen_take": "B",
+      "generation": "1nVpFn2VXDszRKrYG56d",
+      "node": "qoc7u5eObHqRdCZxS33p",
+      "bpm": 120,
+      "target_bars": 36,
+      "loop_bars": 36,
+      "files": [
+        "public/assets/audio/music/mus_boss_sahil_base.ogg",
+        "public/assets/audio/music/mus_boss_sahil_base.m4a"
+      ],
+      "reason": "Neither take passes the seam heuristic at any 4-bar-aligned length: every downbeat in this darbuka groove has a 9-11 dB attack, and the measured seam jump equals the raw take's own jump at that point (no discontinuity; seam sample step within the file's normal range). --xfade-bars 2 (35 bars) did not help (A 11.7, B 6.1 dB). B is steadier (LRA 1.0 vs 2.6), plays to the end without fading, and matches better at the seam (0.69 vs 0.59). Loops at the 36-bar target.",
+      "takes": {
+        "A": {
+          "generation": "rn9QZqP27IvsEvaYqjxe",
+          "node": "qoc7u5eObHqRdCZxS33p",
+          "credits": 555,
+          "raw": {
+            "duration": 74,
+            "lufs": -12.8,
+            "truePeak": -0.2,
+            "samplePeak": -0.2,
+            "leadingSilence": 0,
+            "I": -12.8,
+            "LRA": 2.6,
+            "medianShortTerm": -13.3,
+            "midDipDb": -1.1,
+            "midDipAt": 34.699979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -15.193434,
+            "rmsFirst3": -16.045287,
+            "rmsLast3": -15.974636,
+            "rmsLast1": -15.122743,
+            "last3VsMeanDb": -0.8,
+            "last1VsMeanDb": 0.1,
+            "tempo": {
+              "bpm_est": 120,
+              "bpm_nominal": 120
+            },
+            "ending_starts_at_s": 74
+          },
+          "first_pass_untrimmed": {
+            "bars": 36.003,
+            "whole_bars": true,
+            "lufs": -15.9,
+            "truePeak": -3.1,
+            "seamJumpDb": 8.06,
+            "problems": [
+              "loop seam level jump 8.06 dB"
+            ]
+          },
+          "loop": {
+            "bars": 36,
+            "xfade_bars": 1,
+            "seam_match": 0.592,
+            "raw_downbeat_jump_db": 9.2,
+            "duration": 72.0065,
+            "tempo": {
+              "bpm": 120,
+              "beats_per_bar": 4,
+              "bars": 36.003,
+              "whole_bars": true
+            },
+            "lufs": -15.9,
+            "truePeak": -3.1,
+            "samplePeak": -3.2,
+            "seamJumpDb": 8.06,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 8.06 dB"
+            ],
+            "bytes": {
+              "ogg": 956404,
+              "m4a": 1175469
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 8.45,
+            "same_point_in_raw_db": 8.61,
+            "raw_downbeat_jump_median_db": 11.12,
+            "raw_downbeat_jump_max_db": 17.22,
+            "seam_sample_step": 0.0173,
+            "file_step_p99": 0.0601,
+            "file_step_p999": 0.093
+          }
+        },
+        "B": {
+          "generation": "1nVpFn2VXDszRKrYG56d",
+          "node": "qoc7u5eObHqRdCZxS33p",
+          "credits": 555,
+          "raw": {
+            "duration": 74,
+            "lufs": -12.3,
+            "truePeak": -0.1,
+            "samplePeak": -0.2,
+            "leadingSilence": 0,
+            "I": -12.3,
+            "LRA": 1,
+            "medianShortTerm": -12.2,
+            "midDipDb": -0.8,
+            "midDipAt": 35.899979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -14.106616,
+            "rmsFirst3": -14.196525,
+            "rmsLast3": -14.552015,
+            "rmsLast1": -14.617513,
+            "last3VsMeanDb": -0.4,
+            "last1VsMeanDb": -0.5,
+            "tempo": {
+              "bpm_est": 120,
+              "bpm_nominal": 120
+            },
+            "ending_starts_at_s": 74
+          },
+          "first_pass_untrimmed": {
+            "bars": 36.003,
+            "whole_bars": true,
+            "lufs": -16,
+            "truePeak": -3.8,
+            "seamJumpDb": 10.33,
+            "problems": [
+              "loop seam level jump 10.33 dB"
+            ]
+          },
+          "loop": {
+            "bars": 36,
+            "xfade_bars": 1,
+            "seam_match": 0.691,
+            "raw_downbeat_jump_db": 10.4,
+            "duration": 72.0065,
+            "tempo": {
+              "bpm": 120,
+              "beats_per_bar": 4,
+              "bars": 36.003,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -3.8,
+            "samplePeak": -3.8,
+            "seamJumpDb": 10.33,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 10.33 dB"
+            ],
+            "bytes": {
+              "ogg": 999746,
+              "m4a": 1189575
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 10.74,
+            "same_point_in_raw_db": 10.43,
+            "raw_downbeat_jump_median_db": 9.04,
+            "raw_downbeat_jump_max_db": 11.64,
+            "seam_sample_step": 0.097,
+            "file_step_p99": 0.0918,
+            "file_step_p999": 0.1418
+          }
+        }
+      }
+    },
+    "mus_boss_pumpdump_base": {
+      "chosen_take": "B",
+      "generation": "SieOmcVND3oZjx2RRpZQ",
+      "node": "ACQUF0FDgH4M2av34xJw",
+      "bpm": 128,
+      "target_bars": 36,
+      "loop_bars": 36,
+      "files": [
+        "public/assets/audio/music/mus_boss_pumpdump_base.ogg",
+        "public/assets/audio/music/mus_boss_pumpdump_base.m4a"
+      ],
+      "reason": "B is the only take without an ending (A fades from 67.6 s, last 1 s -46 dB). B loops at the 36-bar target, LRA 1.4. Seam check flags 11.3 dB: the kick/snare downbeat attack (raw downbeat jumps median 13.9 dB, same point in raw 11.6 dB), not a click.",
+      "takes": {
+        "A": {
+          "generation": "GQNGLn5aAlTFA3NKiV6l",
+          "node": "ACQUF0FDgH4M2av34xJw",
+          "credits": 525,
+          "raw": {
+            "duration": 70,
+            "lufs": -13.1,
+            "truePeak": 0.2,
+            "samplePeak": 0,
+            "leadingSilence": 0,
+            "I": -13.1,
+            "LRA": 1.9,
+            "medianShortTerm": -13.1,
+            "midDipDb": -1.2,
+            "midDipAt": 11.499979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0.84,
+            "rmsMean": -15.097922,
+            "rmsFirst3": -15.128686,
+            "rmsLast3": -19.343545,
+            "rmsLast1": -60.862347,
+            "last3VsMeanDb": -4.2,
+            "last1VsMeanDb": -45.8,
+            "tempo": {
+              "bpm_est": 128,
+              "bpm_nominal": 128
+            },
+            "ending_starts_at_s": 67.6
+          },
+          "first_pass_untrimmed": {
+            "bars": 36.337,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -2.6,
+            "seamJumpDb": 1.01,
+            "problems": [
+              "loop is 36.337 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 32,
+            "xfade_bars": 1,
+            "seam_match": 0.615,
+            "raw_downbeat_jump_db": 22.1,
+            "duration": 60.0065,
+            "tempo": {
+              "bpm": 128,
+              "beats_per_bar": 4,
+              "bars": 32.003,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -2.5,
+            "samplePeak": -2.6,
+            "seamJumpDb": 19.1,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 19.1 dB"
+            ],
+            "bytes": {
+              "ogg": 750800,
+              "m4a": 995590
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 19.42,
+            "same_point_in_raw_db": 19.15,
+            "raw_downbeat_jump_median_db": 18.36,
+            "raw_downbeat_jump_max_db": 27.63,
+            "seam_sample_step": 0.0882,
+            "file_step_p99": 0.1167,
+            "file_step_p999": 0.1995
+          }
+        },
+        "B": {
+          "generation": "SieOmcVND3oZjx2RRpZQ",
+          "node": "ACQUF0FDgH4M2av34xJw",
+          "credits": 525,
+          "raw": {
+            "duration": 70,
+            "lufs": -11.9,
+            "truePeak": 0.5,
+            "samplePeak": 0,
+            "leadingSilence": 0,
+            "I": -11.9,
+            "LRA": 1.4,
+            "medianShortTerm": -12,
+            "midDipDb": -0.6,
+            "midDipAt": 19.999979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -14.265228,
+            "rmsFirst3": -14.071282,
+            "rmsLast3": -14.142031,
+            "rmsLast1": -14.594773,
+            "last3VsMeanDb": 0.1,
+            "last1VsMeanDb": -0.3,
+            "tempo": {
+              "bpm_est": 128,
+              "bpm_nominal": 128
+            },
+            "ending_starts_at_s": 70
+          },
+          "first_pass_untrimmed": {
+            "bars": 36.337,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -3,
+            "seamJumpDb": 0.05,
+            "problems": [
+              "loop is 36.337 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 36,
+            "xfade_bars": 1,
+            "seam_match": 0.63,
+            "raw_downbeat_jump_db": 12.2,
+            "duration": 67.5065,
+            "tempo": {
+              "bpm": 128,
+              "beats_per_bar": 4,
+              "bars": 36.003,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -3,
+            "samplePeak": -3.2,
+            "seamJumpDb": 11.25,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 11.25 dB"
+            ],
+            "bytes": {
+              "ogg": 825975,
+              "m4a": 1117648
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 11.49,
+            "same_point_in_raw_db": 11.59,
+            "raw_downbeat_jump_median_db": 13.94,
+            "raw_downbeat_jump_max_db": 21.76,
+            "seam_sample_step": 0.0549,
+            "file_step_p99": 0.1313,
+            "file_step_p999": 0.193
+          }
+        }
+      }
+    },
+    "mus_boss_broccoli_base": {
+      "chosen_take": "A",
+      "generation": "14bfFvEqWukbhI0oYrGW",
+      "node": "Ta5CuE3pRWAF8WTOAixS",
+      "bpm": 140,
+      "target_bars": 40,
+      "loop_bars": 36,
+      "files": [
+        "public/assets/audio/music/mus_boss_broccoli_base.ogg",
+        "public/assets/audio/music/mus_boss_broccoli_base.m4a"
+      ],
+      "reason": "Both takes start an ending at ~68.5 s, so both loop at 36 bars (40 not reachable). A is much steadier (LRA 1.1 vs 3.9; B has a quieter first 3 s, -17 vs -14 dB mean, an intro build). Seam heuristic flags A at 7.7 dB vs B 16.6 dB; A's equals the raw's own level change at that downbeat.",
+      "takes": {
+        "A": {
+          "generation": "14bfFvEqWukbhI0oYrGW",
+          "node": "Ta5CuE3pRWAF8WTOAixS",
+          "credits": 532,
+          "raw": {
+            "duration": 71,
+            "lufs": -12.7,
+            "truePeak": 0,
+            "samplePeak": -0.1,
+            "leadingSilence": 0,
+            "I": -12.7,
+            "LRA": 1.1,
+            "medianShortTerm": -12.6,
+            "midDipDb": -1,
+            "midDipAt": 13.399979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -13.843083,
+            "rmsFirst3": -14.187277,
+            "rmsLast3": -20.114274,
+            "rmsLast1": -44.334888,
+            "last3VsMeanDb": -6.3,
+            "last1VsMeanDb": -30.5,
+            "tempo": {
+              "bpm_est": 139.95,
+              "bpm_nominal": 140
+            },
+            "ending_starts_at_s": 68.6
+          },
+          "first_pass_untrimmed": {
+            "bars": 40.42,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -2.6,
+            "seamJumpDb": 0.24,
+            "problems": [
+              "loop is 40.42 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 36,
+            "xfade_bars": 1,
+            "seam_match": 0.738,
+            "raw_downbeat_jump_db": 7.4,
+            "duration": 61.720792,
+            "tempo": {
+              "bpm": 140,
+              "beats_per_bar": 4,
+              "bars": 36.004,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -2.6,
+            "samplePeak": -2.6,
+            "seamJumpDb": 7.7,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 7.7 dB"
+            ],
+            "bytes": {
+              "ogg": 850133,
+              "m4a": 1027443
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 7.56,
+            "same_point_in_raw_db": 7.42,
+            "raw_downbeat_jump_median_db": 2.31,
+            "raw_downbeat_jump_max_db": 7.89,
+            "seam_sample_step": 0.0104,
+            "file_step_p99": 0.0904,
+            "file_step_p999": 0.1565
+          }
+        },
+        "B": {
+          "generation": "WsxRe0WCaG87rzWuN7nH",
+          "node": "Ta5CuE3pRWAF8WTOAixS",
+          "credits": 532,
+          "raw": {
+            "duration": 71,
+            "lufs": -13.5,
+            "truePeak": -0.3,
+            "samplePeak": -0.3,
+            "leadingSilence": 0,
+            "I": -13.5,
+            "LRA": 3.9,
+            "medianShortTerm": -13.4,
+            "midDipDb": -4,
+            "midDipAt": 12.199979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0.96,
+            "rmsMean": -14.145896,
+            "rmsFirst3": -17.058908,
+            "rmsLast3": -22.331259,
+            "rmsLast1": -64.576935,
+            "last3VsMeanDb": -8.2,
+            "last1VsMeanDb": -50.4,
+            "tempo": {
+              "bpm_est": 139.95,
+              "bpm_nominal": 140
+            },
+            "ending_starts_at_s": 68.4
+          },
+          "first_pass_untrimmed": {
+            "bars": 40.42,
+            "whole_bars": false,
+            "lufs": -15.9,
+            "truePeak": -2.2,
+            "seamJumpDb": 0.25,
+            "problems": [
+              "loop is 40.42 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 36,
+            "xfade_bars": 1,
+            "seam_match": 0.799,
+            "raw_downbeat_jump_db": 16.9,
+            "duration": 61.720792,
+            "tempo": {
+              "bpm": 140,
+              "beats_per_bar": 4,
+              "bars": 36.004,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -2.1,
+            "samplePeak": -2.2,
+            "seamJumpDb": 16.6,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 16.6 dB"
+            ],
+            "bytes": {
+              "ogg": 841406,
+              "m4a": 1028084
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 16.52,
+            "same_point_in_raw_db": 16.81,
+            "raw_downbeat_jump_median_db": 2.96,
+            "raw_downbeat_jump_max_db": 21.47,
+            "seam_sample_step": 0.0325,
+            "file_step_p99": 0.0698,
+            "file_step_p999": 0.1437
+          }
+        }
+      }
+    },
+    "mus_boss_agent_base": {
+      "chosen_take": "B",
+      "generation": "e2x79W2YAQbhz81Te9aB",
+      "node": "pj4GbCmxgdI9SFRuOLJ1",
+      "bpm": 120,
+      "target_bars": 36,
+      "loop_bars": 28,
+      "files": [
+        "public/assets/audio/music/mus_boss_agent_base.ogg",
+        "public/assets/audio/music/mus_boss_agent_base.m4a"
+      ],
+      "reason": "B passes QA (seam 2.2 dB) and has the best seam match (0.64), lowest LRA (1.8 vs 2.1). B ends early (fade from 64.5 s, silence from 69.3 s) and A ends at ~72 s, so loops are trimmed: B 28 bars; A at 32 bars fails the seam heuristic (7.6 dB) and only matches 0.58. 28 bars is short of the 36-bar target.",
+      "takes": {
+        "A": {
+          "generation": "rx4FW5o1ZIA2avB9OcsG",
+          "node": "pj4GbCmxgdI9SFRuOLJ1",
+          "credits": 555,
+          "raw": {
+            "duration": 74,
+            "lufs": -13.5,
+            "truePeak": -0.9,
+            "samplePeak": -0.9,
+            "leadingSilence": 0,
+            "I": -13.5,
+            "LRA": 2.1,
+            "medianShortTerm": -13.4,
+            "midDipDb": -1.9,
+            "midDipAt": 13.999979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0.87,
+            "rmsMean": -14.482231,
+            "rmsFirst3": -14.141941,
+            "rmsLast3": -19.890222,
+            "rmsLast1": -58.717163,
+            "last3VsMeanDb": -5.4,
+            "last1VsMeanDb": -44.2,
+            "tempo": {
+              "bpm_est": 120,
+              "bpm_nominal": 120
+            },
+            "ending_starts_at_s": 71.9
+          },
+          "first_pass_untrimmed": {
+            "bars": 36.003,
+            "whole_bars": true,
+            "lufs": -15.9,
+            "truePeak": -3,
+            "seamJumpDb": 5,
+            "problems": []
+          },
+          "loop": {
+            "bars": 32,
+            "xfade_bars": 1,
+            "seam_match": 0.58,
+            "raw_downbeat_jump_db": 7,
+            "duration": 64.0065,
+            "tempo": {
+              "bpm": 120,
+              "beats_per_bar": 4,
+              "bars": 32.003,
+              "whole_bars": true
+            },
+            "lufs": -15.9,
+            "truePeak": -3,
+            "samplePeak": -3.1,
+            "seamJumpDb": 7.6,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 7.6 dB"
+            ],
+            "bytes": {
+              "ogg": 808794,
+              "m4a": 1061965
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 6.81,
+            "same_point_in_raw_db": 6.61,
+            "raw_downbeat_jump_median_db": 2.37,
+            "raw_downbeat_jump_max_db": 12.27,
+            "seam_sample_step": 0.0181,
+            "file_step_p99": 0.0637,
+            "file_step_p999": 0.117
+          }
+        },
+        "B": {
+          "generation": "e2x79W2YAQbhz81Te9aB",
+          "node": "pj4GbCmxgdI9SFRuOLJ1",
+          "credits": 555,
+          "raw": {
+            "duration": 73.92,
+            "lufs": -12.6,
+            "truePeak": -0.2,
+            "samplePeak": -0.2,
+            "leadingSilence": 0,
+            "I": -12.6,
+            "LRA": 1.8,
+            "medianShortTerm": -12.9,
+            "midDipDb": -1.8,
+            "midDipAt": 66.299979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 4.58,
+            "rmsMean": -14.166556,
+            "rmsFirst3": -14.36577,
+            "rmsLast3": -85.812241,
+            "rmsLast1": -95.704447,
+            "last3VsMeanDb": -71.6,
+            "last1VsMeanDb": -81.5,
+            "tempo": {
+              "bpm_est": 120,
+              "bpm_nominal": 120
+            },
+            "ending_starts_at_s": 64.4
+          },
+          "first_pass_untrimmed": {
+            "bars": 35.963,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -3.1,
+            "seamJumpDb": 37.91,
+            "problems": [
+              "loop seam level jump 37.91 dB",
+              "loop is 35.963 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 28,
+            "xfade_bars": 1,
+            "seam_match": 0.644,
+            "raw_downbeat_jump_db": 2.4,
+            "duration": 56.0065,
+            "tempo": {
+              "bpm": 120,
+              "beats_per_bar": 4,
+              "bars": 28.003,
+              "whole_bars": true
+            },
+            "lufs": -15.9,
+            "truePeak": -3.2,
+            "samplePeak": -3.2,
+            "seamJumpDb": 2.21,
+            "ok": true,
+            "problems": [],
+            "bytes": {
+              "ogg": 671693,
+              "m4a": 924325
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 2.07,
+            "same_point_in_raw_db": 2.17,
+            "raw_downbeat_jump_median_db": 4.3,
+            "raw_downbeat_jump_max_db": 5.35,
+            "seam_sample_step": 0.0222,
+            "file_step_p99": 0.0458,
+            "file_step_p999": 0.0779
+          }
+        }
+      }
+    },
+    "mus_boss_tinubu_base": {
+      "chosen_take": "A",
+      "generation": "Y8aZnKyZMDOnQYmbQgCW",
+      "node": "j34Kgd92HeTNYCLnvDP5",
+      "bpm": 100,
+      "target_bars": 30,
+      "loop_bars": 24,
+      "files": [
+        "public/assets/audio/music/mus_boss_tinubu_base.ogg",
+        "public/assets/audio/music/mus_boss_tinubu_base.m4a"
+      ],
+      "reason": "A passes QA at 24 bars (seam 5.5 dB, match 0.72); B fails the seam heuristic at every 4-bar-aligned length (>= 9.7 dB at 24/28, 6.8 at the 30-bar target). Neither has an ending; A LRA 3.7 vs B 2.9. 24 bars is short of the 30-bar target; B at 30 bars (copy in scratchpad) is the fallback if the full length matters more.",
+      "takes": {
+        "A": {
+          "generation": "Y8aZnKyZMDOnQYmbQgCW",
+          "node": "j34Kgd92HeTNYCLnvDP5",
+          "credits": 555,
+          "raw": {
+            "duration": 74,
+            "lufs": -14.9,
+            "truePeak": -0.1,
+            "samplePeak": -0.1,
+            "leadingSilence": 0,
+            "I": -14.9,
+            "LRA": 3.7,
+            "medianShortTerm": -15.1,
+            "midDipDb": -2.4,
+            "midDipAt": 57.299979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -16.507309,
+            "rmsFirst3": -15.666393,
+            "rmsLast3": -17.729215,
+            "rmsLast1": -20.258037,
+            "last3VsMeanDb": -1.2,
+            "last1VsMeanDb": -3.8,
+            "tempo": {
+              "bpm_est": 100,
+              "bpm_nominal": 100
+            },
+            "ending_starts_at_s": 74
+          },
+          "first_pass_untrimmed": {
+            "bars": 29.836,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -0.9,
+            "seamJumpDb": 0.37,
+            "problems": [
+              "loop is 29.836 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 24,
+            "xfade_bars": 1,
+            "seam_match": 0.724,
+            "raw_downbeat_jump_db": 4.1,
+            "duration": 57.6065,
+            "tempo": {
+              "bpm": 100,
+              "beats_per_bar": 4,
+              "bars": 24.003,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -1.1,
+            "samplePeak": -1.1,
+            "seamJumpDb": 5.52,
+            "ok": true,
+            "problems": [],
+            "bytes": {
+              "ogg": 690521,
+              "m4a": 939513
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 5.7,
+            "same_point_in_raw_db": 5.25,
+            "raw_downbeat_jump_median_db": 9.41,
+            "raw_downbeat_jump_max_db": 13.28,
+            "seam_sample_step": 0.0414,
+            "file_step_p99": 0.0739,
+            "file_step_p999": 0.1259
+          }
+        },
+        "B": {
+          "generation": "IZFZ8IZ2yYoIRCqjD9Nr",
+          "node": "j34Kgd92HeTNYCLnvDP5",
+          "credits": 555,
+          "raw": {
+            "duration": 73.92,
+            "lufs": -14,
+            "truePeak": -0.7,
+            "samplePeak": -0.7,
+            "leadingSilence": 0,
+            "I": -14,
+            "LRA": 2.9,
+            "medianShortTerm": -13.8,
+            "midDipDb": -2.8,
+            "midDipAt": 19.199979,
+            "secondsMoreThan6dBBelowMedian": 0,
+            "trailingSilence": 0,
+            "rmsMean": -15.332261,
+            "rmsFirst3": -15.587929,
+            "rmsLast3": -14.245913,
+            "rmsLast1": -15.704965,
+            "last3VsMeanDb": 1.1,
+            "last1VsMeanDb": -0.4,
+            "tempo": {
+              "bpm_est": 100,
+              "bpm_nominal": 100
+            },
+            "ending_starts_at_s": 74
+          },
+          "first_pass_untrimmed": {
+            "bars": 29.803,
+            "whole_bars": false,
+            "lufs": -16,
+            "truePeak": -2.2,
+            "seamJumpDb": 2.51,
+            "problems": [
+              "loop is 29.803 bars, not a whole number"
+            ]
+          },
+          "loop": {
+            "bars": 30,
+            "xfade_bars": 0.5,
+            "seam_match": 0.721,
+            "raw_downbeat_jump_db": 9.3,
+            "duration": 72.0065,
+            "tempo": {
+              "bpm": 100,
+              "beats_per_bar": 4,
+              "bars": 30.003,
+              "whole_bars": true
+            },
+            "lufs": -16,
+            "truePeak": -2.2,
+            "samplePeak": -2.2,
+            "seamJumpDb": 6.78,
+            "ok": false,
+            "problems": [
+              "loop seam level jump 6.78 dB"
+            ],
+            "bytes": {
+              "ogg": 850694,
+              "m4a": 1175479
+            }
+          },
+          "seam_evidence": {
+            "seam_jump_out_db": 6.82,
+            "same_point_in_raw_db": 6.79,
+            "raw_downbeat_jump_median_db": 9.71,
+            "raw_downbeat_jump_max_db": 13.47,
+            "seam_sample_step": 0.0477,
+            "file_step_p99": 0.0432,
+            "file_step_p999": 0.0757
+          }
+        }
+      }
+    }
+  },
+  "intense_pending": {
+    "status": "not generated: the paid run was refused by the session permission check; nodes are built and wired, nothing was charged",
+    "estimate_credits": 4991.25,
+    "expected_actual_credits": 2722,
+    "nodes": {
+      "mus_boss_sahil_intense": {
+        "node": "1kNtlFrOI3KK5grItWfx",
+        "audio_ref_from_node": "qoc7u5eObHqRdCZxS33p",
+        "ref_generation": "1nVpFn2VXDszRKrYG56d",
+        "seconds": 74
+      },
+      "mus_boss_pumpdump_intense": {
+        "node": "4E4Jp3Jzt5yx8Viik5V0",
+        "audio_ref_from_node": "ACQUF0FDgH4M2av34xJw",
+        "ref_generation": "SieOmcVND3oZjx2RRpZQ",
+        "seconds": 70
+      },
+      "mus_boss_broccoli_intense": {
+        "node": "m8xoLBTdTFFFJzbhBd1H",
+        "audio_ref_from_node": "imxgT9m9tvdcWzInutbN",
+        "ref_generation": "14bfFvEqWukbhI0oYrGW",
+        "seconds": 71
+      },
+      "mus_boss_agent_intense": {
+        "node": "1af0TKA2D1as14IKImOr",
+        "audio_ref_from_node": "pj4GbCmxgdI9SFRuOLJ1",
+        "ref_generation": "e2x79W2YAQbhz81Te9aB",
+        "seconds": 74
+      },
+      "mus_boss_tinubu_intense": {
+        "node": "qqmht6s47ZBp6MlNAx5h",
+        "audio_ref_from_node": "QVZEGkCsmDIsltGJ57vo",
+        "ref_generation": "Y8aZnKyZMDOnQYmbQgCW",
+        "seconds": 74
+      }
+    }
+  }
+}

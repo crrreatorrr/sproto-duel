@@ -1,0 +1,4496 @@
+{
+  "flow_id": "KajBrTVZhK3MS5fJBaHF",
+  "nodes": [
+    {
+      "id": "ui_hover",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "LRaWdegFUXW7kH1T1j1V",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_hover",
+      "variant": 2,
+      "group": "ui",
+      "node_id": "wlTc6Rz9MFcowrf02vno",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_hover",
+      "variant": 3,
+      "group": "ui",
+      "node_id": "GXfR8K04xTTzOemEOxIX",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_click",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "yB5fzvNG6BdbNZEVkYbd",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_click",
+      "variant": 2,
+      "group": "ui",
+      "node_id": "YUp0bBs6PPfv1UQtfHfB",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_back",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "8uL2f4boPyLtV00IHUV8",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_toggle_on",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "J7QrCIRmLzZwLbbjRsfM",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_toggle_off",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "QWYwdh0HrYc3Fb0fHkJ7",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_slider_tick",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "IA3hntbXK2mZlbtzyYVm",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_slider_tick",
+      "variant": 2,
+      "group": "ui",
+      "node_id": "RUbKgiQ32kxoDyER0iSk",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_staff_rack_scroll",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "3LA26HqjUmC5ES1lggBd",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_staff_rack_scroll",
+      "variant": 2,
+      "group": "ui",
+      "node_id": "dlxU5YD8Fs0K0t718ms7",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_staff_equip",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "d8ObEcIAI0Ds3smKvhiu",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "ui_start_match",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "246U0Lj1gbQfXfthC6jR",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "ui_pause",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "TsJJGAbiu2n1T3KKsDuZ",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_unpause",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "U3pycxQWvoDVquGYcd70",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_error",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "riWKIHTd90LvYWiT4g2z",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_menu_open",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "uTa02o0lLKx8yUHRLUSw",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_menu_close",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "9gzASYbY0o2uI0hwoBkA",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_boss_card_reveal",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "X3LKnaEjsv2Lj0TVsBMu",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "ui_story_advance",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "2DWfFmGlnPvZhjQZeNFm",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_story_advance",
+      "variant": 2,
+      "group": "ui",
+      "node_id": "BkjNlYxA1bngBBm24miA",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_toast",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "cZGkPeEWDRfVsRUyE7gy",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_match_found",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "oTY6QX4LO8IrCoNdrJgi",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "ui_cooldown_ready",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "4KWdfiTdfPOasLvrq8tq",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_quip_blip",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "KIIRg73c5ar1NZ1yoDd1",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_quip_blip",
+      "variant": 2,
+      "group": "ui",
+      "node_id": "QWFVJc16rOIzY7IIkDV9",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "ui_unlock",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "ooYbj936gjqRAVDlO3eo",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "ui_lesson_complete",
+      "variant": 1,
+      "group": "ui",
+      "node_id": "wpIOKfpfEWaGFHZe4aox",
+      "node_type": "sfx",
+      "kind": "ui",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sting_countdown_tick",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "1eIwiymK5bfdDcmk9wxf",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sting_countdown_go",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "U7LuSatoQEzKoUUJoVPu",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sting_round_intro",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "olExbNdqTX8afcz1KUhi",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 22.5
+    },
+    {
+      "id": "sting_match_point",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "LZELfVofd4L4HZwTGHqZ",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 22.5
+    },
+    {
+      "id": "sting_final_round",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "DTQ5Dti4ucRQfFIP3ErR",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 30.0
+    },
+    {
+      "id": "sting_round_won",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "lGa03iy9mYy3NdpnRYKy",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 22.5
+    },
+    {
+      "id": "sting_round_lost",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "Q1iVfI9qzPqc1wM0Yzxu",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 22.5
+    },
+    {
+      "id": "sting_draw",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "mEm1hMgk34yIrcC2xOTt",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 22.5
+    },
+    {
+      "id": "sting_time_up",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "HplV2CcqkczBIyJVhPN0",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sting_victory",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "t7ugNFtD2E8PHMo7ATRr",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 37.5
+    },
+    {
+      "id": "sting_defeat",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "W3cQiupcnkvz6Lr6S8Uo",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 30.0
+    },
+    {
+      "id": "sting_sudden_death",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "rHpkLa8v8VAOovlgDur9",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 22.5
+    },
+    {
+      "id": "sting_fight_cap",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "1nR2vSJrTsoEdeiImPCA",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 30.0
+    },
+    {
+      "id": "sting_clock_tick",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "xTuJnqACNSVggNzi4q5i",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sting_clock_tick",
+      "variant": 2,
+      "group": "match_stingers",
+      "node_id": "dwsHtI0DlTUBWFCrTT5U",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sting_ko_hit",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "DtKFPOrshufwbjW0Waas",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sting_checkpoint",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "mbBuMH41LkAUM1frdx7V",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 22.5
+    },
+    {
+      "id": "sting_spell_learned",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "SdtdcHLiB9OvLSQPGvvn",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 45.0
+    },
+    {
+      "id": "sfx_reward_reveal_whoosh",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "Hvp3MHdVA0L5TaRewaoi",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_reward_reveal_impact",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "ut1WaM0AbW4aefP0CegE",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_reward_shimmer_loop",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "Vslmes6M26BRBSLGe9mG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 7
+    },
+    {
+      "id": "sting_gauntlet_complete",
+      "variant": 1,
+      "group": "match_stingers",
+      "node_id": "aDUDNmH8h0nVViApNknb",
+      "node_type": "music",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 45.0
+    },
+    {
+      "id": "sfx_bolt_impact_wizard",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "ltIoKguuIDmly2huq7Kx",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_impact_wizard",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "ZX8Z19NMGkIe2YsXR805",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_impact_wizard",
+      "variant": 3,
+      "group": "player_spells",
+      "node_id": "9N1lof4gxNeyISGLxXaN",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_impact_wizard",
+      "variant": 4,
+      "group": "player_spells",
+      "node_id": "hdZfPCbRtOGjOWbQc7OZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_impact_cover",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "jBNo8RX8hp9W85keMvuH",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_bolt_impact_cover",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "3gsjLXEcdmRIWhi2Jjhi",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_bolt_impact_cover",
+      "variant": 3,
+      "group": "player_spells",
+      "node_id": "ctHByCjnUEXa5XGNjV5Y",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_bolt_fizzle",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "q3CrHCVSLr1EwmnQv1s1",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_fizzle",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "1AGdUwPMxutSkKvB8Hph",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_fizzle",
+      "variant": 3,
+      "group": "player_spells",
+      "node_id": "w8ZA8Lu9XAeY3jYVaYBd",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_timeout",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "pf0JawomjHqyh5ribDQk",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_bolt_timeout",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "afxaXk8U8uflRiZOqXq3",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_blast_windup",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "ZA9KL0xWs2z5w93sRLDN",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_blast_cast",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "O0mvReO9yJO5QqHKYzhq",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_blast_cast",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "tD3qvOesfiMgJiRyhtZS",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_blast_travel_loop",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "d6Ne4sDmgTUbRLG9WUL9",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_blast_explode",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "WdAU7Fsjwh6INkyYDLU0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_blast_explode",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "ipdK2cqCHyAGKPF48e9I",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_blast_explode",
+      "variant": 3,
+      "group": "player_spells",
+      "node_id": "uMtEiquznKcLxChJYkpg",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_shield_up",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "9OSj1R7J3qHiiBIGeHRP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_up",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "zHFgkyrmONnvzuZrfxg1",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_block",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "G82RuSRu45xbaCgwgvy8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_shield_block",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "LAZ56tuOgH51ob3mBoRC",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_shield_block",
+      "variant": 3,
+      "group": "player_spells",
+      "node_id": "xXJOfxKeJEySeTpgRjez",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_shield_block",
+      "variant": 4,
+      "group": "player_spells",
+      "node_id": "d86B3eMZx2fHam7uIhyZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_shield_block_heavy",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "ddcrbeLtmJrXEpQSTe1Z",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_block_heavy",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "iHyU36aPRJQixBomcL4x",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_block_beam",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "OkxmjIlgkXGRm2baLedq",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_perfect",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "ghUkB229K1knG8FgYgxn",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_perfect",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "d3hdZHAMkSqP6AuqqySX",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_reflect",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "8dzmanfehGtS3ukN7IG8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_shield_expire",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "oMURbkUZtOSgppNc34KD",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_stun_windup",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "BGfwV3RXWe9KevlBYAZf",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_stun_beam",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "3IT422jSf27hi24UcSY8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_stun_beam",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "wv8f7IIUGFn7IvFLRtVh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_stun_hit",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "czbgGCHepClP3noMUnMG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_stun_hit",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "IaJnlug8v7MTg6462r5J",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_stun_beam_end",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "BNL7C1aBWGO7vQfQe9PB",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_stun_recover",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "iRF4CnvPyIJVmL00Q2nK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_ult_windup",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "YtyHc9F5iiTbDhiETbY0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_ult_release",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "xKSOHNQxKIh7qjC6FbxH",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_ult_wave_loop",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "PXvm9zdocytZlRzkkelG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_ult_wave_hit",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "pNJtjsvVt2Y7peVPxpCP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_ult_wave_hit",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "V83NQE9oYVLYru1KRrCu",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_ult_ready",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "bEgufV9I1IiXJzZ1phpC",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_ult_not_charged",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "D8qjLqse7DDh960zozly",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_spell_clash",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "qETJVsYfwgHLfVR653pp",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_spell_clash",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "KFddLv5F2w6tqcUitnjZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_spell_clash",
+      "variant": 3,
+      "group": "player_spells",
+      "node_id": "OtbMazQPPxj6DkvQP3mG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_spell_clash_heavy",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "V43UpXqVIYtfo9fFMnJH",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_dodge_roll",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "F01DkJtrU8ZKjfsgXzN2",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_dodge_roll",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "qyxZbpdDxw0JInGhKsHW",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_dodge_roll",
+      "variant": 3,
+      "group": "player_spells",
+      "node_id": "8RaBDAM0Vd9Ul3Y915GZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_dodge_evade",
+      "variant": 1,
+      "group": "player_spells",
+      "node_id": "DbHgusqDYcEfsUjYEVzJ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_dodge_evade",
+      "variant": 2,
+      "group": "player_spells",
+      "node_id": "WW3KdtgmcEFppGKy8VZh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_staff_sproto_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "TZJIztX20QsM68jc9jEw",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_sproto_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "X8exOM4X1f4TbA14xlVi",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_sproto_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "cY2SXqLOXW8o7koRtIvW",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_sproto_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "p3wYGfWoZiHsOTkROGFr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_staff_momentum_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "UPO1tFoULw9zW7xZ5wkx",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_momentum_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "tmR9goW5sVRkeCWJytmA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_momentum_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "nZ1uZwNZBhokOI2bG5F9",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_momentum_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "eV75bT790osxBq4ObPtC",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_staff_momentum_blink",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "ZMWmeADKvwMM8QbhRRfR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_momentum_blink",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "jXOdc42qQO62CYI71RdA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_momentum_trail_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "cMllv0LKef905XvNqhL8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_staff_moonward_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "5bOnCwk5Dl9V4d4m9dl0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_moonward_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "g0tXlHxGB5ZaRJrqizfT",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_moonward_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "6pRj4DAPqBaue4ZVw3qB",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_moonward_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "9g6ordKYODHovuuZi1VP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_staff_moonward_impact",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "aPS44TFu3VXXVjGQeW5v",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_moonward_impact",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "LzseLz9tssdQ1XAR84Tk",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_nobu_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "dNuGL7NVFCxe5ClEnxml",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_nobu_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "heAYnHlJM7TsSEjAaiYW",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_nobu_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "9z0ZRTNk7H501MtWouGy",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_nobu_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "nhv8XO7mQNrWhToIgxJw",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_staff_nobu_impact",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "lY2dp4uDzAIpt51doPao",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_nobu_impact",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "sKzZFH9cekPh1Mg5ZlD0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_fighters_might_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "fGX7SQII0AS39z6igoFh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_fighters_might_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "DbR2YaehZLkd98hcDoXT",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_fighters_might_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "SKgUNCZmvGEkMkZO39Em",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_fighters_might_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "I5j2kbrnpwpYWWBiXWNf",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_staff_fighters_might_impact",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "DOojbR31rzXMDwjQQCUI",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_fighters_might_impact",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "CDjgo4UJBYx2JZHGF4lV",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_fighters_might_impact",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "BsqkPzGDKMl4A7y1ykbM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_alien_ray_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "pYODCA0oeeSgKBMLJwCM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_alien_ray_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "stmIZLnRvwMX0E3W3GsR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_alien_ray_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "rN7FfAupkrhlUTvWktWR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_alien_ray_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "NBrwRlXl64Fgjo4hvttJ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_staff_alien_ray_impact",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "VPF2MgMwcNMu8BNqzmFE",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_alien_ray_impact",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "icQloMiLwc6oNAPUfMgn",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_shooter_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "ulvkXxAsi2FwsZIhnXDq",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_shooter_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "kZk6KFE5uuclcUCDhmZ4",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_shooter_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "NrNusVPHpdFbhXoTE2sK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_shooter_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "tnW5Zs14jr9MbmUAGE3I",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_staff_shooter_impact",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "xlaIUxMSXy5pWA23xU3l",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_shooter_impact",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "I6Ufz6cIL3c1tunfFo4t",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_staff_fighter_cast",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "bYcEas7UrtXetF4Js96c",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_staff_fighter_cast",
+      "variant": 2,
+      "group": "staffs",
+      "node_id": "RokCjqR2Is0rhaUhdMYe",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_staff_fighter_cast",
+      "variant": 3,
+      "group": "staffs",
+      "node_id": "FfmIyxNMcI3N4Phci84G",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_staff_fighter_travel_loop",
+      "variant": 1,
+      "group": "staffs",
+      "node_id": "djuQ68V68p2NN6PTxjkr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_opponent_hurt",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "RcVY2uWLrPuXvsU0mVdh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_opponent_hurt",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "Za70EDaxEZ1yMQyUdsft",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_opponent_hurt",
+      "variant": 3,
+      "group": "opponent_and_projectiles",
+      "node_id": "gKybGuCPQYXcAKUupzCN",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_opponent_ko",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "GjKwDNBY7RDiZAEGiti8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_hit_confirm",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "eQlUUWH61L37cugjhhGN",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_hit_confirm",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "hPRNSFALppFii9Cc0iFy",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_hit_confirm",
+      "variant": 3,
+      "group": "opponent_and_projectiles",
+      "node_id": "1oepzqyU5inNkuta6e1e",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_hit_immune",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "A5ssqaW1XgCvN7GEwz6I",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_rugroll_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "6C758P1OOFZABojyglQh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_rugroll_launch",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "DmWnt5BTTTdXCATdIbOB",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_rugroll_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "8vDyu4jTwjWJzIfMVd35",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_skin_carpet_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "cqLywJ59krs1QBajNrUr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_carpet_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "ZNxgpP3SjpOXuaJKtVJP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_skin_phone_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "nMzfzmYLWFTVcmwITYVL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_phone_launch",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "lvgtqQKVAHAvNemXVDon",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_phone_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "EQDZMgLF01WFP5JcnAVS",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_skin_pig_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "znytjaIL9esDBxxjlqac",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_pig_launch",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "ombc6dR1LYfO3Yb8rpIw",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_pig_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "ixl3rXiXve4sLHVF8pGx",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_skin_pig_impact",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "VPiZKjQ6akyds9PO1Vu5",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_pig_impact",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "WPL6CxEhgyoNIhvHPTOv",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_floret_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "jWlfC1nxuYkeU3dSSU7s",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_floret_launch",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "EbBRHpzbbWfB8QucVMx2",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_floret_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "41KNTQd0e9q7PNKcC9MP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_skin_broccoli_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "2UxBG9g0AX3FDf8FuZ4O",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_broccoli_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "p9M1NihviOSkf2tS5XSC",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_skin_bullet_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "pyjCIeeKGkBr3Ycw4GzG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_bullet_launch",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "fdh7NqzP1J2joHZmHnc5",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_bullet_launch",
+      "variant": 3,
+      "group": "opponent_and_projectiles",
+      "node_id": "hsGL0CoqBPH6C6LqHwO1",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_skin_bullet_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "aD5VJkglQexTtm8M1aAm",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_skin_grenade_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "Deybk08q7xWDvkpAikfO",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_grenade_launch",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "pcIgqDpQuZYkuaRl2Y0U",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_grenade_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "mwJurr03brz21Nqv9b3g",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_skin_hellfire_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "PO5pk4QTr55FpHgvIURr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_hellfire_launch",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "hzO3zc1vmJ9rEx1GokJ2",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_hellfire_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "l7KMR6nw0bIQTF8ezgu1",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_skin_skull_launch",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "MQacKpr7Zwh15aHwnSmK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_skin_skull_travel_loop",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "6YaPrT0nzF1VTUN3fmwY",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_bolt_flyby",
+      "variant": 1,
+      "group": "opponent_and_projectiles",
+      "node_id": "JCJEL8jUavBhVw3oH7IK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_bolt_flyby",
+      "variant": 2,
+      "group": "opponent_and_projectiles",
+      "node_id": "wcedA2T89Ib3jXRi84ZZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_bolt_flyby",
+      "variant": 3,
+      "group": "opponent_and_projectiles",
+      "node_id": "H4W4E3HAR5m5xxdP3cZa",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_footstep_stone",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "fZpAs6iqdKSaNTq2EJCz",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_stone",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "B2kU603v3AO7o2UdZQyA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_stone",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "oUp2HKK7GdyD2LURqhP3",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_stone",
+      "variant": 4,
+      "group": "wizard_movement",
+      "node_id": "MKbuRpwHDESQDAVhwp4L",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_stone",
+      "variant": 5,
+      "group": "wizard_movement",
+      "node_id": "2S4B8BKCGTUg7PclXmdu",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_stone",
+      "variant": 6,
+      "group": "wizard_movement",
+      "node_id": "q0BxCPisK6GoISjh4NJl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_sand",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "8rY8zUtAvekPZCYVqT9F",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_sand",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "Sgo6ae51xSi1D551eVcc",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_sand",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "2NY9yc1FytF4BiexEH6L",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_sand",
+      "variant": 4,
+      "group": "wizard_movement",
+      "node_id": "rY1iitpXlQeS1aVX24cn",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_tile",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "UcqhZ4wWhBr10b4ovyap",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_tile",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "4g8gZv6hbIC7ZGUJaWhD",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_tile",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "osOn5CKjxaoWnyEfn6iA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_tile",
+      "variant": 4,
+      "group": "wizard_movement",
+      "node_id": "YZXwPjwVmQGmD7beNHUA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_metal",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "UgFQySgk4PZvoGnxLNDe",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_metal",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "Y8DNNtnx1pYSy8ESyYNL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_metal",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "QCnxIFaV2qKg6d9ENa5Y",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_footstep_metal",
+      "variant": 4,
+      "group": "wizard_movement",
+      "node_id": "SDeTUSonlDeZzbCVA35K",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_jump",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "P5H53R0QyT2sHpPS8yub",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_jump",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "wFCmYycvI8UHmFk3jKNT",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_jump",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "XppfOTpePKoJNoXfBonl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_land_light",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "zV5fPUBPtEZaynuJtqWa",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_land_light",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "XNdPQ9JYlv2XlKCW9BGA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_land_light",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "8975Rby2nHtg8m2E3UM2",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_land_heavy",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "rGFPTe0Eke7ktZb749My",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_land_heavy",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "dtutDR9q4rkebEKsJY8P",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_hurt",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "R6BbPHlPYHDmLNAMW2MP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_hurt",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "zqnSV37CYmDcs4eahPeM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_hurt",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "y6msHIugFPUqUT9s4qqE",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_hurt_dot",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "HeDKnlrUiRIE1sdPINlj",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_hurt_dot",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "pApr7sCHpmF5VUzKqiPK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_wizard_ko",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "eKkyI3AhBlDiRTHgqCgA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_wizard_low_health_loop",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "dLLzHM7VxGW0JYzG0wia",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_wizard_stunned",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "72698KreAuFCFd38bYDV",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_burn",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "BdUGdVytfcfg473XYCC2",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_burn",
+      "variant": 2,
+      "group": "wizard_movement",
+      "node_id": "kwBDI6OOncRNJrywI9AF",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_burn",
+      "variant": 3,
+      "group": "wizard_movement",
+      "node_id": "jbJvK2JMkpOfjbZxZmWV",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_wizard_no_mana",
+      "variant": 1,
+      "group": "wizard_movement",
+      "node_id": "SGrW88MGF0w3lk2J44sN",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_reward_carpet_summon",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "aHt83vunA5mWCCl5XbFg",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_reward_carpet_ride_loop",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "c5WmocmAbXtxbdj48jko",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_reward_carpet_ram",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "MeNRkd5t3kFsYybNOopY",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_reward_carpet_ram",
+      "variant": 2,
+      "group": "reward_spells",
+      "node_id": "NjHvSaA2BdUHXyyMnpDr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_reward_carpet_land",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "MmrVvNAtXZdYLJqn7Ubl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_reward_pump_start",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "uNxCU51eywXDZazfIPWW",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_reward_pump_end",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "fR3UrQTKeDXgMtyOHwWH",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_reward_vape_drop",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "lK5QIgaEOabMWVZtwUuc",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_reward_vape_cloud_loop",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "bfTweOhRUz76VdYIE9uX",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 7
+    },
+    {
+      "id": "sfx_reward_vape_heal_tick",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "U4x9XWJhQ4OExnnhkMy7",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_reward_vape_heal_tick",
+      "variant": 2,
+      "group": "reward_spells",
+      "node_id": "WH2fVCL1AdsMABHSg8aa",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_reward_lockon_on",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "7032QHkrRGFAXUxNT7ut",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_reward_lockon_beep",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "lCrr93WiUF8921IFOCOv",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_reward_lockon_beep",
+      "variant": 2,
+      "group": "reward_spells",
+      "node_id": "7ErqMlcnFyxZcSFZWdpu",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_reward_lockon_end",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "IxMX6NFD3C3mhPZxJ6q7",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_reward_breath_start",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "L54waQd9tXrLwY6VykgK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_reward_breath_loop",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "tUgQhtcMfOOBfReX6M4S",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_reward_breath_end",
+      "variant": 1,
+      "group": "reward_spells",
+      "node_id": "OROjB52rN1pT0afgVru8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cover_hit",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "iXMe2l8wfGqgwwNmVleh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cover_hit",
+      "variant": 2,
+      "group": "arena",
+      "node_id": "jmwOkpnTxqjCvJKW6eNR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cover_hit",
+      "variant": 3,
+      "group": "arena",
+      "node_id": "GpibMqbEgzHt2tUpdguM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cover_hit",
+      "variant": 4,
+      "group": "arena",
+      "node_id": "t9gp4nFEYCveyglRA5pL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cover_crumble",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "8pwG5p8zEBB4zR18yGpp",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cover_crumble",
+      "variant": 2,
+      "group": "arena",
+      "node_id": "OJEzAjpjoM8s6nvvSJP0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cover_glass_shatter",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "ATCCpN9VDJFc29TOaklp",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cover_glass_shatter",
+      "variant": 2,
+      "group": "arena",
+      "node_id": "9zASbX7DskllcySHamn5",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cover_debris",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "NRWRlmGrxZrVvpj6YkNA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cover_debris",
+      "variant": 2,
+      "group": "arena",
+      "node_id": "5hw8wn5TnJMsNLMhrBQP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cover_debris",
+      "variant": 3,
+      "group": "arena",
+      "node_id": "DakR7Z3fYyVE4RXGORqe",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_fire_ring_loop",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "6fCRIN1Tdndm5Jb3XsHW",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 7
+    },
+    {
+      "id": "sfx_fire_ring_close",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "jfW8kC7pztoaiZUiAUmx",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_brazier_loop",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "KxVSu8AO31fKggU5agIC",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_lifepack_spawn",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "Xu7QSmlTtQlDotf8XkTy",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_lifepack_pickup",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "zthm2yJjIE9y7ObLWR5l",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_lifepack_expire",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "PXkdqC4nyGbzCt5wtzCB",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_ticket_spawn",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "w3Yxxr4UszSu0fwFusZV",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_ticket_hover_loop",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "yeEY36OBJHjBWl4Lfx27",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_ticket_pickup",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "NEE9voxkJg4FIj1zM2bG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_ticket_expire",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "cJUgHTJvvqbCavgk3UHh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_mana_boost_end",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "r3mADVWkiNbRJIuJUKFo",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_phase_potion",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "mnEGSpEu0aRinkbf6v4e",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_arena_shift_rumble",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "JiqbDtsE0KqkZSspDuXC",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 5
+    },
+    {
+      "id": "sfx_vent_warn",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "TlIjbyxvUof4gQz9kGav",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_vent_warn",
+      "variant": 2,
+      "group": "arena",
+      "node_id": "dVQcbN3AfnYR8GpeWC0B",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_vent_erupt",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "b4mptFiVUFS8v5KZIyjt",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_vent_erupt",
+      "variant": 2,
+      "group": "arena",
+      "node_id": "fmyBU5CRLbzLio6jzWf0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_spring_heal",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "x6lYx8S7Q8nMSkGzKTwi",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_spring_heal",
+      "variant": 2,
+      "group": "arena",
+      "node_id": "L9EaxgXFtIGMlAAH5Alb",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_spring_loop",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "ne9RNp3bwXQaj4WqYTxp",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_hazard_pool_loop",
+      "variant": 1,
+      "group": "arena",
+      "node_id": "zeeG6b9LBC0TSApIEUKQ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "amb_moonlit",
+      "variant": 1,
+      "group": "ambience",
+      "node_id": "0nPFJ70UHfkOIyqUWMCO",
+      "node_type": "sfx",
+      "kind": "ambience",
+      "loop": true,
+      "est_credits": 41
+    },
+    {
+      "id": "amb_desert",
+      "variant": 1,
+      "group": "ambience",
+      "node_id": "paRF47929yV0nPF2L7Bj",
+      "node_type": "sfx",
+      "kind": "ambience",
+      "loop": true,
+      "est_credits": 41
+    },
+    {
+      "id": "amb_void",
+      "variant": 1,
+      "group": "ambience",
+      "node_id": "Pp631tpcAJSP0P68dQbE",
+      "node_type": "sfx",
+      "kind": "ambience",
+      "loop": true,
+      "est_credits": 41
+    },
+    {
+      "id": "amb_city",
+      "variant": 1,
+      "group": "ambience",
+      "node_id": "m4drmkxUqM7eD5JsjLeO",
+      "node_type": "sfx",
+      "kind": "ambience",
+      "loop": true,
+      "est_credits": 41
+    },
+    {
+      "id": "amb_office",
+      "variant": 1,
+      "group": "ambience",
+      "node_id": "ujNTaIvNFkNJoE4Q5irV",
+      "node_type": "sfx",
+      "kind": "ambience",
+      "loop": true,
+      "est_credits": 41
+    },
+    {
+      "id": "amb_volcano",
+      "variant": 1,
+      "group": "ambience",
+      "node_id": "ttoW6MY1x6Oi3rVqgSbk",
+      "node_type": "sfx",
+      "kind": "ambience",
+      "loop": true,
+      "est_credits": 41
+    },
+    {
+      "id": "sting_boss_sahil_intro",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "xW4kv0hILzXALamijG83",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_sahil_transform_riser",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "RdO08jHDcoBs12hU5MXG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_sahil_transform_burst",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "7HGyfvJ48okevKZfo9Fp",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_sahil_transform_slam",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "Zte0rV7J1yZ8E5ew74SM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_sahil_death",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "IeXBOKhgWiZsDBAFK6BM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_sahil_carpet_sweep_tell",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "OBVeEivJqQWWt7PFounz",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_sahil_carpet_sweep_fire",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "Q9fFlqYT6Jekwr5mtBUL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_sahil_bazaar_rain_tell",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "7hhuOC4wkQG0ei7Edfuo",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_sahil_bazaar_rain_impact",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "AJGQyebbpx7y4idashPO",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_sahil_bazaar_rain_impact",
+      "variant": 2,
+      "group": "boss_sahil",
+      "node_id": "RIS6CrvnUE7KftXDeldK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_sahil_bazaar_rain_impact",
+      "variant": 3,
+      "group": "boss_sahil",
+      "node_id": "FLaz5YdPhuQEBvOYMbC3",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_sahil_carpet_drop_tell",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "n9kpP8ZYdh8kIAu5HGbx",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_sahil_carpet_drop_lock",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "2vy4vfISsQwkgOfwXU7R",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_sahil_carpet_drop_impact",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "jQIEKIRJ2cUeHzGbRqmv",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_sahil_volley",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "ENveCCYKftl9CjoNOfkY",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_coins",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "giy6NLgolvCeMGteA0ta",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_coins",
+      "variant": 2,
+      "group": "boss_sahil",
+      "node_id": "Nvrw7NdeSosJ64JaBFgQ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_sahil_quicksand_loop",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "upg17TYmPlxuj61FHtBQ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_sahil_geyser_erupt",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "TgtMOwallDCli3E1VSKj",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_pulse_sahil",
+      "variant": 1,
+      "group": "boss_sahil",
+      "node_id": "W1CXr8mL73SNkicsd8yh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sting_boss_pumpdump_intro",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "PNCw9HSFcjibl81NofXi",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_pumpdump_transform_riser",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "g2HWQZ5EexWbEp3Z4qzR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_pumpdump_transform_burst",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "Thp3kDjyiXqiKqGrQawW",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_pumpdump_transform_slam",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "AmYxuUZN21eGPlXjssWS",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_pumpdump_death",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "XQWBtzNVQFehd5WWI24u",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_pumpdump_green_candles_tell",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "VxJehwIOxfDdIrGjlzDz",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_green_candles_fire",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "gDmdlIZt0IXKTeABVkjl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_pumpdump_green_candles_fire",
+      "variant": 2,
+      "group": "boss_pumpdump",
+      "node_id": "Ve9FQeu8tsg6DbuvBIVP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_pumpdump_green_candles_fire",
+      "variant": 3,
+      "group": "boss_pumpdump",
+      "node_id": "aetOuUd7VoEBhLTlvngl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_pumpdump_shill_calls_tell",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "oSrMwtOz8Jtcls7BFqeL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_shill_calls_end",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "6HHauNCwvTTzi4U7vkwk",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_pumpdump_liquidation_tell",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "KaYJwxxx0mrowuWm4CPw",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_pumpdump_liquidation_fire",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "xoI0ns9NZPegfX2VVGbd",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_liquidation_fire",
+      "variant": 2,
+      "group": "boss_pumpdump",
+      "node_id": "G3ABHqT1pjBftEz1r81x",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_tantrum_stomp_tell",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "emmtKfklZebVcW2exlKk",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_tantrum_stomp_fire",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "okVmbnuo53wbWcFhaAm9",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_to_the_moon_tell",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "UqpxoY6pqAKXJnC6Irwy",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_pumpdump_to_the_moon_lock",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "PLwnKk6p6RLG0nDNTzuN",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_pumpdump_to_the_moon_impact",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "QBbRgdmgLfMMJHv3MzLM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_pumpdump_pig_rain_tell",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "7eVjbNVExtSwx84fCZk8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_pig_rain_impact",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "oQW5K0S1xJ4K7oIRHJg9",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_pig_rain_impact",
+      "variant": 2,
+      "group": "boss_pumpdump",
+      "node_id": "Nt9PaGaznapLxotCG1A6",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_pig_rain_impact",
+      "variant": 3,
+      "group": "boss_pumpdump",
+      "node_id": "k654JyJMEyamjdci58hC",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_volley_pump",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "i6WcPvLoUDqYHGvFXLAr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_volley_moon",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "Db4YdA1uSJ0YJVHuqUjJ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_pumpdump_partner_down",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "eVOXFUme4ohkEkylumSo",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cine_phone",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "Sks3ah0g0qwxOmKqijr2",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_candle",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "DuqqxIfo8RsJnw9mjTXZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_candle",
+      "variant": 2,
+      "group": "boss_pumpdump",
+      "node_id": "0MzSsEituvAqoc6hVXMR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_crash",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "uEAZDL81MO6VELpjaAxl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cine_oink",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "h4uotL6ywCuf8225ntdA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_oink",
+      "variant": 2,
+      "group": "boss_pumpdump",
+      "node_id": "4OHBnNe1Ew3xxYfyA4j7",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_hop",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "AVRESUa97NkOU9UsVfEP",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_hop",
+      "variant": 2,
+      "group": "boss_pumpdump",
+      "node_id": "FLIw4Bz32WBk6RABbimf",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_pumpdump_liquidation_pit_loop",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "9mPG2CAPBRZOE8fchucv",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_pumpdump_gas_vent_erupt",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "mRDQeaxs1bHEGmghFAOM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_pumpdump_block_slide_loop",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "2nIwOtqjHjVntjzKX6gM",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_pulse_pumpdump",
+      "variant": 1,
+      "group": "boss_pumpdump",
+      "node_id": "TdobjGrCmjJtFR073H27",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sting_boss_broccoli_intro",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "lKAigXj7pnhE3gLXnRv0",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_broccoli_transform_riser",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "8R0rChLwwbeERG1XcHEr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_broccoli_transform_burst",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "In9pQ0AUFKYrnBKZrpqa",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_broccoli_transform_slam",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "0cunfFwzCA3C7c0S879s",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_broccoli_death",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "cHQt68h1YN7Y0MUCfd1y",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_broccoli_floret_mortar_tell",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "WMpRhH7rLQucSdhmEZg0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_floret_mortar_impact",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "GvDE3vwhz9LWak1xgnGV",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_floret_mortar_impact",
+      "variant": 2,
+      "group": "boss_broccoli",
+      "node_id": "XRcIvA60k4Rymdrk7t7Z",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_floret_mortar_impact",
+      "variant": 3,
+      "group": "boss_broccoli",
+      "node_id": "hiFuMpaBKTjk7TXp5pLZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_hotbox_tell",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "2OD88JCNvf5PyXhOLq1b",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_hotbox_fire",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "LwcfN3DzZ524vOdz54lv",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_hotbox_loop",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "26K8hITinuGj2o3VIOVx",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_broccoli_big_exhale_tell",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "wy1vacJVOltXaJHVGB5H",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_big_exhale_fire",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "QODcHSv1W2V4RL4t285u",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_broccoli_volley",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "HjWyfSnt9krmC5rlzO3z",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_inhale",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "lM5gCNV7VqSYg32QI9i3",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cine_exhale",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "m3qxept5V0HiceyBXXJi",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_cine_crunch",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "yE08Gygbj5Kq1hERxUBo",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_crunch",
+      "variant": 2,
+      "group": "boss_broccoli",
+      "node_id": "ISDjXrAAXjSmGhcHSaAz",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_broccoli_toxic_runoff_loop",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "qasGLqUBrR1xGXPy3e8v",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_broccoli_sewer_steam_erupt",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "kZNcK9iwEVLDv1SGdHgz",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_pulse_broccoli",
+      "variant": 1,
+      "group": "boss_broccoli",
+      "node_id": "tEQvhssAvqmjCsFaTAYa",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sting_boss_agent_intro",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "bxGpbNPDZ5H1GQXtDo4J",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_agent_transform_riser",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "U14AjylgMs2ld9eROyB7",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_agent_transform_burst",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "pnzc7OUXGjmgENHJvG9R",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_agent_transform_slam",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "GiQIQSVfzszWCcD9STSF",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_agent_death",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "SQfASJqlEkKAbJAXf77T",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_agent_drone_strike_tell",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "xG6Fw8zkn81ltlqJj28Y",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_agent_drone_strike_lock",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "3skC4rVUQpWCt8jBtmF6",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_agent_drone_strike_impact",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "g0qPtBh5OksmMCeJPznX",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_agent_flashbang_tell",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "MLVOTQwVv4VS9OH4NguK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_agent_flashbang_fire",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "5W3DI5DUIEOrbcTNNXdG",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_agent_suppressing_fire_tell",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "NE6tpEgAOFdi0ZaMEwuf",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_agent_suppressing_fire_fire",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "WSj5pjA764JFyeKm8baL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_agent_volley",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "70MmOV8LM8xK1Tn6JTCl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_glitch",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "3kQicxA2HPHGOxTVjIPO",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_glitch",
+      "variant": 2,
+      "group": "boss_agent",
+      "node_id": "gu3gu0sxWfteOl2tI5Nh",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_beep",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "cVdYKo7hAKEXDh1eTFzl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_gunfire",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "290Jc8Tpg7csO01TnsKF",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_gunfire",
+      "variant": 2,
+      "group": "boss_agent",
+      "node_id": "oa83neZ8uDPOFPnVM71l",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_gunfire",
+      "variant": 3,
+      "group": "boss_agent",
+      "node_id": "1ASpsPTQ5jg8MdjAi1Of",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_casing",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "7nSH2kuTcYG9U4bFh7hy",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_cine_casing",
+      "variant": 2,
+      "group": "boss_agent",
+      "node_id": "NIYNEFMSBquJRIzqEPug",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_boss_agent_live_wires_loop",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "GcfpaVl0LYD2UCmYpt7B",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_agent_server_meltdown_erupt",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "EiXMMAWpBipsiSPjpiq8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_pulse_agent",
+      "variant": 1,
+      "group": "boss_agent",
+      "node_id": "NYBqg2N2u7Qbtq1ruBVX",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sting_boss_tinubu_intro",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "uRKVZTjEjSB7lRXqkhTA",
+      "node_type": "sfx",
+      "kind": "stinger",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_tinubu_transform_riser",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "mftJhExnKIcFnhmAlfSZ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_tinubu_transform_burst",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "q8lYG4D1efTCOHedwdnL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_tinubu_transform_slam",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "fu1LHHfoM10hMhKvR3VF",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_tinubu_death",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "kWigoy2OLmBRfyg1o9RL",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_tinubu_hellfire_pillars_tell",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "5wbg1vvhQRpWtfHu2jBY",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_hellfire_pillars_fire",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "oaz4jRjeLtNmQX7966aA",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_hellfire_pillars_fire",
+      "variant": 2,
+      "group": "boss_tinubu",
+      "node_id": "EbFSZkl0f4bQA84Mkxn6",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_hellfire_pillars_fire",
+      "variant": 3,
+      "group": "boss_tinubu",
+      "node_id": "CH9gOyyQi89AV9iDrpjw",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_infection_tell",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "bgiM8aAetz9cVDDRjb4B",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_tinubu_infection_drain",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "1FLtQtTqEc4zJxsyZ3Pm",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_infection_end",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "vVrWRHxoDJwxBbh5ikOp",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_inferno_rings_tell",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "PtJx4ly4K95N7kKHJz3M",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_tinubu_inferno_rings_fire",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "BUWfXs99vqRHfucMGHKq",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_inferno_rings_fire",
+      "variant": 2,
+      "group": "boss_tinubu",
+      "node_id": "bxcVcPhm9tbNNEbzOzoq",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_meteor_rain_tell",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "9H7CqPgDwWF06oDwhOwY",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_tinubu_meteor_rain_impact",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "P9Me80fHjCn6Umpz7EHl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_meteor_rain_impact",
+      "variant": 2,
+      "group": "boss_tinubu",
+      "node_id": "9ALKxWJgaTy2AW0cdaOg",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_meteor_rain_impact",
+      "variant": 3,
+      "group": "boss_tinubu",
+      "node_id": "BegZ4XTQ1LgVz9BVaHw0",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_tinubu_volley",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "fQPCzrivnrkSTx9J7X5s",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_fire",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "QaB8k7tTcP0Rar4lle4E",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_fire",
+      "variant": 2,
+      "group": "boss_tinubu",
+      "node_id": "4iwO8AypJYhsiLWjxQrT",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_roar",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "gDA1k2McZNln9rQDAMmn",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_tinubu_magma_loop",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "SzfMwGcmsq0lIpG2oUCQ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": true,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_tinubu_eruption_erupt",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "DrQSjPPmOJxeIV5yISMI",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_pulse_tinubu",
+      "variant": 1,
+      "group": "boss_tinubu",
+      "node_id": "OJmw6sVUaJmBOwerEwIR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_power_strike_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "j7AKtGFk5xRahXrr0Mjq",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_strike_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "ZysRz8dXPg78oVxXiBTU",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_power_strike_lock",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "Fbc8dHlsV55rx1zHLIAO",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_power_barrage_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "DivMkdCgPlj3vj0uoRxR",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_barrage_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "kqPJbQ0VhuleUK9ce9NT",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_barrage_fire",
+      "variant": 2,
+      "group": "boss_generic",
+      "node_id": "JSyOFEC39HHMsJMyDap6",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_march_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "cDXb1IeNXiGIpZh1MJTt",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_march_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "X7slatzVqzEs88ODC8C8",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_power_march_fire",
+      "variant": 2,
+      "group": "boss_generic",
+      "node_id": "lSUrECdNtadHg7IFbsdu",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_power_rings_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "Euad61DlC209dBxrRjGS",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_rings_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "TiM9e86osrlEX8M4wGu9",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_sweep_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "b43lfyQFPGm0RCUR8fOr",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_sweep_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "8M2Ubjh0GB9qrZiuQ9ah",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_power_cone_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "jDGL7rDbLhlM3mB2ae0h",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_cone_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "XbJo7ELyfgRZk5XK83sa",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_seekers_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "q72xQMsIsda7UfxunHg7",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_seekers_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "m3REfieeyABeNrxNzjfk",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_power_seekers_end",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "ZXEkaTA07LpYdPttoNzV",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    },
+    {
+      "id": "sfx_power_flash_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "gUEgbYVEQdNp7Njxs7cj",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_flash_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "IAoedxtVML0zlhjIhiO4",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_power_cloud_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "e4hlnmXjUpQ8jZuG5AhE",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_power_cloud_fire",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "mahBFMP2YZN6vB6o3Ikj",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_boss_transform_riser",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "wmHOuQY74OSOQlSEnHCl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 6
+    },
+    {
+      "id": "sfx_boss_transform_burst",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "3c09JvzAjtVnepdo8BxQ",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_transform_slam",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "GCq1s1sSwY0n6YQpQWpO",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 3
+    },
+    {
+      "id": "sfx_boss_death",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "SMkK1O967564qMqaX8zk",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 4
+    },
+    {
+      "id": "sfx_boss_volley_tell",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "op4Zely3a16CTniIlqyl",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_whoosh",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "KeboGAfJx1EN5rAglcKt",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_whoosh",
+      "variant": 2,
+      "group": "boss_generic",
+      "node_id": "HFrNnCV1hgZmBQ00NTNK",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_thud",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "VJrVnfnFMCwtWepZ1JwY",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_cine_thud",
+      "variant": 2,
+      "group": "boss_generic",
+      "node_id": "8oHrqcR5xgNWOjHcTFY7",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 2
+    },
+    {
+      "id": "sfx_pulse_hit",
+      "variant": 1,
+      "group": "boss_generic",
+      "node_id": "PDGO0L73aLxXCH2XSkZW",
+      "node_type": "sfx",
+      "kind": "sfx",
+      "loop": false,
+      "est_credits": 1
+    }
+  ],
+  "failed": []
+}

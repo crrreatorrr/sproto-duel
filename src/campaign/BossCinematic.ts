@@ -752,6 +752,7 @@ export class BossCinematic {
       g.fx.flash(tmpA.set(base.x, base.y + y + s.height * 0.6, base.z), s.color, 5, 0.2);
       this.wave(base, s.color, 7, 0.45, 0.5);
       feel.shake(0.25 * I);
+      events.emit('bossCinematic', { wizard: s.w, boss: s.boss, stage: s.stage, beat: 'preburst' });
     }
     if (burstNow) this.onBurst(s, base);
     if (!s.slam && t >= tSlam) {

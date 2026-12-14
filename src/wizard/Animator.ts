@@ -64,6 +64,8 @@ const RUN_RATE_PER_MS = 1 / 2.1;
 const RUN_RATE_MIN = 0.55;
 const RUN_RATE_MAX = 1.9;
 const AIR_RUN_RATE = 0.3;
+/** Foot contacts in the locomotion cycle (fractions of `phase`); the run clips plant a foot at the start and the middle. */
+const STEP_CONTACTS: readonly number[] = [0, 0.5];
 /** Above / below this ground speed the legs switch to / from locomotion (hysteresis). */
 const MOVE_ON = 0.6;
 const MOVE_OFF = 0.3;
@@ -208,6 +210,8 @@ export class Animator {
   private readonly clock = new Float32Array(SOURCE_COUNT);
   /** Locomotion cycle, 0..1, shared by run, strafes and run_back. */
   private phase = 0;
+  /** Foot contacts crossed so far (audio footsteps poll it): +1 each time `phase` passes a contact. */
+  private steps = 0;
   /** Smoothed movement direction in the character's frame (+x left, +z forward). */
   private dirX = 0;
   private dirZ = 1;
@@ -389,6 +393,11 @@ export class Animator {
   /** The look has this clip. */
   has(clip: WizardClip): boolean {
     return this.byClip.has(clip);
+  }
+
+  /** Foot contacts crossed so far (read-only; audio footsteps diff it per frame). */
+  get stepCount(): number {
+    return this.steps;
   }
 
   /** Clip names this look plays (QA, logs). */
@@ -646,7 +655,13 @@ export class Animator {
     const run = this.byClip.get('run');
     if (run) {
       const rate = !w.grounded ? AIR_RUN_RATE : clamp(inp.speed * RUN_RATE_PER_MS, RUN_RATE_MIN, RUN_RATE_MAX) * (1 - 0.12 * heavy);
-      this.phase = (this.phase + (dt * rate) / run.duration) % 1;
+      const before = this.phase;
+      const next = before + (dt * rate) / run.duration;
+      this.phase = next % 1;
+      // Foot contacts at fixed phases of the run cycle: count each one crossed (read-only for audio).
+      for (let k = Math.floor(before); k <= Math.floor(next); k++) {
+        for (const c of STEP_CONTACTS) if (k + c > before && k + c <= next) this.steps++;
+      }
     }
 
     // Casts: scrub a windup toward its peak, then play the follow-through.
