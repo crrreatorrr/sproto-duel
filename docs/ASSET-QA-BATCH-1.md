@@ -14,18 +14,18 @@ Renders and screenshots are in `docs/asset-pipeline/sproto-duel/`:
 
 ## Status
 
-| # | Asset | File(s) | Tris | Status |
-|---|---|---|---|---|
-| 1 | Rival wizard (rigged, 13 clips) | `models/rigged/wizard_rival.glb` (655 KB), static fallback `models/wizard_rival.glb` (347 KB) | 9,951 | PASS |
-| 2 | Moonlit pillar | `models/pillar.glb` | 3,869 | PASS |
-| 3 | Pillar stump (`pillarBroken`) | `models/pillar_broken.glb` | 1,891 | PASS |
-| 4 | Debris chunk | `models/pillar_debris.glb` | 382 (budget 400) | PASS |
-| 5 | Arena ruins backdrop | `models/arena_ruins.glb` | 7,400 | PASS |
-| 6 | Brazier | `models/brazier.glb` | 1,960 | PASS |
-| 7 | Bitcoin Obama stage 3 phones | `models/rigged/obama_stage3.glb` (+1,018) | 8,388 total | PASS (rigged look; see note) |
-| 8 | The Midget stage 3 phones | `models/rigged/midget_stage3.glb` (+1,018) | 8,636 total | PASS (rigged look; see note) |
+| # | Asset | File(s) | Tris | Animations | Status |
+|---|---|---|---|---|---|
+| 1 | Rival wizard (rigged, 13 clips) | `models/rigged/wizard_rival.glb` (655 KB), static fallback `models/wizard_rival.glb` (347 KB) | 9,951 | 13 clips: idle, run, strafe_l, strafe_r, run_back, jump, cast, cast_big, roll, hit, stun, victory, defeat (lengths below) | PASS |
+| 2 | Moonlit pillar | `models/pillar.glb` | 3,869 | none (static cover; the game wobbles and breaks it in code) | PASS |
+| 3 | Pillar stump (`pillarBroken`) | `models/pillar_broken.glb` | 1,891 | none (static stump) | PASS |
+| 4 | Debris chunk | `models/pillar_debris.glb` | 382 (budget 400) | none (the game's debris physics tumbles it) | PASS |
+| 5 | Arena ruins backdrop | `models/arena_ruins.glb` | 7,400 | none (static backdrop) | PASS |
+| 6 | Brazier | `models/brazier.glb` | 1,960 | none (the flame sprite flickers in code) | PASS |
+| 7 | Bitcoin Obama stage 3 phones | `models/rigged/obama_stage3.glb` (+1,018) | 8,388 total | the boss rig's 13 clips (phones skinned to the hands) | PASS (rigged look; see note) |
+| 8 | The Midget stage 3 phones | `models/rigged/midget_stage3.glb` (+1,018) | 8,636 total | the boss rig's 9 clips (phones skinned to the hands) | PASS (rigged look; see note) |
 
-No asset needed a re-roll, so nothing is parked. `npm run check:assets` passes, and every file is
+None of the static pieces got Blender animation: each one is static or animated by the game's code. A later batch could key small idle motions, such as a brazier sway or drifting ruins dust, under the newer "Blender animates every model" rule. No asset needed a re-roll, so nothing is parked. `npm run check:assets` passes, and every file is
 within its triangle budget.
 
 ## Pipeline
