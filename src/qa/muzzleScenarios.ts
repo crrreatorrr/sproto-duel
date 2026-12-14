@@ -308,7 +308,7 @@ export function registerMuzzleScenarios(qa: QAHarness, game: Game): void {
       // and muzzles.fx_pooled, run after this, counted it going).
       game.spells.clear();
     });
-    // Stages 2 and 3: a phone in each hand, shots alternate; stage 3's are drawn in his fists.
+    // Stages 2 and 3: a phone in each hand, shots alternate; stage 3's are baked into the rig.
     for (const stage of [1, 2]) {
       withStage(c, game, boss, stage, () => {
         for (const [w, f] of [[game.partner, partner], [game.enemy, boss]] as const) {
@@ -324,7 +324,11 @@ export function registerMuzzleScenarios(qa: QAHarness, game: Game): void {
             c.step(S.bolt.fireInterval);
           }
           c.expect(sides[0] !== sides[1] && sides[0] === sides[2] && sides[1] === sides[3], `${f.id} stage ${stage + 1}: phones fired ${sides.join()} (want them to alternate)`);
-          if (stage === 2) c.expect(w.visual.muzzleProp(0) && w.visual.muzzleProp(1), `${f.id} stage 3: no phones drawn in the fists`);
+          if (stage === 2) {
+            // The phones are part of the rigged model (skinned to the hands): no code-built ones on top.
+            c.expect(!w.visual.muzzleProp(0) && !w.visual.muzzleProp(1), `${f.id} stage 3: code-built phones drawn over the model's own`);
+            if (w.visual.rigged) c.expect(!!w.visual.root.getObjectByName('boss_phones'), `${f.id} stage 3: no phones in the fists`);
+          }
         }
         game.spells.clear();
       });

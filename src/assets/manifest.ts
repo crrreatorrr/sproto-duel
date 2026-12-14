@@ -157,6 +157,8 @@ export const WIZARD_CLIPS: Readonly<Partial<Record<WizardClip, string>>> = {
  */
 export const RIG_SOCKETS: Readonly<Record<string, Readonly<Record<string, BoneSocket>>>> = {
   wizardPlayer: { staff: { bone: 'RightHand', offset: [-30.08, 25.8, -55.03], glowOffset: [-36.09, 24.47, -58.72] } },
+  // tools/blender/build_rival.py places the rival's socket_staff so the orb is at the sim muzzle in the idle.
+  wizardRival: { staff: { bone: 'RightHand', offset: [77.91, -76.11, -12.7], glowOffset: [81.34, -80.11, -13.26] } },
   bossSahil1: { staff: { bone: 'RightHand', offset: [52.73, -17.56, -47.45] } },
   bossSahil2: { staff: { bone: 'RightHand', offset: [-55.68, 11.52, -19.31], glowOffset: [-56.42, 9.89, -18.23] } },
   bossSahil3: { staff: { bone: 'RightHand', offset: [33.72, 20.7, -52.72], glowOffset: [35.59, 24.86, -47.73] } },
@@ -213,6 +215,23 @@ const PLAYER_STAFF: StaffSpec = {
   ],
 };
 
+/** The rival's staff (tools/blender/build_rival.py: the socket's shaft in RightHand's local cm), the orb at `tip`. */
+const RIVAL_STAFF: StaffSpec = {
+  bone: 'RightHand',
+  grip: [0, 14.81, 0],
+  tip: [88.26, -88.19, -14.39],
+  butt: [-34.55, 55.13, 5.63],
+  gripReach: 0.25,
+  body: [
+    { from: 'Hips', to: 'neck', radius: 0.18 },
+    { from: 'neck', to: 'head_end', radius: 0.2 },
+    { from: 'LeftUpLeg', to: 'LeftLeg', radius: 0.16 },
+    { from: 'LeftLeg', to: 'LeftFoot', radius: 0.14 },
+    { from: 'RightUpLeg', to: 'RightLeg', radius: 0.16 },
+    { from: 'RightLeg', to: 'RightFoot', radius: 0.14 },
+  ],
+};
+
 /** Clips a boss's rigs must not play: Tinubu's rigid wings and robe go through the floor in a roll or jump (procedural flip instead). */
 const RIG_SKIP_CLIPS: Readonly<Record<string, readonly WizardClip[]>> = { tinubu: ['dodge', 'jump'] };
 
@@ -257,7 +276,14 @@ export const MODELS = {
     muzzle: { points: { staff: { type: 'staff', at: [0.076, 0.916, 0.203] } } },
     rigged: { path: 'models/rigged/wizard_player.glb', sockets: RIG_SOCKETS.wizardPlayer, staff: PLAYER_STAFF, uniformScale: 1 },
   },
-  wizardRival: { path: 'models/wizard_rival.glb', fitHeight: 1.85, clips: WIZARD_CLIPS },
+  // Rival: both files face +Z, authored 1.85 m tall with feet at the origin. Its staff orb sits at the
+  // sim muzzle (0.44 m forward, 1.8 m up, 0.34 m right). With no staff equipped it carries a plain one
+  // (WizardVisual.attachStaff). Release times are when the thrust has the orb out front.
+  wizardRival: {
+    path: 'models/wizard_rival.glb', fitHeight: 1.85, uniformScale: 1, anchor: 'feet', clips: WIZARD_CLIPS,
+    muzzle: { points: { staff: { type: 'staff', at: [0.2378, 0.973, 0.1838] } } },
+    rigged: { path: 'models/rigged/wizard_rival.glb', sockets: RIG_SOCKETS.wizardRival, staff: RIVAL_STAFF, uniformScale: 1, castPeak: 0.5, castBigPeak: 0.8 },
+  },
   pillar: { path: 'models/pillar.glb', fitHeight: 5.5 },
   pillarBroken: { path: 'models/pillar_broken.glb', fitHeight: 1.0 },
   pillarDebris: { path: 'models/pillar_debris.glb', fitHeight: 0.5, maxTriangles: 400 },

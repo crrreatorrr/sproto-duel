@@ -1,0 +1,259 @@
+{
+ "note": "Clip plan for build_rival.py (frames are the source actions' 24 fps frames; see docs/ASSET-QA-BATCH-1.md).",
+ "clips": [
+  {
+   "name": "idle",
+   "src": "idle",
+   "range": [
+    23,
+    72
+   ],
+   "loop": true,
+   "blend": 8
+  },
+  {
+   "name": "run",
+   "src": "run",
+   "range": [
+    11,
+    26
+   ],
+   "speed": 0.525,
+   "loop": true,
+   "blend": 3,
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "strafe_l",
+   "src": "run",
+   "range": [
+    11,
+    26
+   ],
+   "speed": 0.525,
+   "loop": true,
+   "blend": 3,
+   "world_yaw": 70,
+   "offsets": {
+    "Spine02": [
+     0,
+     -20,
+     0
+    ],
+    "Spine01": [
+     0,
+     -20,
+     0
+    ],
+    "Spine": [
+     0,
+     -20,
+     0
+    ]
+   },
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "strafe_r",
+   "src": "run",
+   "range": [
+    11,
+    26
+   ],
+   "speed": 0.525,
+   "loop": true,
+   "blend": 3,
+   "world_yaw": -70,
+   "offsets": {
+    "Spine02": [
+     0,
+     20,
+     0
+    ],
+    "Spine01": [
+     0,
+     20,
+     0
+    ],
+    "Spine": [
+     0,
+     20,
+     0
+    ]
+   },
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "run_back",
+   "src": "run",
+   "range": [
+    11,
+    26
+   ],
+   "speed": 0.525,
+   "loop": true,
+   "blend": 3,
+   "reverse": true,
+   "offsets": {
+    "Spine02": [
+     -6,
+     0,
+     0
+    ]
+   },
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "jump",
+   "src": "jump",
+   "range": [
+    11,
+    27
+   ],
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "cast",
+   "src": "cast_a_spell",
+   "range": [
+    46,
+    80
+   ],
+   "speed": 1.5,
+   "staff_aim": {
+    "dir": [
+     0,
+     0.25,
+     1
+    ],
+    "at": [
+     0.1,
+     0.4,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "name": "cast_big",
+   "src": "cast_a_spell",
+   "range": [
+    34,
+    96
+   ],
+   "speed": 1.5,
+   "staff_aim": {
+    "dir": [
+     0,
+     0.25,
+     1
+    ],
+    "at": [
+     0.3,
+     0.45,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "name": "roll",
+   "src": "dive",
+   "range": [
+    19,
+    58
+   ],
+   "speed": 1.6
+  },
+  {
+   "name": "hit",
+   "src": "hit_to_body_01",
+   "range": [
+    1,
+    32
+   ],
+   "speed": 1.5,
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "stun",
+   "src": "frightened",
+   "loop": true,
+   "blend": 10,
+   "range": [
+    11,
+    61
+   ],
+   "wave_offsets": [
+    {
+     "offsets": {
+      "Head": [
+       0,
+       0,
+       6
+      ],
+      "neck": [
+       0,
+       0,
+       3
+      ]
+     },
+     "cycles": 2
+    }
+   ],
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "victory",
+   "src": "victory_celebration",
+   "range": [
+    2,
+    134
+   ],
+   "loop": true,
+   "blend": 6,
+   "staff_aim": {
+    "dir": "idle",
+    "weight": 0.85
+   }
+  },
+  {
+   "name": "defeat",
+   "src": "fall",
+   "travel": true,
+   "range": [
+    1,
+    73
+   ]
+  }
+ ],
+ "socket_staff": {
+  "muzzle_gltf_m": [
+   -0.34,
+   1.8,
+   0.44
+  ]
+ },
+ "hips_lift_cm": 3.5
+}

@@ -301,7 +301,7 @@ export const BOSSES: BossDef[] = [
       {
         name: 'Dump',
         model: 'bossObama3',
-        muzzle: twoPhones([0.031, 0.467, 0.235], [0.09, 0.455, -0.196], true),
+        muzzle: twoPhones([0.031, 0.467, 0.235], [0.09, 0.455, -0.196]),
         attacks: { ...ALL, volley: { name: 'Pump & Dump', count: 4, spreadDeg: 30, interval: 0, cooldown: 4.5, damageScale: 0.7 } },
       },
     ],
@@ -354,7 +354,7 @@ export const BOSSES: BossDef[] = [
           model: 'bossMidget3',
           // His final form flies.
           fly: 1.7,
-          muzzle: twoPhones([0.081, 0.491, 0.231], [0.025, 0.484, -0.325], true),
+          muzzle: twoPhones([0.081, 0.491, 0.231], [0.025, 0.484, -0.325]),
           attacks: { blast: true, stun: true, ultimate: false, volley: { name: 'Moon Shot', count: 3, spreadDeg: 4, interval: 0.1, cooldown: 5, damageScale: 0.6 } },
         },
       ],
