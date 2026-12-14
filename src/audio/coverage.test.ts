@@ -130,8 +130,7 @@ const SILENT_ALLOWED: readonly (readonly [reason: string, ids: readonly string[]
   [
     "Round and gauntlet stingers pending generation: silent until generated.",
     [
-      'sting_ko_hit', 'sting_round_intro', 'sting_match_point', 'sting_final_round', 'sting_draw', 'sting_time_up',
-      'sting_sudden_death', 'sting_fight_cap', 'sting_gauntlet_complete', 'sting_clock_tick',
+      'sting_gauntlet_complete',
     ],
   ],
   [
@@ -154,7 +153,7 @@ const SILENT_ALLOWED: readonly (readonly [reason: string, ids: readonly string[]
     [
       'sfx_fire_ring_close', 'sfx_wizard_ko',
       'sfx_cover_debris', 'sfx_reward_pump_end', 'sfx_reward_vape_heal_tick', 'sfx_reward_lockon_end',
-      'sfx_reward_breath_end', 'sfx_bolt_flyby',
+      'sfx_reward_breath_end',
     ],
   ],
 ];

@@ -8,10 +8,10 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 - **Built:** in the code and wired.
 - **Partly built:** some of it is in the code.
 - **Not built:** no code for it.
-- **Waiting on generation:** the code is done and the sound files are not. 56 of the 449 SFX nodes on flow
-  `KajBrTVZhK3MS5fJBaHF` are generated and delivered; the other 390 are queued (daily Flows limit). All 12 music loops,
-  the 5 intense boss themes included, are delivered. Today 71 ids have real files (12 music, 56 SFX and stingers,
-  3 shared-pack), 175 play a legacy placeholder and 79 are silent, each listed with a reason in `coverage.test.ts`
+- **Waiting on generation:** the code is done and the sound files are not. 72 of the 449 SFX nodes on flow
+  `KajBrTVZhK3MS5fJBaHF` are generated and delivered; the other 374 are queued (daily Flows limit). All 12 music loops,
+  the 5 intense boss themes included, are delivered. Today 87 ids have real files (12 music, 72 SFX and stingers,
+  3 shared-pack), 169 play a legacy placeholder and 69 are silent, each listed with a reason in `coverage.test.ts`
   `SILENT_ALLOWED`.
 
 ---
@@ -108,7 +108,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | B. Architecture → `SOUND_ARCHITECTURE.md` | Built | Rewritten to match the code |
 | C. Sound map + manifest covering movement, attacks, hits, deaths, abilities, pickups, UI, animation-synced, ambience, boss sounds, music, stingers | Built | `SOUND_MAP.md`, `sound_manifest.json` (325 ids) |
 | D. Prompts → `prompts.json` | Built | 449 SFX prompts + music prompts |
-| E. Generate and process | Waiting on generation | All 12 music loops done (intense themes included); 56 SFX delivered, 390 queued |
+| E. Generate and process | Waiting on generation | All 12 music loops done (intense themes included); 72 SFX delivered, 374 queued |
 | F. Implement | Built | See SOUND_ARCHITECTURE.md |
 | G. Test | Partly built | See §8 rows above |
 | Report | Built | `docs/audio/REPORT.md` |
@@ -152,7 +152,6 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 6. Own bolt impacts for sproto, momentum and fighter (manifest ids and `OWN_IMPACT`), if wanted.
 
 **Needs generated files**
-1. The 390 SFX nodes still queued (every remaining SFX, UI, stinger and ambience id), then `apply-sources.mjs` and asset
+1. The 374 SFX nodes still queued (every remaining SFX, UI, stinger and ambience id), then `apply-sources.mjs` and asset
    QA. Each id that lands must leave `SILENT_ALLOWED`.
-2. The 5 intense boss themes (user approval).
-3. The intro impact (`sfx_boss_transform_slam`), from the shared pack or our own queue.
+2. The intro impact (`sfx_boss_transform_slam`), from the shared pack or our own queue.
