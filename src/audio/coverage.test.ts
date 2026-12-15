@@ -102,61 +102,7 @@ function playableIds(): string[] {
  * Playable ids allowed to be silent: no file on disk and no legacy placeholder. Each group says
  * why. When an id's files land it must leave this list (the test below fails until it does).
  */
-const SILENT_ALLOWED: readonly (readonly [reason: string, ids: readonly string[]])[] = [
-  [
-    "Loops pending generation (hazards, projectile travel, reward channels, shimmer): no legacy loop fits, and a wrong loop under a fight is worse than none.",
-    [
-      'sfx_brazier_loop', 'sfx_spring_loop', 'sfx_hazard_pool_loop', 'sfx_boss_sahil_quicksand_loop',
-      'sfx_boss_pumpdump_liquidation_pit_loop', 'sfx_boss_pumpdump_block_slide_loop',
-      'sfx_boss_broccoli_toxic_runoff_loop', 'sfx_boss_agent_live_wires_loop', 'sfx_boss_tinubu_magma_loop',
-      'sfx_boss_broccoli_hotbox_loop', 'sfx_staff_momentum_trail_loop', 'sfx_reward_carpet_ride_loop',
-      'sfx_reward_vape_cloud_loop', 'sfx_reward_breath_loop', 'sfx_ticket_hover_loop',
-      'sfx_staff_sproto_travel_loop', 'sfx_staff_momentum_travel_loop', 'sfx_staff_moonward_travel_loop',
-      'sfx_staff_nobu_travel_loop', 'sfx_staff_fighters_might_travel_loop', 'sfx_staff_alien_ray_travel_loop',
-      'sfx_staff_shooter_travel_loop', 'sfx_staff_fighter_travel_loop', 'sfx_reward_shimmer_loop',
-    ],
-  ],
-  [
-    "Boss signatures pending generation (intro tags, stage pulses, volleys, partner-down, infection drain): silent until generated.",
-    [
-      'sfx_boss_sahil_volley', 'sfx_boss_pumpdump_volley_pump', 'sfx_boss_pumpdump_volley_moon',
-      'sfx_boss_broccoli_volley', 'sfx_boss_agent_volley', 'sfx_boss_tinubu_volley', 'sfx_boss_volley_tell',
-      'sfx_boss_pumpdump_partner_down', 'sfx_boss_tinubu_infection_drain', 'sfx_pulse_hit', 'sting_boss_sahil_intro',
-      'sfx_pulse_sahil', 'sting_boss_pumpdump_intro', 'sfx_pulse_pumpdump', 'sting_boss_broccoli_intro',
-      'sfx_pulse_broccoli', 'sting_boss_agent_intro', 'sfx_pulse_agent', 'sting_boss_tinubu_intro',
-      'sfx_pulse_tinubu',
-    ],
-  ],
-  [
-    "Round and gauntlet stingers pending generation: silent until generated.",
-    [
-      'sting_gauntlet_complete',
-    ],
-  ],
-  [
-    "Menu and reveal UI cues pending generation: silent until generated.",
-    [
-      'ui_pause', 'ui_unpause', 'ui_toast', 'ui_match_found', 'ui_lesson_complete', 'ui_menu_open', 'ui_menu_close',
-      'ui_boss_card_reveal', 'ui_unlock', 'ui_quip_blip', 'ui_cooldown_ready', 'sfx_reward_reveal_whoosh',
-      'sfx_reward_reveal_impact',
-    ],
-  ],
-  [
-    "Footsteps pending generation: no legacy placeholder exists for them.",
-    [
-      'sfx_wizard_footstep_stone', 'sfx_wizard_footstep_sand', 'sfx_wizard_footstep_tile',
-      'sfx_wizard_footstep_metal',
-    ],
-  ],
-  [
-    "One-shots pending generation with no fitting legacy placeholder.",
-    [
-      'sfx_fire_ring_close', 'sfx_wizard_ko',
-      'sfx_cover_debris', 'sfx_reward_pump_end', 'sfx_reward_vape_heal_tick', 'sfx_reward_lockon_end',
-      'sfx_reward_breath_end',
-    ],
-  ],
-];
+const SILENT_ALLOWED: readonly (readonly [reason: string, ids: readonly string[]])[] = [];
 
 describe('every playable id can sound, or is silent by an explicit choice', () => {
   const playable = playableIds();

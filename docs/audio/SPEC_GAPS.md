@@ -8,11 +8,10 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 - **Built:** in the code and wired.
 - **Partly built:** some of it is in the code.
 - **Not built:** no code for it.
-- **Waiting on generation:** the code is done and the sound files are not. 72 of the 449 SFX nodes on flow
-  `KajBrTVZhK3MS5fJBaHF` are generated and delivered; the other 374 are queued (daily Flows limit). All 12 music loops,
-  the 5 intense boss themes included, are delivered. Today 87 ids have real files (12 music, 72 SFX and stingers,
-  3 shared-pack), 169 play a legacy placeholder and 69 are silent, each listed with a reason in `coverage.test.ts`
-  `SILENT_ALLOWED`.
+- **Waiting on generation:** the code is done and the sound files are not. After the fifth pass nothing is left in this
+  state: all 446 SFX nodes on flow `KajBrTVZhK3MS5fJBaHF` have run and all 12 music loops, the 5 intense boss themes
+  included, are delivered. All 325 ids have real files (12 music, 310 generated, 3 shared-pack); none plays a legacy
+  placeholder and `SILENT_ALLOWED` is empty. One take, `ui_quip_blip` variant 2, came back silent and is missing.
 
 ---
 
@@ -20,7 +19,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 
 | Requirement | Status | Where, or why |
 |---|---|---|
-| §1 Every meaningful action, animation beat and state change has a sound | Waiting on generation | Bindings cover every `GameEvents` key (`eventCoverage.ts`: 55 handled, 4 ignored with reasons). Most ids still play a placeholder or nothing |
+| §1 Every meaningful action, animation beat and state change has a sound | Built | Bindings cover every `GameEvents` key (`eventCoverage.ts`: 55 handled, 4 ignored with reasons). Every manifest id has real files (fifth pass) |
 | §1 Music and mix react to explore → combat → boss phases → low health → victory/defeat | Built | `director.ts` (states, modifiers, final blow) |
 | §1 Each level/arena has its own ambience bed | Partly built | Beds for moonlit, desert, void, city, office, volcano (`ambience.ts` `BED_THEMES`; files waiting on generation). **Needs code + files:** `grove` and `glacier` have no bed id |
 | §1 Each level/arena has its own music theme | Partly built | Each gauntlet boss has a theme. **Needs code + files:** Quick Duel, Versus, Online and practice play `mus_duel_moonlit` on every arena theme; there is no per-arena duel track or selection by theme |
@@ -44,18 +43,18 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | §5 Director states menu, explore/stage, combat, boss_intro, boss_p1, boss_p2, low_health, victory, defeat | Built | `DirectorState` (duel ≈ combat; boss_p3 added) |
 | §5 Transitions quantised to bar/beat, else 1.5 s crossfade | Built | Director `nextBar`, `switchTrack` (see §2 below) |
 | §5 Each boss has a base and an intense theme, crossfaded on phase change | Built | `startStageTrack`, `onBossEvolve`. 5 base and 5 intense themes delivered. The runtime intensity fallback (`PROCESSING`) covers an intense file that is missing or still loading |
-| §5 Boss intro: dip to −18 dB, intro sting, deep impact, theme on the downbeat | Waiting on generation | Code built (`matchBegin`, `onRoundStart`). `sting_boss_<id>_intro` files are silent until generated; the slam plays its placeholder |
-| §5 Phase change: riser into a hit, then the intense theme | Waiting on generation | Code built (`transformStart`/`Burst`/`Resume`). The generic riser and burst are delivered (shared pack); per-boss risers and hits play placeholders; intense themes delivered |
+| §5 Boss intro: dip to −18 dB, intro sting, deep impact, theme on the downbeat | Built | Code built (`matchBegin`, `onRoundStart`). `sting_boss_<id>_intro` and the per-boss slams are delivered |
+| §5 Phase change: riser into a hit, then the intense theme | Built | Code built (`transformStart`/`Burst`/`Resume`). The generic riser and burst are delivered (shared pack); per-boss risers, slams and bursts and the intense themes are delivered |
 | §5 Low health: music low-pass and a heartbeat loop on the sfx bus | Built | `pollHealth`, `tuneHeartbeat`: 25 % / 30 %, 1.2 kHz low-pass, shared heartbeat `sfx_wizard_low_health_loop` (delivered, `status: existing`) speeding up to 1.3× |
 | §5 Final blow: near-silence, then boss death and victory stinger | Built | `finalBlow` + `bossSounds.onRoundEnd`, §9 values (see §2 below) |
-| §5 Stingers: level start, checkpoint, victory, defeat | Waiting on generation | Code built. `sting_round_intro`, boss intro tags and `sting_ko_hit` are silent; checkpoint, victory, defeat play placeholders |
+| §5 Stingers: level start, checkpoint, victory, defeat | Built | Code built. `sting_round_intro`, boss intro tags, `sting_ko_hit`, `sting_checkpoint`, victory and defeat are delivered |
 | §5 Stinger: new record | Not built | The game has no record or high-score moment |
-| §6 Loudness/peak targets, loop seams, < 5 ms lead-in | Waiting on generation | The 7 music loops pass `process-audio.mjs --check --loop`; the 23 delivered SFX went through `process-audio.mjs`. The rest pending |
+| §6 Loudness/peak targets, loop seams, < 5 ms lead-in | Built | All 12 music loops pass `process-audio.mjs --check --loop`; every delivered SFX, UI, stinger and ambience take went through `process-audio.mjs` (loops with `--loop`, no seam warnings) |
 | §6 File names `<category>_<event>[_<variant>]`, folder layout | Built | Manifest paths `audio/{music,sfx,ui,ambience}/<id>[_NN].{ogg,m4a}` |
 | §7 One manifest entry per id with the listed fields | Built | `sound_manifest.json`, 325 ids. `status` is `existing` for the 3 shared-pack files and `new` for the rest; placeholders are recorded in `fallback`, not as `status: synth` |
-| §7 `source` generation record per generated sound | Waiting on generation | 33 of 325 filled (7 music, 23 SFX, 3 shared-pack). `scripts/audio/apply-sources.mjs` fills the rest |
-| §8 Coverage: every id has files; every trigger maps to an id | Built (files waiting on generation) | `coverage.test.ts`: every id the director or bindings can play has a file, a placeholder, or a reasoned `SILENT_ALLOWED` entry, and must leave that list once its files land. "Every id has files" holds once generation is done |
-| §8 Asset QA (`process-audio.mjs --check`) | Waiting on generation | Music and the 23 delivered SFX done; the rest pending |
+| §7 `source` generation record per generated sound | Built | 325 of 325 filled by `scripts/audio/apply-sources.mjs` |
+| §8 Coverage: every id has files; every trigger maps to an id | Built | `coverage.test.ts`: every id the director or bindings can play has a file, a placeholder, or a reasoned `SILENT_ALLOWED` entry, and must leave that list once its files land. After the fifth pass all 325 ids have files and the list is empty |
+| §8 Asset QA (`process-audio.mjs --check`) | Built | Done for every delivered file (music with `--check --loop`; SFX processed by `process-audio.mjs`) |
 | §8 Director test with a fake clock | Built | `director.test.ts` |
 | §8 Repo suite, typecheck, budget checks | Built | REPORT.md: all pass at `18ae14c`. Not re-run by this review on the final tree; `check:server-sim` matters because `src/assets/manifest.ts` changed |
 | §8 Browser playtest menu → level → boss, director log | Partly built | Menu → Quick Duel → Sahil through stage 3 done. Not exercised in a browser: the gauntlet final blow, victory/defeat, low health |
@@ -95,20 +94,20 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | Manifest `status: existing \| new \| synth` | Partly built | `existing` on the 3 shared-pack files, `new` on the rest; no `synth`. Deviation |
 | Manifest camelCase | Built | |
 | `?audiolog=1` → `window.__audioLog` as `{ t, from, to, reason }` | Built | `AudioManager` getter on `getDirectorLog()`; `window.__audio.directorLog` stays |
-| Shared generic pack: heartbeat loop, boss riser, phase hit, intro impact | Partly built | Delivered (`status: existing`): `sfx_wizard_low_health_loop`, `sfx_boss_transform_riser`, `sfx_boss_transform_burst`. The intro impact `sfx_boss_transform_slam` still plays its placeholder |
+| Shared generic pack: heartbeat loop, boss riser, phase hit, intro impact | Built | Delivered (`status: existing`): `sfx_wizard_low_health_loop`, `sfx_boss_transform_riser`, `sfx_boss_transform_burst`. The intro impact `sfx_boss_transform_slam` was generated in our own fifth pass instead |
 
 ## 3. SESSION_BRIEF requirements
 
 | Requirement | Status | Where, or why |
 |---|---|---|
 | Own branch and worktree; no push or merge | Built | `claude/audio-immersive-sound-82ea69` (the repo's `<agent>/<slug>` rule wins over `audio/immersive-sound`) |
-| Ledger check before each paid batch; log actual costs | Built | `ledger.jsonl`: 37 sproto-duel entries, 7,907 of 15,799 credits |
+| Ledger check before each paid batch; log actual costs | Built | `ledger.jsonl`: 465 sproto-duel entries, 11,959 of 15,799 credits |
 | One ElevenLabs flow per game | Built | `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio") |
 | A. Sound QA audit → `SOUND_QA.md` | Built | `docs/audio/SOUND_QA.md`, `qa/` |
 | B. Architecture → `SOUND_ARCHITECTURE.md` | Built | Rewritten to match the code |
 | C. Sound map + manifest covering movement, attacks, hits, deaths, abilities, pickups, UI, animation-synced, ambience, boss sounds, music, stingers | Built | `SOUND_MAP.md`, `sound_manifest.json` (325 ids) |
 | D. Prompts → `prompts.json` | Built | 449 SFX prompts + music prompts |
-| E. Generate and process | Waiting on generation | All 12 music loops done (intense themes included); 72 SFX delivered, 374 queued |
+| E. Generate and process | Built | All 12 music loops done (intense themes included); all 446 SFX nodes run, 445 takes delivered (`ui_quip_blip` variant 2 came back silent) |
 | F. Implement | Built | See SOUND_ARCHITECTURE.md |
 | G. Test | Partly built | See §8 rows above |
 | Report | Built | `docs/audio/REPORT.md` |
@@ -119,26 +118,26 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 
 | Requirement | Status | Where, or why |
 |---|---|---|
-| Bolt cast per staff | Waiting on generation | `boltCastId()`: 8 staff ids; object skins use `sfx_skin_<skin>_launch`. All play the `boltCast` placeholder (rate-tweaked for alien_ray, fighters_might) |
-| Cast wind-up for blast, stun, ultimate | Waiting on generation | `combatSounds` `castStart` → `sfx_blast_windup` / `sfx_stun_windup` / `sfx_ult_windup`; stops on cancel. Placeholders play |
+| Bolt cast per staff | Built | `boltCastId()`: 8 staff ids; object skins use `sfx_skin_<skin>_launch`. All delivered |
+| Cast wind-up for blast, stun, ultimate | Built | `combatSounds` `castStart` → `sfx_blast_windup` / `sfx_stun_windup` / `sfx_ult_windup`; stops on cancel. Delivered |
 | Cast wind-up for bolt and shield | Not built | These spells have no wind-up in the sim (`beginCast` covers blast, stun, ultimate only). Adding one is a gameplay change, not an audio one |
 | Wind-ups per staff | Not built | Staffs change only the bolt (`EquippedStaff`); blast, stun, shield and ultimate are the same for every staff, so one set is correct |
-| Projectile travel loop per staff and skin, plus blast and ult wave | Waiting on generation | `projectileSounds.ts`: staff loops (8), skin loops (10 + missile), `sfx_blast_travel_loop`, `sfx_ult_wave_loop`. All have `fallback: null`, so **projectiles are silent in flight** until generated. Stun is a beam (`sfx_stun_beam` + `sfx_stun_beam_end`), no travel loop |
+| Projectile travel loop per staff and skin, plus blast and ult wave | Built | `projectileSounds.ts`: staff loops (8), skin loops (10 + missile), `sfx_blast_travel_loop`, `sfx_ult_wave_loop`. All delivered. Stun is a beam (`sfx_stun_beam` + `sfx_stun_beam_end`), no travel loop |
 | Bolt impact per staff | Partly built | Own impacts for moonward, nobu, fighters_might, alien_ray, shooter (missile); sproto, momentum and fighter share `sfx_bolt_impact_wizard`. Object skins other than pig (blast burst) and missile share it too. **Needs manifest ids + files** if those staffs should differ (code: one entry in `OWN_IMPACT`) |
-| Impacts for blast, stun, ultimate | Waiting on generation | `sfx_blast_explode`, `sfx_stun_hit`, `sfx_ult_wave_hit`, plus cover and fizzle variants |
-| Block variants | Waiting on generation | `sfx_shield_block`, `_heavy` (blast, ultimate, boss powers), `_beam` (stun), `_perfect`, `sfx_shield_expire`. By incoming spell, not by staff (shields are the same for every staff) |
-| Counter variants | Waiting on generation | The game's counters are the perfect-block reflect (`sfx_shield_reflect`, silent until generated) and spell clashes (`sfx_spell_clash` / `_heavy`). No separate counter mechanic exists |
-| Stinger: round start | Waiting on generation | `sting_round_intro` (director, `roundIntro`; silent) and `sting_countdown_go` on "Duel!" (uiSounds; placeholder) |
-| Stinger: round won | Waiting on generation | `sting_round_won` (placeholder) |
-| Stinger: match point | Waiting on generation | `sting_match_point` / `sting_final_round` (director `handleRoundIntro`; silent) |
-| Stinger: defeat | Waiting on generation | `sting_defeat` via final blow or `matchEnd` (placeholder) |
+| Impacts for blast, stun, ultimate | Built | `sfx_blast_explode`, `sfx_stun_hit`, `sfx_ult_wave_hit`, plus cover and fizzle variants. Delivered |
+| Block variants | Built | `sfx_shield_block`, `_heavy` (blast, ultimate, boss powers), `_beam` (stun), `_perfect`, `sfx_shield_expire`. By incoming spell, not by staff (shields are the same for every staff). Delivered |
+| Counter variants | Built | The game's counters are the perfect-block reflect (`sfx_shield_reflect`) and spell clashes (`sfx_spell_clash` / `_heavy`). No separate counter mechanic exists |
+| Stinger: round start | Built | `sting_round_intro` (director, `roundIntro`) and `sting_countdown_go` on "Duel!" (uiSounds). Delivered |
+| Stinger: round won | Built | `sting_round_won`. Delivered |
+| Stinger: match point | Built | `sting_match_point` / `sting_final_round` (director `handleRoundIntro`). Delivered |
+| Stinger: defeat | Built | `sting_defeat` via final blow or `matchEnd`. Delivered |
 | Each gauntlet boss: base theme | Built | 5 `mus_boss_<id>_base` delivered (sahil, pumpdump, broccoli, agent, tinubu) |
 | Each gauntlet boss: intense theme | Built | Delivered (approved; 2,722 credits). Runtime intensity fallback covers a missing or late file |
-| Each gauntlet boss: signature-spell tell | Waiting on generation | `POWER_IDS` per fighter (tell, lock, fire, end, loop); a strike's tell follows its reticle and every tell stops on `fire`. Generic `sfx_power_<kind>_*` placeholders play meanwhile |
-| Each gauntlet boss: phase change | Waiting on generation | Per-boss riser/burst/slam, style cues, per-boss exit effects (`BOSS_TENSION`). Placeholders play |
-| Big earned-spell reward moment | Waiting on generation | Director `reward` screen (music dip and filter, `sting_spell_learned`, the spell's own tag) + uiSounds reveal (whoosh, impact on the icon pop, shimmer loop). The spell-learned sting plays its placeholder; the three reveal layers are silent |
-| 3D positional audio for opponent casts | Built | `combatSounds.actorOpts`: `combat` preset with HRTF requested; files play placeholders |
-| 3D positional audio for projectiles | Waiting on generation | Code built (per-`netId` loops, Doppler, air absorption, flybys); the loop and flyby files do not exist yet |
+| Each gauntlet boss: signature-spell tell | Built | `POWER_IDS` per fighter (tell, lock, fire, end, loop); a strike's tell follows its reticle and every tell stops on `fire`. Generic `sfx_power_<kind>_*` and the per-boss powers are delivered |
+| Each gauntlet boss: phase change | Built | Per-boss riser/burst/slam, style cues, per-boss exit effects (`BOSS_TENSION`). Delivered |
+| Big earned-spell reward moment | Built | Director `reward` screen (music dip and filter, `sting_spell_learned`, the spell's own tag) + uiSounds reveal (whoosh, impact on the icon pop, shimmer loop). The spell-learned sting and the three reveal layers are delivered |
+| 3D positional audio for opponent casts | Built | `combatSounds.actorOpts`: `combat` preset with HRTF requested; files delivered |
+| 3D positional audio for projectiles | Built | Code built (per-`netId` loops, Doppler, air absorption, flybys); the loop and flyby files are delivered |
 
 ## 5. Summary
 
@@ -152,6 +151,5 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 6. Own bolt impacts for sproto, momentum and fighter (manifest ids and `OWN_IMPACT`), if wanted.
 
 **Needs generated files**
-1. The 374 SFX nodes still queued (every remaining SFX, UI, stinger and ambience id), then `apply-sources.mjs` and asset
-   QA. Each id that lands must leave `SILENT_ALLOWED`.
-2. The intro impact (`sfx_boss_transform_slam`), from the shared pack or our own queue.
+1. A new take of `ui_quip_blip` variant 2 (the fifth pass's take was silent), then `apply-sources.mjs`.
+2. Nothing else: the generic intro impact `sfx_boss_transform_slam` and the per-boss slams were generated in the fifth pass.
