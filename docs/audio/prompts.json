@@ -400,7 +400,7 @@
           "variant": 2,
           "node_type": "sfx",
           "model_id": "eleven_text_to_sound_v3",
-          "prompt": "Text dialogue blip, muted marimba tick, very short, dry, stylized cartoon game sound, clean, punchy",
+          "prompt": "Text dialogue blip, bright clear marimba note pluck, crisp audible attack, very short, dry, stylized cartoon game sound, clean, punchy",
           "model_parameters": {
             "duration_seconds": 0.5,
             "prompt_influence": 0.6,

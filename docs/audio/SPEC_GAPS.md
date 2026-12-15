@@ -11,7 +11,7 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 - **Waiting on generation:** the code is done and the sound files are not. After the fifth pass nothing is left in this
   state: all 446 SFX nodes on flow `KajBrTVZhK3MS5fJBaHF` have run and all 12 music loops, the 5 intense boss themes
   included, are delivered. All 325 ids have real files (12 music, 310 generated, 3 shared-pack); none plays a legacy
-  placeholder and `SILENT_ALLOWED` is empty. One take, `ui_quip_blip` variant 2, came back silent and is missing.
+  placeholder and `SILENT_ALLOWED` is empty. The one silent take (`ui_quip_blip` variant 2) has been re-generated.
 
 ---
 
@@ -101,13 +101,13 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 | Requirement | Status | Where, or why |
 |---|---|---|
 | Own branch and worktree; no push or merge | Built | `claude/audio-immersive-sound-82ea69` (the repo's `<agent>/<slug>` rule wins over `audio/immersive-sound`) |
-| Ledger check before each paid batch; log actual costs | Built | `ledger.jsonl`: 465 sproto-duel entries, 11,959 of 15,799 credits |
+| Ledger check before each paid batch; log actual costs | Built | `ledger.jsonl`: 466 sproto-duel entries, 11,960 of 15,799 credits |
 | One ElevenLabs flow per game | Built | `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio") |
 | A. Sound QA audit → `SOUND_QA.md` | Built | `docs/audio/SOUND_QA.md`, `qa/` |
 | B. Architecture → `SOUND_ARCHITECTURE.md` | Built | Rewritten to match the code |
 | C. Sound map + manifest covering movement, attacks, hits, deaths, abilities, pickups, UI, animation-synced, ambience, boss sounds, music, stingers | Built | `SOUND_MAP.md`, `sound_manifest.json` (325 ids) |
 | D. Prompts → `prompts.json` | Built | 449 SFX prompts + music prompts |
-| E. Generate and process | Built | All 12 music loops done (intense themes included); all 446 SFX nodes run, 445 takes delivered (`ui_quip_blip` variant 2 came back silent) |
+| E. Generate and process | Built | All 12 music loops done (intense themes included); all 446 SFX nodes run and delivered (`ui_quip_blip` variant 2 needed one retake) |
 | F. Implement | Built | See SOUND_ARCHITECTURE.md |
 | G. Test | Partly built | See §8 rows above |
 | Report | Built | `docs/audio/REPORT.md` |
@@ -151,5 +151,4 @@ architecture is in [SOUND_ARCHITECTURE.md](SOUND_ARCHITECTURE.md).
 6. Own bolt impacts for sproto, momentum and fighter (manifest ids and `OWN_IMPACT`), if wanted.
 
 **Needs generated files**
-1. A new take of `ui_quip_blip` variant 2 (the fifth pass's take was silent), then `apply-sources.mjs`.
-2. Nothing else: the generic intro impact `sfx_boss_transform_slam` and the per-boss slams were generated in the fifth pass.
+None. The generic intro impact `sfx_boss_transform_slam`, the per-boss slams and the `ui_quip_blip` variant 2 retake are delivered.

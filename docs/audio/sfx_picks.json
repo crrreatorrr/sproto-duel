@@ -1783,6 +1783,10 @@
     "sfx_spring_heal#2": {
       "generation": "SPTm2DKKaS2iIiQe2scz",
       "node": "L9EaxgXFtIGMlAAH5Alb"
+    },
+    "ui_quip_blip#2": {
+      "generation": "gRmRWsEGwe5yql2Kl36W",
+      "node": "QWFVJc16rOIzY7IIkDV9"
     }
   }
 }
