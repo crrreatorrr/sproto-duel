@@ -1,10 +1,10 @@
 # Sproto Duel audio overhaul: report
 
-The first two passes merged as PR #76, the third as PR #77 and the fourth as PR #78; this fifth pass is on `claude/audio-sfx-batch-5` (not pushed). ElevenLabs flow `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio").
-Status at 2026-12-15 (fifth pass): the engine, director and every binding are built, hardened to AUDIO_SPEC §9 and tested.
+The first two passes merged as PR #76, the third as PR #77, the fourth as PR #78 and the fifth as PR #79; a one-take retake is on `claude/audio-quip-retake` (not pushed). ElevenLabs flow `KajBrTVZhK3MS5fJBaHF` ("Sproto Duel audio").
+Status at 2026-12-15 (fifth pass plus a retake): the engine, director and every binding are built, hardened to AUDIO_SPEC §9 and tested.
 All 12 music loops are real, including the 5 intense boss themes (approved by the user). Every one of the 325 manifest ids now has
-real files: the fifth pass ran the whole 374-node queue without hitting the daily Flows limit. One take,
-`ui_quip_blip` variant 2, came back silent and could not be processed, so that id plays its single variant.
+real files: the fifth pass ran the whole 374-node queue without hitting the daily Flows limit. Its one silent take,
+`ui_quip_blip` variant 2, was re-generated with a reworded prompt (1 credit), so every file in the manifest now exists.
 
 ## What was added
 
@@ -144,10 +144,10 @@ browser fetches only one of the two.
 
 ## Credits (from the ledger)
 
-11,959 of 15,799 spent: 7,874 on the 14 base music takes (7 themes × 2 takes), 2,722 on the 5 intense themes (525–555 each;
+11,960 of 15,799 spent: 7,874 on the 14 base music takes (7 themes × 2 takes), 2,722 on the 5 intense themes (525–555 each;
 the flow's `estimate_only` had quoted 4,991, so measure one take before trusting an estimate), 421 on the first 72 SFX and stingers (the 11 music-model stingers cost 22–45 each, as estimated; sound-effect nodes cost about 2) and 942 on the fifth pass's 374 takes:
 67 on 2 music-model stingers (`sting_checkpoint`, `sting_gauntlet_complete`), 240 on 6 ambience beds (40 each) and 635 on 366 sound-effect takes
-(1–6 each, about half their estimate). The shared pack's 28 credits are logged under `phase0`. The queue is empty; 3,840 credits are left.
+(1–6 each, about half their estimate). The shared pack's 28 credits are logged under `phase0`. The `ui_quip_blip` retake cost 1 more. The queue is empty; 3,839 credits are left.
 
 ## Replaced placeholder files
 
@@ -167,9 +167,9 @@ veggieCrunch, victory (all `.mp3`).
 ## Left undone
 
 1. **Finish the SFX.**
-   - Every queued node has run. One take is missing: `ui_quip_blip` variant 2 (generation `Avky5oOdKucbnuVlIKqb`, 1 credit)
-     peaked at −53.9 dB, so `process-audio.mjs` trimmed it to nothing. A new take of that node fills it;
-     `apply-sources.mjs --check` lists it as the only missing file until then. The id plays variant 1 meanwhile.
+   - Every queued node has run. The fifth pass's `ui_quip_blip` variant 2 take (`Avky5oOdKucbnuVlIKqb`) peaked at −53.9 dB
+     ("muted marimba tick"); it was re-generated as "bright clear marimba note pluck" (`gRmRWsEGwe5yql2Kl36W`, 1 credit,
+     peak −4.8 dBFS like variant 1). `apply-sources.mjs --check` reports no missing files.
    - `coverage.test.ts` now reports no id on a placeholder, so `public/assets/audio/placeholder/` (54 files) can be deleted.
      No code changes are needed; it is left for a separate change.
    - Listen to the fifth pass's 31 loops and 6 ambience beds in game; they pass the processing checks but were not heard.

@@ -463,3 +463,4 @@
 {"id":"sfx_vent_warn","take":2,"node":"dVQcbN3AfnYR8GpeWC0B","generation":"kfsLdLwpgXC0wb9o6L6K","credits":2,"seconds":1,"model":"eleven_text_to_sound_v3","flow":"KajBrTVZhK3MS5fJBaHF"}
 {"id":"sfx_vent_erupt","take":2,"node":"fmyBU5CRLbzLio6jzWf0","generation":"nroPIOgCC7a8F9WvhplT","credits":2,"seconds":1.2,"model":"eleven_text_to_sound_v3","flow":"KajBrTVZhK3MS5fJBaHF"}
 {"id":"sfx_spring_heal","take":2,"node":"L9EaxgXFtIGMlAAH5Alb","generation":"SPTm2DKKaS2iIiQe2scz","credits":1,"seconds":0.48,"model":"eleven_text_to_sound_v3","flow":"KajBrTVZhK3MS5fJBaHF"}
+{"id":"ui_quip_blip","take":2,"node":"QWFVJc16rOIzY7IIkDV9","generation":"gRmRWsEGwe5yql2Kl36W","credits":1,"seconds":0.48,"model":"eleven_text_to_sound_v3","flow":"KajBrTVZhK3MS5fJBaHF","note":"retake; the fifth-pass take Avky5oOdKucbnuVlIKqb was silent"}

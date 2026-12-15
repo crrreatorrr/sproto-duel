@@ -30,14 +30,14 @@ for (const s of manifest.sounds) {
   const variants = [];
   for (let v = 1; v <= (s.variants ?? 1); v++) {
     const pick = s.id.startsWith('mus_') ? musicPicks[s.id] : sfxPicks[`${s.id}#${v}`] ?? sfxPicks[s.id];
-    const gen = pick ? gens.find((g) => g.generation === pick.generation) : gens.find((g) => g.id === s.id && (g.variant ?? 1) === v);
+    const gen = pick ? gens.find((g) => g.generation === pick.generation) : gens.find((g) => g.id === s.id && (g.variant ?? (typeof g.take === "number" ? g.take : 1)) === v);
     if (!gen) continue;
     const p = promptOf.get(`${s.id}#${v}`) ?? promptOf.get(`${s.id}#1`);
     variants.push({
       variant: v,
       generation_id: gen.generation,
       node_id: gen.node ?? null,
-      credits: gens.filter((g) => g.id === s.id && (g.variant ?? 1) === v).reduce((a, g) => a + g.credits, 0),
+      credits: gens.filter((g) => g.id === s.id && (g.variant ?? (typeof g.take === "number" ? g.take : 1)) === v).reduce((a, g) => a + g.credits, 0),
       prompt: p?.prompt ?? null,
       settings: p?.model_parameters ?? null,
     });
