@@ -31,7 +31,7 @@ export interface RemoteInputOptions {
   outageTicks?: number;
   /**
    * Frames more than this many ticks ahead of the playhead (or, before playback, of the last
-   * tick played or the batch's earliest frame) are dropped. Default 3600 (a minute at 60 Hz,
+   * tick played or 0, the guest's first tick) are dropped. Default 3600 (a minute at 60 Hz,
    * far past the server's 10 s reconnect grace): a modified guest's far-future tick can't move
    * playback past every honest frame.
    */
@@ -80,8 +80,8 @@ export class RemoteInputBuffer {
 
   push(frames: readonly IntentFrame[]): void {
     const ahead = this.opts.maxAhead ?? MAX_AHEAD;
-    let from = this.playhead ?? (Number.isFinite(this.floor) ? this.floor + 1 : Infinity);
-    if (from === Infinity) for (const f of frames) if (f.tick >= 0 && f.tick < from) from = f.tick;
+    // Before any frame the window starts at 0, where the guest's ticks do.
+    const from = this.playhead ?? (Number.isFinite(this.floor) ? this.floor + 1 : 0);
     for (const f of frames) {
       // Guest ticks count up from 0; one far ahead of playback is forged (or garbage).
       if (f.tick < 0 || f.tick > from + ahead) continue;

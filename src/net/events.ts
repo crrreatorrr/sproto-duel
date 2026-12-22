@@ -6,8 +6,8 @@
  * `EventWorld` functions.
  */
 
-/** Field kinds: w wizard (seat), o wizard or none (seat, -1 for none), v vector (cm), n number, s string, b boolean. */
-type Kind = 'w' | 'o' | 'v' | 'n' | 's' | 'b';
+/** Field kinds: w wizard (seat), o wizard or none (seat, -1 for none), v vector (cm), n number, m small number (metres or m/s), s string, b boolean. */
+type Kind = 'w' | 'o' | 'v' | 'm' | 'n' | 's' | 'b';
 type Schema = readonly (readonly [string, Kind])[];
 
 /**
@@ -20,14 +20,14 @@ export const NET_EVENTS = [
   ['skinLaunch', [['wizard', 'w'], ['kind', 's'], ['skin', 's'], ['pos', 'v']]],
   ['damage', [['target', 'w'], ['source', 'o'], ['amount', 'n'], ['point', 'v'], ['kind', 's']]],
   ['impact', [['pos', 'v'], ['spell', 's'], ['surface', 's']]],
-  ['explosion', [['pos', 'v'], ['radius', 'n'], ['owner', 'w']]],
+  ['explosion', [['pos', 'v'], ['radius', 'm'], ['owner', 'w']]],
   ['shieldUp', [['wizard', 'w']]],
   ['block', [['wizard', 'w'], ['pos', 'v'], ['perfect', 'b'], ['spell', 's']]],
   ['clash', [['pos', 'v'], ['winner', 's']]],
   ['dodge', [['wizard', 'w']]],
   ['dodgeEvade', [['wizard', 'w'], ['pos', 'v']]],
   ['jump', [['wizard', 'w'], ['pos', 'v']]],
-  ['land', [['wizard', 'w'], ['pos', 'v'], ['speed', 'n']]],
+  ['land', [['wizard', 'w'], ['pos', 'v'], ['speed', 'm']]],
   ['stunned', [['wizard', 'w']]],
   ['burn', [['wizard', 'w']]],
   ['pillarHit', [['pos', 'v']]],
@@ -66,6 +66,7 @@ export interface EventWorld<W, V> {
  */
 const MAX_CM = 50_000;
 const MAX_NUMBER = 10_000;
+const MAX_SMALL = 100;
 /** Batches in a row that are wholly old yet advancing: the number we wait for was wrong (see SnapshotBuffer). */
 const STALE_RUN = 5;
 const within = (v: unknown, limit: number): v is number => typeof v === 'number' && Math.abs(v) <= limit;
@@ -91,6 +92,7 @@ export function encodeEvent<W, V>(name: string, payload: Record<string, unknown>
         break;
       }
       case 'n':
+      case 'm':
         out.push(typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
         break;
       case 's':
@@ -131,7 +133,8 @@ export function decodeEvent<W, V>(raw: unknown, world: EventWorld<W, V>): { name
         break;
       }
       case 'n':
-        if (!within(v, MAX_NUMBER)) return null;
+      case 'm':
+        if (!within(v, kind === 'm' ? MAX_SMALL : MAX_NUMBER)) return null;
         payload[field] = v;
         break;
       case 's':
