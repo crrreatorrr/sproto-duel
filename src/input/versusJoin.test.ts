@@ -49,6 +49,18 @@ describe('Local Versus join screen', () => {
     joinStep(s, idle([0, 1]));
     expect(joinStep(s, b([0, 1], 0))).toBe('back');
   });
+  it('P2\'s controller unplugged: the seat is free and the other controller joins (SD-37)', () => {
+    const s = newJoinState();
+    joinStep(s, idle([0, 1]));
+    joinStep(s, a([0, 1], 1));
+    joinStep(s, idle([0, 1]));
+    expect(joinStep(s, idle([0]))).toBe('left');
+    expect(s.p2).toBeNull();
+    expect(joinStep(s, a([0], 0))).toBe('joined');
+    expect(s.p2).toBe(0);
+    joinStep(s, idle([0]));
+    expect(joinStep(s, a([0], 0))).toBe('start');
+  });
   it('with no pad connected nothing happens', () => {
     const s = newJoinState();
     expect(joinStep(s, idle([]))).toBe('none');

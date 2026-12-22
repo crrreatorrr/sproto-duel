@@ -16,7 +16,8 @@ import { BOSSES, bossDisplayName, type BossDef } from './campaign/levels';
 import { DoubleTap } from './core/DoubleTap';
 import { awayNotice, stallForfeit, STALL_FORFEIT, STAY_HINT, watchAway } from './core/onlineAway';
 import { events } from './core/events';
-import { bindRumble, connectedPadIndices, GamepadInput, PAD_BUTTONS, padsHolding, rewardLabels, spellLabels } from './core/Gamepad';
+import { onlineReason, onlineTitle } from './core/onlineText';
+import { bindRumble, connectedPadIndices, GamepadInput, PAD_BUTTONS, padsHolding, rewardLabels, spellLabels, unsupportedPads } from './core/Gamepad';
 import { bossModelKeys, nearestStanding, type Game } from './core/Game';
 import { Match } from './core/Match';
 import { GAUNTLET, ONLINE, PRACTICE, QUICK, VERSUS, type MatchRules } from './core/rules';
@@ -30,10 +31,13 @@ import type { TickController } from './core/Game';
 import { assignDevices } from './input/assignDevices';
 import { applyControlPrefs, loadControlPrefs } from './input/controlPrefs';
 import { escLeavesFullscreen } from './ui/fullscreen';
+import { LockRefusals } from './input/LockRefusals';
+import { touchOnly } from './input/touchOnly';
 import { joinStep, newJoinState, type JoinState } from './input/versusJoin';
 import type { DeviceBinding } from './input/IntentSource';
 import { LocalHumanSource } from './player/PlayerController';
 import { AIController } from './enemy/AIController';
+import { GraphicsNotice } from './ui/GraphicsNotice';
 import { HUD } from './ui/HUD';
 import { TitleStaffPreview } from './ui/TitleStaffPreview';
 import { Menus, loadSettings, saveSettings, type MenuAction, type ResultData, type Settings, type StageInfo, type UnsavedReason } from './ui/Menus';
@@ -58,27 +62,6 @@ export interface FeedbackHold {
 export type GameMode = 'quick' | 'gauntlet' | 'versus' | 'online' | 'practice';
 
 const WHITE = new THREE.Color(1, 1, 1);
-/** What an online match that ended without a result says on the online menu. */
-const ONLINE_REASONS: Record<string, string> = {
-  version_mismatch: 'Your opponent is on another version of Sproto Duel. Reload to update.',
-  join_timeout: 'Your opponent did not connect in time.',
-  start_timeout: 'The match did not start in time.',
-  opponent_left: 'Your opponent left before the start.',
-  room_expired: 'Nobody joined the room in time.',
-  room_not_found: 'No open room with that code.',
-  bad_code: 'Room codes are 6 letters and digits.',
-  disconnected: 'Lost the connection to the server.',
-  match_ended: 'The match ended.',
-  wrong_scope: 'The duel server did not accept this session.',
-  rate_limited: 'Too many Duel sessions. Try again in a few minutes.',
-  auth_failed: 'Could not sign in for Online Duel.',
-  rpc_failed: 'Could not open an Online Duel session.',
-  no_token: 'Could not open an Online Duel session.',
-  cancelled: 'Search cancelled.',
-  already_queued: 'You are already searching.',
-  already_in_match: 'You are already in a match.',
-};
-
 
 /** Top-level flow: menus, match, pause, pointer lock, audio and settings. */
 export class App {
@@ -141,6 +124,8 @@ export class App {
   /** Last `sproto.online_count`. Polled at most every 10 s, and only while an online menu is up. */
   private onlineCounts: { online: number; queued: number } | null = null;
   private onlineCountAt = Number.NEGATIVE_INFINITY;
+  /** A count was asked for and has not answered. */
+  private countsPending = false;
   /** Socket round trip from the count RPC, until a match PING replaces it. -1 before either. */
   private socketRtt = -1;
   /** When the current quick-match search started, and a one-line notice (a re-queue). */
@@ -178,6 +163,12 @@ export class App {
   private skinToken = 0;
   /** The "Sound is off" toast for gamepad players went up (once per session). */
   private audioHintShown = false;
+  /** Says when the browser took the graphics away, and holds the fight meanwhile (SD-21). */
+  private readonly graphics: GraphicsNotice;
+  /** Tells an ordinary refusal of the mouse from a browser that never gives it (SD-22). */
+  private readonly lockRefusals = new LockRefusals();
+  /** The player has read that touch cannot play the game (once per visit). */
+  private touchTold = false;
   /** When the last pause happened (ms); the Esc that released pointer lock must not also resume. */
   private pausedAt = 0;
   /**
@@ -238,13 +229,13 @@ export class App {
     this.cinematic = new BossCinematic(game, this.hud.root);
     game.presenter = this.cinematic;
     this.menus = new Menus(game.ui, this.settings, {
-      start: () => this.startMatch(),
-      practice: () => this.startPractice(),
+      start: () => this.needsControls(() => this.startMatch()),
+      practice: () => this.needsControls(() => this.startPractice()),
       versus: () => this.showVersusJoin(),
       online: () => ({ enabled: true, why: 'Best of three · 0 Tickets' }),
-      openOnline: () => this.openOnline(),
-      gauntlet: () => this.newGauntlet(),
-      continueGauntlet: () => this.continueGauntlet(),
+      openOnline: () => this.needsControls(() => this.openOnline()),
+      gauntlet: () => this.needsControls(() => this.newGauntlet()),
+      continueGauntlet: () => this.needsControls(() => this.continueGauntlet()),
       pendingShop: () => !this.game.qaMode && this.story.data.shopWaiting && !this.story.data.paidInFull,
       openShop: () => this.openShop(),
       pendingBottle: () => !this.game.qaMode && this.story.data.items.timeSpiritPotion,
@@ -284,6 +275,11 @@ export class App {
       setMuted: (muted) => this.audio.setMuted(muted),
     });
     this.applySettings(this.settings);
+    this.graphics = new GraphicsNotice(game.renderer.canvas, game.ui, {
+      online: () => this.inOnlineFight(),
+      onLost: () => this.holdForGraphics(),
+      reload: () => location.reload(),
+    });
 
     game.onFrame((dt) => this.frame(dt));
     game.beforeRender.push(() => this.onlineCtl?.frame());
@@ -475,16 +471,22 @@ export class App {
     const g = this.game;
     document.addEventListener('pointerlockchange', () => {
       if (g.input.locked) {
+        this.lockRefusals.granted();
         if (this.state === 'playing') {
           this.menus.hide();
           g.simulating = true;
-        }
-      } else if (this.state === 'playing' && this.lockWanted) {
+        } else if (this.graphics.lost) g.input.releaseLock(); // asked for just before the pause
+        return;
+      }
+      this.lockRefusals.released(performance.now());
+      if (this.state === 'playing' && this.lockWanted) {
         this.pause();
       }
     });
     document.addEventListener('pointerlockerror', () => {
-      if (this.state === 'playing') this.menus.showClickToResume();
+      if (this.state !== 'playing') return;
+      if (this.lockRefusals.refused(performance.now()) || !g.input.canLock) this.showLockHelp();
+      else this.menus.showClickToResume();
     });
     g.renderer.canvas.addEventListener('click', () => {
       if (this.state === 'playing' && !g.input.locked) g.input.requestLock();
@@ -505,8 +507,8 @@ export class App {
       }
     });
     window.addEventListener('keydown', (e) => {
-      // Practice: Enter skips the lesson on screen.
-      if (!e.repeat && e.code === 'Enter' && this.state === 'playing' && this.mode === 'practice' && !this.feedbackOpen) this.tutorial.skip();
+      // Practice: Enter skips the lesson on screen, unless a menu used it (Resume duel).
+      if (!e.repeat && !e.defaultPrevented && e.code === 'Enter' && this.state === 'playing' && this.mode === 'practice' && !this.feedbackOpen) this.tutorial.skip();
     });
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -551,7 +553,7 @@ export class App {
     pad.onDeviceChange((device) => {
       relabel();
       // Picked up a pad while the game waits for the mouse to be captured: just play.
-      if (device === 'gamepad' && !this.feedbackOpen && this.state === 'playing' && !g.simulating && !g.qaMode && (!this.menus.visible || this.menus.awaitingClick)) {
+      if (device === 'gamepad' && !this.feedbackOpen && this.state === 'playing' && (!g.simulating || this.mode === 'online') && !g.qaMode && (!this.menus.visible || this.menus.awaitingClick || this.lockHelpOpen)) {
         this.menus.hide();
         g.simulating = true;
       }
@@ -561,8 +563,23 @@ export class App {
       // The pad in use was unplugged (or ran out of battery) mid-duel.
       if (!connected && pad.device === 'gamepad' && this.state === 'playing' && !g.qaMode) this.pause();
     });
+    // Player 2's pad, the same. It is only polled in Local Versus, and is P2's only device.
+    this.p2Pad.onConnectionChange((connected) => {
+      if (connected || this.state !== 'playing' || g.qaMode) return;
+      this.pause();
+      this.menus.toast('Controller disconnected', "Player 2's controller is not connected");
+    });
+    // Player 1's mouse and keys work the menus P2's pad is driving (P2 keeps the pad in the fight).
+    g.input.onKeyboardMouse = () => this.p2Pad.shareMenus();
+    window.addEventListener('gamepadconnected', (e) => {
+      if (e.gamepad.mapping !== 'standard') this.tellUnsupportedPad();
+    });
     bindRumble(g);
     g.onFrame((dt) => this.padFrame(dt));
+  }
+
+  private tellUnsupportedPad(): void {
+    if (!this.game.qaMode) this.menus.toast('Controller not supported', 'This browser does not know its buttons. Try an Xbox, PlayStation or Switch Pro controller');
   }
 
   /**
@@ -632,6 +649,7 @@ export class App {
     this.enterMenuState('quick');
     this.join = newJoinState();
     this.menus.showVersusJoin(this.joinView(), { start: () => this.startVersusFromJoin(), back: () => this.toMenu() });
+    if (!connectedPadIndices().length && unsupportedPads().length) this.tellUnsupportedPad();
   }
 
   private startVersusFromJoin(): void {
@@ -712,8 +730,20 @@ export class App {
       join: (code) => this.startOnline('join', code),
       back: () => this.toMenu(),
     }, note);
-    this.menus.setOnlineCounts(this.onlineCounts?.online ?? null, this.onlineCounts?.queued ?? null);
     void this.refreshCounts();
+    this.paintCounts(note !== '');
+  }
+
+  /**
+   * Who's online, on the online menu. "Checking…" only while the answer is on its way, and not next
+   * to the note that says why the last attempt failed.
+   */
+  private paintCounts(quiet = false): void {
+    const c = this.onlineCounts;
+    this.menus.setOnlineCounts(c?.online ?? null, c?.queued ?? null);
+    if (c || (this.countsPending && !quiet)) return;
+    const line = this.menus.root.querySelector('.menu-panel.online > .online-counts');
+    if (line) line.textContent = '';
   }
 
   /** Search, open a room, or join one; START then begins the match (beginOnline). */
@@ -875,7 +905,7 @@ export class App {
   private paintRematch(): void {
     const s = this.onlineSession;
     const m = s?.rematchState;
-    if (!s || !m || (m.phase !== 'open' && m.phase !== 'offered') || this.menus.current !== 'results') return;
+    if (!s || !m || (m.phase !== 'open' && m.phase !== 'offered') || this.state !== 'results') return;
     this.menus.showRematch(this.rematchView(s), {
       yes: () => s.rematch(true),
       no: () => {
@@ -900,6 +930,7 @@ export class App {
     const lobby = this.onlineLobby();
     if (!lobby) return;
     const t0 = performance.now();
+    this.countsPending = true;
     try {
       const c = await lobby.onlineCount();
       this.socketRtt = Math.max(0, performance.now() - t0);
@@ -907,7 +938,8 @@ export class App {
     } catch {
       // Keep the last numbers. The next try waits out the 10 s gap.
     }
-    this.menus.setOnlineCounts(this.onlineCounts?.online ?? null, this.onlineCounts?.queued ?? null);
+    this.countsPending = false;
+    this.paintCounts();
     if (this.onlineSession?.state === 'searching') this.menus.setSearching(this.searchView());
   }
 
@@ -972,7 +1004,7 @@ export class App {
     // the seed and hooks it needs). This listener runs before the controller's own.
     this.onlineCtl?.settleOutcome(o);
     this.onlineCtl?.stop();
-    if (this.state === 'results') this.menus.setResultNote(this.outcomeText());
+    if (this.state === 'results') this.menus.updateResults(this.onlineHead());
     // A match that ended early (forfeit, opponent gone, stall): results now. A finished one keeps
     // its KO beat (onMatchEnd's results timer) and shows the verdict when the screen comes up.
     else if ((this.state === 'playing' || this.state === 'paused') && this.match.phase !== 'matchEnd') this.showResults();
@@ -988,7 +1020,12 @@ export class App {
       this.menus.setResultNote(this.outcomeText());
       return;
     }
-    this.openOnline(ONLINE_REASONS[reason] ?? `Connection ended (${reason})`);
+    this.openOnline(onlineReason(reason));
+  }
+
+  /** The top of the online results as things stand: the verdict, or this side's own score until it comes. */
+  private onlineHead(): Pick<ResultData, 'title' | 'victory' | 'subtitle'> {
+    return { ...onlineTitle(this.onlineOutcome, this.onlineSession?.seat ?? 0, [this.match.wins[0], this.match.wins[1]]), subtitle: this.outcomeText() };
   }
 
   /** Results line. The stake is always 0 Tickets; `paid` on the outcome is not shown and not minted. */
@@ -1273,11 +1310,15 @@ export class App {
     if (CONFIG.debug.godMode) for (const id of REWARD_SPELLS) learned.add(id);
   }
 
-  /** Settings: "Forget learned spells". The save keeps its progress and clears. */
+  /**
+   * Settings: "Forget learned spells". The save keeps its progress and clears. A running fight keeps
+   * the spells it started with (they are in its setup and its replay), so its HUD does too.
+   */
   forgetSpells(): void {
     this.campaign.forgetSpells();
-    this.syncLearned();
-    this.menus.toast('Spells Forgotten', 'Beat the bosses again to relearn them');
+    const kept = (this.state === 'playing' || this.state === 'paused') && this.match.rules.rewardSpells;
+    if (!kept) this.syncLearned();
+    this.menus.toast('Spells Forgotten', kept ? 'This fight keeps them. They are gone from the next one' : 'Beat the bosses again to relearn them');
   }
 
   /**
@@ -1391,6 +1432,56 @@ export class App {
     this.director.arm(this.mode === 'gauntlet' && boss !== null && !g.qaMode);
   }
 
+  /** The graphics are gone: a local fight waits in the pause menu. An online one cannot. */
+  private holdForGraphics(): void {
+    if (this.graphics.lost && this.mode !== 'online') this.pause();
+  }
+
+  /** The "mouse not captured" screen is up. Stories open between fights only, so this is the one. */
+  private get lockHelpOpen(): boolean {
+    return this.state === 'playing' && this.menus.current === 'story';
+  }
+
+  /** The browser keeps refusing the mouse (or cannot give it): say so, with a way out. */
+  private showLockHelp(): void {
+    const can = this.game.input.canLock;
+    this.menus.showStory({
+      kicker: this.mode === 'online' ? 'The duel goes on' : 'Waiting to start',
+      title: 'Mouse not captured',
+      lines: [{
+        speaker: '',
+        text: can
+          ? 'The game aims with the mouse, and your browser is not letting it. Try again, or allow this site to hide the pointer. A controller works without it: press any button on it.'
+          : 'The game aims with the mouse, and this browser cannot hand it over. Use a desktop browser, or a controller: press any button on it.',
+      }],
+      choices: [{ id: 'retry', label: 'Try again' }],
+      skipLabel: 'Main menu',
+    }, {
+      done: () => this.game.input.requestLock(),
+      choice: () => this.game.input.requestLock(),
+      skip: () => this.toMenu(),
+    });
+    // Trying again cannot help a browser without the API.
+    if (!can) this.menus.root.querySelector('[data-choice="retry"]')?.remove();
+  }
+
+  /** Before a fight on a phone or tablet with no controller: say what it takes, then let them go on. */
+  private needsControls(go: () => void): void {
+    if (this.touchTold || this.game.qaMode || connectedPadIndices().length > 0 || !touchOnly()) return go();
+    this.menus.showStory({
+      kicker: 'Before you start',
+      title: 'No touch controls',
+      lines: [{ speaker: '', text: 'Sproto Duel needs a keyboard and mouse, or a controller. You can look around, but you cannot fight by touch.' }],
+      skipLabel: 'Back',
+    }, {
+      done: () => {
+        this.touchTold = true;
+        go();
+      },
+      skip: () => this.toMenu(),
+    });
+  }
+
   pause(): void {
     if (this.state !== 'playing' || this.feedbackOpen) return;
     if (this.mode === 'online') {
@@ -1426,6 +1517,8 @@ export class App {
 
   resume(): void {
     if (this.state !== 'paused' || this.feedbackOpen) return;
+    // Nothing to see yet: the notice says why (GraphicsNotice).
+    if (this.graphics.lost && this.mode !== 'online') return;
     this.state = 'playing';
     this.menus.hide();
     if (this.mode === 'online') {
@@ -1563,7 +1656,7 @@ export class App {
         else {
           this.syncLearned();
           const fresh = c.defeated.filter((id) => !before.has(id)).map((id) => skinDef(id)?.name).filter(Boolean);
-          if (fresh.length) this.menus.toast('Character unlocked', `${fresh.join(' & ')}: pick in the main menu`);
+          if (fresh.length) this.menus.toast('Character unlocked', `${fresh.join(' & ')}: pick in Loadout`);
         }
       }
     }
@@ -1816,15 +1909,11 @@ export class App {
         ...stats,
       };
     } else if (this.mode === 'online') {
-      const o = this.onlineOutcome;
       const me = this.onlineSession?.seat ?? 0;
-      const won = o && o.winnerSeat !== null ? o.winnerSeat === me : p1Won;
       const opp = this.onlineSession?.start?.names[1 - me] || 'Opponent';
       data = {
-        title: o && o.winnerSeat === null && o.status !== 'disputed' ? 'No Contest' : won ? 'Victory' : 'Defeat',
-        subtitle: this.outcomeText(),
+        ...this.onlineHead(),
         eyebrow: 'Online Duel',
-        victory: won,
         names: ['You', opp],
         rounds,
         primary: { label: 'Online Menu', action: () => this.openOnline() },
@@ -1891,6 +1980,8 @@ export class App {
 
   private frame(dt: number): void {
     const g = this.game;
+    // A fight that started, or came back from the feedback window, while the graphics are gone.
+    if (this.graphics.lost) this.holdForGraphics();
     const lessons = this.tutorial.result;
     // (A frozen Practice waits for the feedback window to close, like a fight's results.)
     if (lessons && this.mode === 'practice' && this.state === 'playing' && !this.feedbackOpen) this.finishPractice(lessons.earned, lessons.count);

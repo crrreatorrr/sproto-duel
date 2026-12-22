@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { OutcomeMsg, OutcomeStatus } from '../net/protocol';
+import { onlineReason, onlineTitle } from './onlineText';
+
+const outcome = (status: OutcomeStatus, winnerSeat: 0 | 1 | null): OutcomeMsg => ({ status, winnerSeat, reason: '', paid: {} });
+
+describe('online results title', () => {
+  it('a drawn match is a Draw, before and after the verdict (SD-11)', () => {
+    expect(onlineTitle(null, 0, [0, 0]).title).toBe('Draw');
+    expect(onlineTitle(outcome('draw', null), 0, [0, 0]).title).toBe('Draw');
+    // The verdict wins over a local score that says otherwise.
+    expect(onlineTitle(outcome('draw', null), 0, [1, 0])).toEqual({ title: 'Draw', victory: false });
+  });
+  it('a match with a winner says so from this seat', () => {
+    expect(onlineTitle(outcome('verified', 1), 1, [2, 0])).toEqual({ title: 'Victory', victory: true });
+    expect(onlineTitle(outcome('forfeit', 1), 0, [1, 0])).toEqual({ title: 'Defeat', victory: false });
+    expect(onlineTitle(null, 1, [2, 1]).title).toBe('Victory');
+    expect(onlineTitle(null, 1, [1, 2]).title).toBe('Defeat');
+  });
+  it('a void match is No Contest; a disputed one keeps this side\'s own result', () => {
+    for (const s of ['timeout', 'both_left', 'server_shutdown'] as const) expect(onlineTitle(outcome(s, null), 0, [1, 0]).title).toBe('No Contest');
+    expect(onlineTitle(outcome('disputed', null), 0, [2, 0]).title).toBe('Victory');
+    expect(onlineTitle(outcome('disputed', null), 0, [0, 2]).title).toBe('Defeat');
+  });
+});
+
+describe('online end reasons', () => {
+  it('never shows a raw code (SD-31)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const code of ['rt_connect_failed', 'rt_timeout', 'timeout', 'rt_closed', 'rt_disconnected', 'rt_unavailable', 'rt_error', 'rejoin_failed', 'match_rejected:full', 'some_new_code', 'error', 'constructor']) {
+        const text = onlineReason(code);
+        expect(text).toMatch(/^[A-Z].*\.$/);
+        expect(text).not.toMatch(/_|\(/);
+      }
+      // Codes without their own words can still be diagnosed.
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('some_new_code'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it('reads the server\'s reason inside a refused join', () => {
+    expect(onlineReason('match_rejected:version_mismatch')).toBe(onlineReason('version_mismatch'));
+  });
+});

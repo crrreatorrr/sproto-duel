@@ -7,6 +7,7 @@
  *   the join screen never takes P2's seat.
  * - Once P2 is in, A on P2's controller (or on any controller, when there are two) starts.
  * - B on any controller: P2 leaves; with nobody joined, back to the main menu.
+ * - P2's controller disappearing (unplugged, battery) frees the seat for another one.
  *
  * A and B are edge-triggered: a button must be released after the screen opens (the A that picked
  * Local Versus is still held) and between presses.
@@ -40,6 +41,10 @@ export function joinStep(s: JoinState, input: JoinInput): JoinAction {
   const { pads, aHeld, bHeld } = input;
   if (aHeld.length === 0) s.aReleased = true;
   if (bHeld.length === 0) s.bReleased = true;
+  if (s.p2 !== null && !pads.includes(s.p2)) {
+    s.p2 = null;
+    return 'left';
+  }
   if (s.aReleased && aHeld.length > 0) {
     s.aReleased = false;
     if (s.p2 === null) {
