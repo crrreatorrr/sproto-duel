@@ -5,6 +5,7 @@ import { AIController } from '../enemy/AIController';
 import type { Pillar } from '../arena/Pillar';
 import type { Wizard } from '../wizard/Wizard';
 import type { QAHarness } from './QAHarness';
+import { withSeededRandom } from './campaignScenarios';
 
 const DT = CONFIG.sim.fixedDt;
 const W = CONFIG.wizard;
@@ -17,6 +18,8 @@ const AIRTIME = (2 * J.velocity) / J.gravity;
 /** Matches Pillar's stump collider (Physics.addPillar scales the radius by 1.15). */
 const STUMP_TOP = 0.9;
 const STUMP_RADIUS = P.radius * 1.15;
+/** jump.spam_no_nan_never_inside runs that failed before the fix they guard. */
+const MASH_SEEDS = [753, 889, 1379, 1588, 1833, 1900, 2396, 3660, 3679];
 
 /** Gap between a wizard's capsule and a pillar (whole or stump). Negative = inside it. */
 function clearance(w: Wizard, pillar: Pillar): number {
@@ -354,7 +357,8 @@ export function registerJumpScenarios(qa: QAHarness, game: Game): void {
     c.expect(settle < 0.02, `camera ${settle.toFixed(3)} m off its resting height on landing`);
   });
 
-  qa.add('jump.spam_no_nan_never_inside', (c) => {
+  /** Both wizards mash jump, dodge and sprint for 14 s among pillars and stumps. Throws on a bad flight. */
+  const mash = (c: Parameters<Parameters<QAHarness['add']>[1]>[0], seed?: number) => {
     c.setup({ player: [0, -4], enemy: [0, 4] });
     const pillars = game.arena.pillars;
     for (let i = 0; i < pillars.length; i += 2) crumble(pillars[i]);
@@ -365,7 +369,7 @@ export function registerJumpScenarios(qa: QAHarness, game: Game): void {
     // that flight is no double jump, so it stays out of the height check until it is back down.
     const headHop = new Set<Wizard>();
     let headHops = 0;
-    c.step(14, () => {
+    const run = () => c.step(14, () => {
       for (const w of game.wizards) {
         const o = game.wizards.find((x) => x !== w && x.active);
         if (o && Math.hypot(w.pos.x - o.pos.x, w.pos.z - o.pos.z) < 2 * W.radius + 0.1 && w.pos.y > o.pos.y + 1) {
@@ -388,11 +392,22 @@ export function registerJumpScenarios(qa: QAHarness, game: Game): void {
         for (const p of pillars) worst = Math.min(worst, clearance(w, p));
       }
     });
-    c.note(`jumps=${c.player.jumps + c.enemy.jumps} min clearance=${worst.toFixed(3)}m maxY=${maxY.toFixed(2)}${headHops ? ` (${headHops} head hops left out)` : ''}`);
-    c.expect(!bad, bad);
-    c.expect(maxY <= STUMP_TOP + APEX + 0.05, `rose to ${maxY.toFixed(2)} m (double jump?)`);
-    c.expect(worst > -0.02, `capsule went ${(-worst).toFixed(3)} m into a pillar`);
-    for (const w of game.wizards) c.expect(Math.hypot(w.pos.x, w.pos.z) < CONFIG.arena.wallRadius, 'escaped the wall');
+    if (seed === undefined) run();
+    else withSeededRandom(seed, run);
+    const at = seed === undefined ? '' : `seed ${seed}: `;
+    const note = `jumps=${c.player.jumps + c.enemy.jumps} min clearance=${worst.toFixed(3)}m maxY=${maxY.toFixed(2)}${headHops ? ` (${headHops} head hops left out)` : ''}`;
+    if (seed === undefined) c.note(note);
+    c.expect(!bad, `${at}${bad}`);
+    c.expect(maxY <= STUMP_TOP + APEX + 0.05, `${at}rose to ${maxY.toFixed(2)} m (double jump?)`);
+    c.expect(worst > -0.02, `${at}capsule went ${(-worst).toFixed(3)} m into a pillar`);
+    for (const w of game.wizards) c.expect(Math.hypot(w.pos.x, w.pos.z) < CONFIG.arena.wallRadius, `${at}escaped the wall`);
+  };
+
+  qa.add('jump.spam_no_nan_never_inside', (c) => {
+    mash(c);
+    // Runs that used to fail: a wizard in the air beside the other one counted as standing and jumped
+    // again, or was pushed up out of it (Physics.moveCharacter).
+    for (const seed of MASH_SEEDS) mash(c, seed);
   });
 
   qa.add('jump.ai_jumps_over_ultimate', (c) => {

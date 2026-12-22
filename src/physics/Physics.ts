@@ -30,6 +30,10 @@ const groups = (membership: number, filter: number) => ((membership & 0xffff) <<
 const capsuleHalfHeight = (radius: number, height: number) => Math.max(0.05, height / 2 - radius);
 /** How far the wizards-only barrier reaches above the visible wall. */
 const BARRIER_HEIGHT = 6;
+/** Gap (m) within which another wizard can disturb the character controller's footing (moveCharacter). */
+const BESIDE_GAP = 0.75;
+/** Cover this far below the feet (m) still carries a wizard: the ledge probe plus the capsule's skins. */
+const FOOTING = 0.08;
 
 /**
  * A query result. `raycast` and `sphereCast` each reuse one result object: it is valid until the
@@ -56,6 +60,8 @@ export class Physics {
   readonly world: RAPIER.World;
   private readonly tags = new Map<number, ColliderTag>();
   private readonly characterController: RAPIER.KinematicCharacterController;
+  /** Every wizard capsule made so far; one removed from the world stays listed (isValid is false). */
+  private readonly wizards: RAPIER.Collider[] = [];
   private readonly ball = new Map<number, RAPIER.Ball>();
   private readonly ray = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   private readonly identity = { x: 0, y: 0, z: 0, w: 1 };
@@ -67,6 +73,7 @@ export class Physics {
   private readonly collision = new rapier.CharacterCollision();
   private readonly down = { x: 0, y: -1, z: 0 };
   private readonly probePos = { x: 0, y: 0, z: 0 };
+  private readonly feet = new Vector3();
   /** Result of the latest `moveCharacter`. */
   readonly support: CharacterSupport = { grounded: false, onWizard: null };
   /** One persistent predicate so per-projectile queries don't allocate closures. */
@@ -171,6 +178,7 @@ export class Physics {
     const desc = rapier.ColliderDesc.capsule(capsuleHalfHeight(radius, height), radius).setCollisionGroups(groups(GROUP.WIZARD, 0xffff));
     const collider = this.world.createCollider(desc, body);
     this.tags.set(collider.handle, { kind: 'wizard', wizard });
+    this.wizards.push(collider);
     return { body, collider, centerY };
   }
 
@@ -214,7 +222,43 @@ export class Physics {
       if (tag?.kind === 'wizard') this.support.onWizard = tag.wizard;
     }
     if (this.support.onWizard) this.support.grounded = false;
-    return out.set(m.x, m.y, m.z);
+    out.set(m.x, m.y, m.z);
+    if (this.besideWizard(collider)) {
+      // Rapier also calls a wizard grounded that only brushes another one's side in the air (it could
+      // jump again from there), and separates two pressed together by moving one of them up.
+      if (this.support.grounded && !this.coverUnderFeet(collider, out)) this.support.grounded = false;
+      const most = Math.max(delta.y, 0);
+      if (out.y > most && !this.insideCover(collider, out.x, most, out.z)) out.y = most; // out of cover it may rise
+    }
+    return out;
+  }
+
+  /** Whether another solid wizard is close enough to touch `collider`'s, at any height. */
+  private besideWizard(collider: RAPIER.Collider): boolean {
+    const p = collider.translation();
+    for (const o of this.wizards) {
+      if (o.handle === collider.handle || !o.isValid() || !o.isEnabled() || !(o.collisionGroups() >>> 16)) continue;
+      const q = o.translation();
+      if (Math.hypot(p.x - q.x, p.z - q.z) < collider.radius() + o.radius() + BESIDE_GAP) return true;
+    }
+    return false;
+  }
+
+  /** Whether `collider` would overlap cover or a wall after moving by (dx, dy, dz). */
+  private insideCover(collider: RAPIER.Collider, dx: number, dy: number, dz: number): boolean {
+    const p = collider.translation();
+    this.probePos.x = p.x + dx;
+    this.probePos.y = p.y + dy;
+    this.probePos.z = p.z + dz;
+    return this.world.intersectionWithShape(this.probePos, this.identity, collider.shape, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, GROUP.WORLD)) !== null;
+  }
+
+  /** Whether cover (a stump top, a ledge) is right under the feet once `collider` has moved by `moved`. */
+  private coverUnderFeet(collider: RAPIER.Collider, moved: Vector3): boolean {
+    const p = collider.translation(), radius = collider.radius();
+    const y = p.y - collider.halfHeight() - radius - 0.02 + moved.y;
+    const top = this.groundHeightBelow(this.feet.set(p.x + moved.x, y + 1e-3, p.z + moved.z), radius);
+    return top > 0 && y - top <= FOOTING;
   }
 
   /**
