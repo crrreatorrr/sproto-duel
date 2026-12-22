@@ -527,6 +527,11 @@ was raised until it is a climb again: about 100 / 70 / 45 / 20 / 0%. The soak ru
 engine, which has no stage checkpoints: a player gets one restart in each of stages 2 and 3 on top
 of this.
 
+The fights players meet run on `src/sim-core`, checkpoints included, and are not this gradual. With
+the sim's own AI in the player's seat (it never casts learned spells; 48 fights a boss, 2026-12-21)
+Adept wins 48 / 48 / 2 / 0 / 0 and Archmage 48 / 48 / 48 / 45 / 25. Measure it with
+`npm run probe:sim -- ladder normal 48` (or `hard`).
+
 The soak isn't bit-for-bit repeatable across page sessions (the physics state carries between
 fights), so a 12-fight rate moves by roughly ±15 points between runs (Broccoli Head read 29% to
 58% across 24-fight runs within 0.03 of this multiplier). Each boss's spell damage is
