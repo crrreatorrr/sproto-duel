@@ -40,6 +40,22 @@ describe('character skins', () => {
     expect(getSelectedSkin()).toBe(DEFAULT_SKIN);
   });
 
+  it('keeps the choice for the session when storage is blocked or full', () => {
+    const throws = () => { throw new Error('QuotaExceededError'); };
+    for (const getItem of [throws, () => null, () => 'broccoli']) {
+      vi.stubGlobal('localStorage', { getItem, setItem: throws, removeItem: throws });
+      expect(setSelectedSkin('sahil')).toBe(true);
+      expect(getSelectedSkin()).toBe('sahil');
+      expect(setSelectedSkin('tinubu')).toBe(true);
+      expect(getSelectedSkin()).toBe('tinubu');
+    }
+    // Storage works again: the next choice is saved and read from there.
+    store = installLocalStorage();
+    expect(setSelectedSkin('obama')).toBe(true);
+    expect(store.get(SKIN_STORAGE_KEY)).toBe('obama');
+    expect(getSelectedSkin()).toBe('obama');
+  });
+
   it("keeps each hub account's skin apart from the browser's", () => {
     expect(setSelectedSkin('broccoli')).toBe(true);
     setSkinAccount('player-a');
