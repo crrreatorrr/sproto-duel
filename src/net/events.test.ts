@@ -95,10 +95,14 @@ describe('net events', () => {
     player.play(batch(0, 0));
     player.play(batch(1e15, 99));
     for (let i = 1; i < 20; i++) player.play(batch(i, i));
-    expect(seen.slice(-14)).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(seen).toEqual(Array.from({ length: 20 }, (_, i) => i));
     for (const bad of [1e300, -5, 0.5]) player.play(batch(bad, 77));
     player.play(batch(20, 20));
     expect(seen.at(-1)).toBe(20);
     expect(seen).not.toContain(77);
+    // A forged number inside the gap allowed: a few batches are lost, then the rest play.
+    player.play(batch(3000, 88));
+    for (let i = 21; i < 40; i++) player.play(batch(i, i));
+    expect(seen.slice(-14)).toEqual(Array.from({ length: 14 }, (_, i) => 26 + i));
   });
 });

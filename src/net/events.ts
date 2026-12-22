@@ -69,6 +69,8 @@ const MAX_NUMBER = 10_000;
 const MAX_SMALL = 100;
 /** Batches in a row that are wholly old yet advancing: the number we wait for was wrong (see SnapshotBuffer). */
 const STALE_RUN = 5;
+/** Furthest an event number may be ahead of the one expected: far more than a reconnect's gap holds. */
+const MAX_GAP = 5000;
 const within = (v: unknown, limit: number): v is number => typeof v === 'number' && Math.abs(v) <= limit;
 
 type Vecish = { x: number; y: number; z: number };
@@ -195,6 +197,7 @@ export class EventPlayer<W, V> {
   play(batch: unknown): void {
     if (!Array.isArray(batch) || !Number.isSafeInteger(batch[0]) || batch[0] < 0) return;
     const first: number = batch[0];
+    if (first > this.next + MAX_GAP) return;
     if (first + batch.length - 1 <= this.next && batch.length > 1) {
       this.staleRun = first > this.staleFirst ? this.staleRun + 1 : 1;
       this.staleFirst = first;
