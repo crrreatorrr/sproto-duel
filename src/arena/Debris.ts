@@ -12,7 +12,7 @@ export class Debris {
   private next = 0;
   private readonly dummy = new THREE.Object3D();
   /** The material the debris was built with (the moonlit look). */
-  readonly defaultMaterial: THREE.Material;
+  defaultMaterial: THREE.Material;
 
   /** `floor`: how far a chunk's centre rests above the floor per unit of its scale (the default rock's radius). */
   constructor(scene: THREE.Scene, private readonly capacity = 160, material?: THREE.Material, geometry?: THREE.BufferGeometry, private readonly floor = 0.22) {

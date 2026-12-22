@@ -287,7 +287,7 @@ export class Arena {
   private lavaAcc = 0;
   private readonly puffDummy = new THREE.Object3D();
   /** The original chunk shape (themes may swap in flat partition panels). */
-  private readonly chunkGeometry: THREE.BufferGeometry;
+  private chunkGeometry: THREE.BufferGeometry;
   private panelGeometry: THREE.BufferGeometry | null = null;
   /** Current inner radius of the fire ring (shrinks during sudden death). */
   fireRadius: number = A.fireRadius;
@@ -303,6 +303,8 @@ export class Arena {
   private time = 0;
   private visualTime = 0;
   private readonly brazierFlames: THREE.Sprite[] = [];
+  /** Braziers built without their model, and the parts that stand in for it. */
+  private codeBraziers: { group: THREE.Group; parts: THREE.Mesh[] }[] = [];
   private readonly bowlMat = new THREE.MeshStandardMaterial({ color: 0x3a3030, roughness: 0.6, metalness: 0.5 });
   private readonly background = new THREE.Color(0x07060f);
   private readonly moodBackground = new THREE.Color(0x07060f);
@@ -1021,13 +1023,18 @@ export class Arena {
 
   /** Uses the generated debris chunk if present, otherwise flat-shaded dodecahedrons. */
   private makeDebris(scene: THREE.Scene, assets: AssetLoader): Debris {
+    const m = this.debrisModel(assets);
+    return m ? new Debris(scene, 160, m.material, m.geometry) : new Debris(scene);
+  }
+
+  private debrisModel(assets: AssetLoader): { geometry: THREE.BufferGeometry; material: THREE.Material } | null {
     const model = assets.instantiate('pillarDebris');
     let mesh: THREE.Mesh | null = null;
     model?.root.updateMatrixWorld(true);
     model?.root.traverse((o) => {
       if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh;
     });
-    if (!mesh) return new Debris(scene);
+    if (!mesh) return null;
     const m = mesh as THREE.Mesh;
     // Bake the fitted transform, then normalize to the 0.22 m chunk radius the debris sim expects.
     const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
@@ -1035,7 +1042,37 @@ export class Arena {
     geo.computeBoundingSphere();
     const k = 0.22 / (geo.boundingSphere!.radius || 1);
     geo.scale(k, k, k);
-    return new Debris(scene, 160, m.material as THREE.Material, geo);
+    return { geometry: geo, material: m.material as THREE.Material };
+  }
+
+  /** The debris chunk loaded after all (assets/recover.ts): use it, now where the plain rock is shown. */
+  useDebrisModel(): void {
+    const m = this.debrisModel(this.assets);
+    if (!m) return;
+    const { chunkGeometry: rock, debris } = this;
+    const stone = debris.defaultMaterial;
+    this.chunkGeometry = m.geometry;
+    debris.defaultMaterial = m.material;
+    const moonlit = this.resources.get('moonlit');
+    if (moonlit) moonlit.debris = m.material;
+    if (debris.geometry === rock) debris.setGeometry(m.geometry);
+    if (debris.material === stone) debris.setMaterial(m.material);
+    rock.dispose();
+    stone.dispose();
+  }
+
+  /** The brazier loaded after all: it replaces the bowls and stems built in code. */
+  useBrazierModel(): void {
+    this.codeBraziers = this.codeBraziers.filter(({ group, parts }) => {
+      const model = this.assets.instantiate('brazier');
+      if (!model) return true;
+      for (const p of parts) {
+        group.remove(p);
+        p.geometry.dispose();
+      }
+      group.add(model.root);
+      return false;
+    });
   }
 
   private buildBraziers(): void {
@@ -1056,6 +1093,7 @@ export class Arena {
         const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.3, 8), bowlMat);
         stem.position.y = 0.08;
         group.add(bowl, stem);
+        this.codeBraziers.push({ group, parts: [bowl, stem] });
       }
       const flame = new THREE.Sprite(new THREE.SpriteMaterial({
         map: glowTexture(), color: new THREE.Color(1.0, 0.45, 0.12).multiplyScalar(2.2),
