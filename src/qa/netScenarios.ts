@@ -95,7 +95,8 @@ export function registerNetScenarios(qa: QAHarness, game: Game, app: App): void 
       c.expect(game.enemy.stats.casts > 3, `the guest's wizard cast ${game.enemy.stats.casts} times`);
       c.expect(game.enemy.pos.distanceTo(start) > 0.5 || rounds > 0, 'the guest wizard never moved');
       c.expect(host.outcome?.status === 'verified' && guest.outcome?.status === 'verified', `outcome ${host.outcome?.status}/${guest.outcome?.reason}`);
-      c.expect(host.outcome?.paid.host === 20, `paid ${JSON.stringify(host.outcome?.paid)}`);
+      // Online wins mint no Tickets, as on the hub (QA DUEL-017).
+      c.expect(!!host.outcome && Object.keys(host.outcome.paid).length === 0, `paid ${JSON.stringify(host.outcome?.paid)}`);
       c.note(`${ctl.snapshots} snapshots, ${server.matches[0]?.relayed.input ?? '-'} inputs relayed, delay ${host.remoteInput.delay} ticks, underruns ${host.remoteInput.underruns}`);
     } finally {
       offResult();
