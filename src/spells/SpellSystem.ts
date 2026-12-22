@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { events, type DamageKind, type GameEvents } from '../core/events';
 import { feel } from '../core/feel';
-import { clamp, lerp, segmentSphere } from '../core/math';
+import { clamp, lerp, segmentSphere, simRandom } from '../core/math';
 import { GROUP, type ColliderTag, type Physics, type QueryHit } from '../physics/Physics';
 import type { Arena } from '../arena/Arena';
 import type { VolleyDef } from '../campaign/levels';
@@ -698,7 +698,7 @@ export class SpellSystem {
     // Deflect: glance off the bubble in a scattered direction and fizzle out.
     const vn = p.vel.dot(normal);
     p.vel.addScaledVector(normal, -2 * vn);
-    tmpDir.set(Math.random() - 0.5, 0.6 + Math.random() * 0.4, Math.random() - 0.5);
+    tmpDir.set(simRandom() - 0.5, 0.6 + simRandom() * 0.4, simRandom() - 0.5);
     p.vel.normalize().add(tmpDir).normalize().multiplyScalar(S.bolt.speed * 0.6);
     p.owner = o;
     p.seek = null;
@@ -793,7 +793,7 @@ export class SpellSystem {
       if (!this.physics.lineOfSight(origin, tmpCenter)) continue;
       const falloff = o === direct ? 1 : lerp(1, B.splashFalloff, d / radius);
       tmpDir.subVectors(o.pos, origin).setY(0);
-      if (tmpDir.lengthSq() < 1e-4) tmpDir.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+      if (tmpDir.lengthSq() < 1e-4) tmpDir.set(simRandom() - 0.5, 0, simRandom() - 0.5);
       this.dealDamage(o, owner, damage * falloff, tmpCenter, 'blast', tmpDir, B.knockback * falloff);
       hitAny = true;
     }

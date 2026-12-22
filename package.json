@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && node scripts/build.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "lint": "oxlint --deny-warnings src scripts vite.config.ts",
     "test": "vitest run",
     "gen:audio": "node scripts/gen-placeholder-audio.mjs",
     "check:assets": "node scripts/check-assets.mjs",
@@ -20,6 +21,7 @@
     "check:server-sim": "node scripts/build-server-sim.mjs --check && node scripts/check-server-bundle.mjs",
     "gen:goldens": "node scripts/gen-goldens.mjs",
     "test:goja": "cd tools/goja-replay && go run . -runs 1 -bundle ../../dist/duel-sim.server.js -goldens ../../tests/golden",
+    "test:smoke": "node scripts/check-game-sim-e2e.mjs quick",
     "test:goldens-browser": "node scripts/check-goldens-browser.mjs"
   },
   "dependencies": {
@@ -37,6 +39,7 @@
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
     "meshoptimizer": "^1.1.1",
+    "oxlint": "1.99.0",
     "playwright": "1.63.0",
     "typescript": "^7.0.2",
     "typescript5": "npm:typescript@5.9.3",

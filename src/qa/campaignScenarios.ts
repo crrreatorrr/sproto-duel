@@ -8,6 +8,7 @@ import { CAMPAIGN_DEVICE_KEYS, Campaign } from '../campaign/Campaign';
 import { BOSSES, bossDisplayName, bossFighters, type BossDef } from '../campaign/levels';
 import { events, type GameEvents } from '../core/events';
 import { nearestStanding, type Game } from '../core/Game';
+import { setSimRandom } from '../core/math';
 import { AIController } from '../enemy/AIController';
 import { loadSettings } from '../ui/Menus';
 import type { QAHarness } from './QAHarness';
@@ -44,21 +45,31 @@ export interface ThreatSample {
 /** Sustained bolt DPS once mana is the limit (what a player can keep up). */
 const SUSTAINED_BOLT_DPS = (W.manaRegen / B.manaCost) * B.damage;
 
-/** Run `fn` with Math.random replaced by a seeded generator (mulberry32), so AI rolls repeat. */
-export function withSeededRandom<T>(seed: number, fn: () => T): T {
-  const original = Math.random;
+/** A seeded generator (mulberry32). */
+function seeded(seed: number): () => number {
   let s = seed >>> 0;
-  Math.random = () => {
+  return () => {
     s = (s + 0x6d2b79f5) >>> 0;
     let t = s;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * Run `fn` seeded, so AI rolls repeat: Math.random and the engine's own `simRandom` each get a
+ * sequence, so how much the effects draw does not change the fight.
+ */
+export function withSeededRandom<T>(seed: number, fn: () => T): T {
+  const original = Math.random;
+  Math.random = seeded(seed);
+  const prev = setSimRandom(seeded(seed ^ 0x5bd1e995));
   try {
     return fn();
   } finally {
     Math.random = original;
+    setSimRandom(prev);
   }
 }
 
@@ -501,7 +512,11 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
         void arena.applyTheme(boss.theme);
         // Seeded from after the boss is dressed (fightBoss `around`), so the fights do not depend on
         // which models earlier scenarios had already loaded.
-        rows.push(summarizeFights(boss, Array.from({ length: n[bi] }, (_, i) => fightBoss(qa, game, boss, 'normal', false, undefined, (fn) => withSeededRandom(500 + bi * 100 + i, fn)))));
+        const fight = (i: number) => fightBoss(qa, game, boss, 'normal', false, undefined, (fn) => withSeededRandom(500 + bi * 100 + i, fn));
+        const fights = Array.from({ length: n[bi] }, (_, i) => fight(i));
+        rows.push(summarizeFights(boss, fights));
+        // The same seed must give the same fight again, or the rates below change from run to run.
+        if (!boss.partner) c.expect(JSON.stringify(fight(0)) === JSON.stringify(fights[0]), `${boss.name}: the same seed gave another fight`);
       });
     } finally {
       arena.devTheme = prevDev;

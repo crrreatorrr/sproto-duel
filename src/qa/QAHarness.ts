@@ -188,6 +188,7 @@ export class QAHarness {
       w.resetStats();
     }
     g.spawnWizards();
+    g.physics.rebuildSearchTree();
   }
 
   private makeCtx(notes: string[]): Ctx {

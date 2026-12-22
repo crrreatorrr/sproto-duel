@@ -1,5 +1,7 @@
 import { mintMockTicket, type HubSdkEnv } from '@metaverse/hub-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Campaign } from '../campaign/Campaign';
+import { BOSSES } from '../campaign/levels';
 import { connectHub } from './link';
 
 /**
@@ -27,6 +29,7 @@ vi.mock('@metaverse/hub-sdk', async (importOriginal) => {
         ...env,
         useMock: true,
         session: globalThis.sessionStorage,
+        local: globalThis.localStorage,
         readHash: () => harness.hash,
         writeHash: (next: string) => {
           harness.hash = next;
@@ -114,5 +117,31 @@ describe('Sproto Duel hub integration', () => {
       },
     ]);
     expect(notes[0]).toContain("Tinubu's Crown");
+  });
+
+  // Return to Hub closes the session before the page goes, so a save sent from `pagehide` is refused
+  // (hub QA HUB-42). The SDK's onBeforeExit sends it first; this needs the store to reach the real SDK.
+  it('sends progress won just before Return to Hub', async () => {
+    const memory = () => {
+      const map = new Map<string, string>();
+      return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) };
+    };
+    vi.stubGlobal('localStorage', memory()); // the mock hub's own store: it outlives a visit
+    const visit = async () => {
+      harness.hash = `#t=${await mintMockTicket({ game: 'sproto', playerId: 'player-1' })}`;
+      return connectHub();
+    };
+    const link = await visit();
+    const campaign = new Campaign({ storage: memory(), pushDelayMs: 60_000 });
+    await campaign.attach(link.sdk, link.playerId!);
+    campaign.startNew();
+    campaign.recordWin();
+    link.exitHub();
+
+    installSessionStorage();
+    const elsewhere = new Campaign({ storage: memory() });
+    const next = await visit();
+    await elsewhere.attach(next.sdk, next.playerId!);
+    expect(elsewhere.unlocked).toEqual([BOSSES[0].reward]);
   });
 });

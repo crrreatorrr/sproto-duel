@@ -3,9 +3,23 @@ import { Vector3 } from 'three';
 export const clamp = (v: number, min: number, max: number) => (v < min ? min : v > max ? max : v);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const saturate = (v: number) => clamp(v, 0, 1);
-export const rand = (min: number, max: number) => min + Math.random() * (max - min);
+let simSource: (() => number) | null = null;
+/**
+ * Random number for anything that changes a fight in the browser engine (AI choices, spawn spots,
+ * scatter). Plain Math.random in play. The QA harness gives it a seeded sequence of its own: effects
+ * and three.js object ids draw from Math.random too, more or fewer by what is already loaded, and
+ * would shift every later choice.
+ */
+export const simRandom = () => (simSource ? simSource() : Math.random());
+/** Seed `simRandom` (QA), or `null` for Math.random. Returns the previous source. */
+export function setSimRandom(source: (() => number) | null): (() => number) | null {
+  const prev = simSource;
+  simSource = source;
+  return prev;
+}
+export const rand = (min: number, max: number) => min + simRandom() * (max - min);
 export const randInt = (min: number, max: number) => Math.floor(rand(min, max + 1));
-export const chance = (p: number) => Math.random() < p;
+export const chance = (p: number) => simRandom() < p;
 
 /** Frame-rate independent exponential smoothing. Higher sharpness = snappier. */
 export const damp = (current: number, target: number, sharpness: number, dt: number) =>

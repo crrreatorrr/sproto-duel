@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { events, type GameEvents } from '../core/events';
 import { feel } from '../core/feel';
-import { clamp, wrapAngle } from '../core/math';
+import { clamp, simRandom, wrapAngle } from '../core/math';
 import type { Arena } from '../arena/Arena';
 import type { PowerDef } from '../campaign/levels';
 import type { Physics } from '../physics/Physics';
@@ -305,7 +305,7 @@ export class BossPowers {
         h.at.set(w.pos.x, 0, w.pos.z);
         h.radius = def.length;
         h.arc = THREE.MathUtils.degToRad(def.arc);
-        h.dir = Math.random() < 0.5 ? 1 : -1;
+        h.dir = simRandom() < 0.5 ? 1 : -1;
         // It passes through the target halfway.
         h.start = h.angle = h.prev = heading - (h.dir * h.arc) / 2;
         h.life = def.duration;
@@ -337,7 +337,7 @@ export class BossPowers {
       case 'flash': {
         const h = this.take('flash', def, w, target);
         // It lands a step or two off the target.
-        const a = Math.random() * Math.PI * 2, r = 1 + Math.random();
+        const a = simRandom() * Math.PI * 2, r = 1 + simRandom();
         h.at.set(target.pos.x + Math.sin(a) * r, 0, target.pos.z + Math.cos(a) * r);
         this.inside(h.at, 0.5);
         h.radius = def.radius;
@@ -382,8 +382,8 @@ export class BossPowers {
     const t = h.target!;
     if (h.index === 0) h.at.set(t.pos.x, 0, t.pos.z);
     else {
-      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * def.spread;
-      const lead = 0.5 + Math.random() * 0.6;
+      const a = simRandom() * Math.PI * 2, r = Math.sqrt(simRandom()) * def.spread;
+      const lead = 0.5 + simRandom() * 0.6;
       h.at.set(t.pos.x + t.vel.x * lead + Math.sin(a) * r, 0, t.pos.z + t.vel.z * lead + Math.cos(a) * r);
     }
     this.inside(h.at, h.radius * 0.5);
@@ -739,6 +739,7 @@ export class BossPowers {
   clear(): void {
     for (let i = this.hazards.length - 1; i >= 0; i--) this.release(i);
     this.cds.clear();
+    this.time = 0; // so the gap test rounds the same way in every fight
     this.lastAt = -1e9;
   }
 }

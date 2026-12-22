@@ -321,7 +321,7 @@ export class Campaign {
   }
 
   /**
-   * For page exit (`pagehide`, which also fires when Return to Hub navigates): send unsynced
+   * For page exit (`pagehide`; on Return to Hub the SDK calls it before the session closes): send unsynced
    * account progress as one keepalive `save.put` that outlives the page. False when nothing was sent.
    */
   flushKeepalive(): boolean {

@@ -125,7 +125,7 @@ function flameCone(radius: number, length: number, front: number): THREE.BufferG
 
 /** Additive flame texture: hot at the base (bottom row), licking tongues fading toward the apex. */
 function paintFlame(hot: number, mid: number, seed: number): Paint {
-  return (g, n) => {
+  return (g) => {
     const w = g.canvas.width, h = g.canvas.height;
     g.fillStyle = '#000';
     g.fillRect(0, 0, w, h);

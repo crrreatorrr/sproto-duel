@@ -8,7 +8,8 @@
  *   node scripts/check-game-sim-e2e.mjs            # both
  *   node scripts/check-game-sim-e2e.mjs quick
  *   E2E_PORT=4199                                  # the Vite dev server's port (default 4199)
- * Slow under SwiftShader (a few minutes): CI runs it nightly (.github/workflows/nightly.yml).
+ * Under SwiftShader both take a few minutes: CI runs them nightly (.github/workflows/nightly.yml), and
+ * `quick` on every pull request (ci.yml).
  */
 import fs from 'node:fs';
 import { chromium } from 'playwright';
@@ -16,7 +17,7 @@ import { createServer } from 'vite';
 
 const modes = process.argv[2] ? [process.argv[2]] : ['quick', 'boss'];
 const bundle = fs.readFileSync('dist/duel-sim.server.js', 'utf8');
-const { DuelSim, DUEL_SIM_VERSION } = new Function(bundle + '; return { DuelSim, DUEL_SIM_VERSION };')();
+const { DuelSim } = new Function(bundle + '; return { DuelSim };')();
 
 const PORT = Number(process.env.E2E_PORT || 4199);
 const vite = await createServer({ server: { port: PORT, strictPort: true, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'warn' });
@@ -73,7 +74,7 @@ try {
     }
     const fin = await page.evaluate(() => ({ log: window.__duel.game.sim.log(), hash: window.__duel.game.sim.world.hash() }));
     await browser.close();
-    const r = DuelSim.replay({ ...fin.log, simVersion: DUEL_SIM_VERSION });
+    const r = DuelSim.replay(fin.log); // as sent to the hub: a log that names another version is refused
     const ok = r.ok && r.endHash === fin.hash && errors.length === 0 && state.over;
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${mode}: ${state.tick} ticks, wins ${JSON.stringify(state.wins)}, boss stage ${state.stage}, log ${JSON.stringify(fin.log).length} B, replay ${JSON.stringify({ ok: r.ok, error: r.error, winnerSeat: r.winnerSeat, bossId: r.bossId })}, hash ${r.endHash === fin.hash ? 'matches' : `${r.endHash} != ${fin.hash}`}, page errors ${JSON.stringify(errors.slice(0, 3))}`);

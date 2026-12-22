@@ -12,6 +12,7 @@ import { peekSavedStaff, setLoadoutAccount } from './staff/loadout';
 import { staffModelPath } from './staff/catalog';
 import { useRecovered } from './assets/recover';
 import { setSkinAccount } from './campaign/skins';
+import { setSimVersion } from './sim-core/version';
 import { showCrashPanel } from './ui/CrashPanel';
 import { showHubNotice } from './ui/HubNotice';
 
@@ -20,6 +21,9 @@ crashGuard.install(window, document);
 crashGuard.onFatal((report) => showCrashPanel(report));
 // The entry chunk and its static imports loaded: index.html's inline boot guard steps aside.
 (window as { sprotoBootGuard?: { done(): void } }).sprotoBootGuard?.done();
+
+// Fight logs name the server sim built from this source.
+setSimVersion(__DUEL_SIM_VERSION__);
 
 async function boot() {
   const container = document.getElementById('game')!;
@@ -36,7 +40,8 @@ async function boot() {
   addEventListener('storage', (e) => {
     if (campaign.watches(e.key)) campaign.refresh();
   });
-  // A keepalive save outlives the page; this also covers Return to Hub, which navigates away.
+  // A keepalive save outlives the page. Return to Hub closes the session first, so there the SDK
+  // sends the save before that (onBeforeExit, 0.16.0) and this finds nothing left to send.
   addEventListener('pagehide', () => {
     if (!campaign.flushKeepalive()) void campaign.flush();
   });

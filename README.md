@@ -774,11 +774,14 @@ QA_PERF=10 npm run qa:headless   # also print __duel.qa.perf(10) and draw calls 
 ```
 
 `.github/workflows/nightly.yml` runs `qa:headless` (in four shards) and
-`scripts/check-game-sim-e2e.mjs` every night; pull requests run neither. The scenarios known to fail
-are listed, with the reason, in [scripts/qa-known-failures.json](scripts/qa-known-failures.json).
-They do not turn a run red. A failure that is not listed does, and so does a scenario listed under
-`always` that passes: take it off the list. `sometimes` is for flaky ones, where either result is
-accepted.
+`scripts/check-game-sim-e2e.mjs` every night. Pull requests run neither, only a short smoke test:
+`npm run test:smoke` plays one Quick Duel in Chromium (about half a minute) and replays its log on
+the server bundle. The scenarios known to fail are listed, with the reason, in
+[scripts/qa-known-failures.json](scripts/qa-known-failures.json). They do not turn a run red. A
+failure that is not listed does, and so does a scenario listed under `always` that passes: take it
+off the list. `sometimes` is for flaky ones, where either result is accepted.
+
+`npm run lint` (oxlint, `.oxlintrc.json`) finds mistakes, not style; pull requests run it.
 
 Unit tests (`npm test`, vitest) cover the pure parts: intent frames, snapshot codec, net events,
 protocol, the jitter and snapshot buffers, the online session against `FakeArenaServer` (the

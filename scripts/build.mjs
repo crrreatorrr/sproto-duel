@@ -20,9 +20,11 @@ const OLD = `${STAGE}-old`;
 
 process.chdir(ROOT);
 try {
+  // First, so the client names this build in its fight logs (vite.config.ts duelSimVersion).
+  const { version, text } = await buildBundle();
+  process.env.DUEL_SIM_VERSION = version;
   await build({ build: { outDir: STAGE, emptyOutDir: true } });
   execFileSync(process.execPath, [path.join(ROOT, 'scripts/check-prod-debug.mjs'), STAGE], { stdio: 'inherit' });
-  const { version, text } = await buildBundle();
   fs.writeFileSync(path.join(STAGE, 'duel-sim.server.js'), text);
 
   const had = fs.existsSync(DIST);
