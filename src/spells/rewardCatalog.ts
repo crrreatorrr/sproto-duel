@@ -7,6 +7,8 @@ import { CONFIG } from '../config';
 
 /** Magic Carpet's ride time as the texts print it (CONFIG.rewardSpells.carpet.duration). */
 const CARPET_S = String(CONFIG.rewardSpells.carpet.duration);
+/** Vape Cloud's healing per second as the texts print it. */
+const VAPE_HP = String(CONFIG.rewardSpells.vape.healPerSecond);
 
 export type RewardSpellId = 'carpet' | 'pump' | 'vape' | 'lockon' | 'breath';
 
@@ -50,7 +52,7 @@ export const REWARD_SPELL_INFO: Record<RewardSpellId, RewardSpellInfo> = {
   vape: {
     id: 'vape',
     name: 'Vape Cloud',
-    description: 'Drop a 5 m smoke screen for 6 s. Enemies inside it or looking through it lose track of you and fire at where you were. You heal 2 HP/s inside, but attacking from it gives you away and pauses the healing.',
+    description: `Drop a 5 m smoke screen for 6 s. Enemies inside it or looking through it lose track of you and fire at where you were. You heal ${VAPE_HP} HP/s inside, but attacking from it gives you away and pauses the healing.`,
     short: 'Smoke screen: enemies lose you, you heal',
     callout: 'VAPE CLOUD',
     icon: 'ui/spells/spell_vape.png',

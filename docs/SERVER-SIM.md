@@ -50,13 +50,13 @@ DuelSim.replay(log) -> { ok, error?, simVersion, winnerSeat: 0|1|null, wins: [n,
 {
   schema: 1,
   simVersion: '04bb17c13f61ddde',   // DUEL_SIM_VERSION of the bundle built from the client's source
-  seed: 123456,                     // server-issued (online: OP_START seed)
+  seed: 123456,                     // server-issued (online: OP_START seed); must fit a signed 32-bit integer
   rules: 'online',                  // 'online' | 'versus' | 'quick' | 'gauntlet'
   staffs: ['duel_staff_nobu', null],// hub item id per seat; even rules (online, versus) ignore staff stats
   bossId: 'sahil',                  // gauntlet only
   ticks: 13464,                     // 60 Hz ticks simulated, up to and including the match's last
   inputs: ['<base64>', '<base64>'], // one stream per input seat (seat 0 first); CPU seats are simulated
-  forfeit: { tick: 3000, seat: 1 }, // optional: seat leaving before tick index `tick`
+  forfeit: { tick: 3000, seat: 1 }, // optional: a person's seat leaving before tick index `tick`
   godMode: true,                    // optional: seat 0 starts in god mode (not under even rules)
   godToggles: [{ tick: 900, on: false }], // optional: god mode set before tick index `tick`, in order
   difficulty: 'easy',               // optional, Quick Duel only: the CPU rival ('easy' | 'normal' | 'hard'); missing = 'normal'
@@ -121,6 +121,11 @@ if (!r.ok) { /* reject: r.error says why; r.endHash is still set */ }
   reporting player holds.
 - **Seats:** seat 0 always spawns on the -z mark (side 0) and seat 1 on +z, whichever client
   hosts. Online, seat numbers are the server's `OP_START` seats.
+- **Forfeits:** only a seat a person plays may forfeit: a log in which a CPU rival or boss "leaves" is
+  rejected (`a CPU seat cannot forfeit`), so an offline win (Quick Duel, boss fight) always ends in
+  `ko` or `time`, and the hub should require that before it pays one. A forfeit once the last round
+  has settled the match (the victory pose) ends it on that result, with the last round's `endReason`
+  and not `forfeit`.
 - `endReason` is an extra field beyond the locked contract: the forfeit pay rules need it. So is
   `checkpoints` (boss fights: stage checkpoints the player used, 0 to 2).
 
@@ -141,7 +146,7 @@ verifying against the new bundle. `npm run build:server-sim` regenerates it. CI 
 - **Integers only.** Every simulated quantity is an integer in a JS number, far inside +-2^53, so
   add, subtract and multiply are exact. Division and square root go through `Math.floor` of an
   IEEE-754 result, identical on V8, SpiderMonkey, JavaScriptCore and goja. `isqrt` corrects the
-  root to the exact floor.
+  root to the exact floor, and returns for any number (a hostile snapshot can hold 1e30).
 - **Units** (`src/sim-core/fixed.ts`): distance, speed, health, mana, Ultimate charge and multipliers
   are Q16 (65536 = 1.0); time is TU = 1/6000 s, so one 60 Hz tick is exactly 100 TU; angles are
   1/65536 of a turn.
@@ -219,6 +224,10 @@ re-runs the opponent exactly. Only seat 0 (the player) is logged.
   lands while its caster is stunned deals 1.5× (both stack). The stun beam's own hit lands before
   its stun. Each boss transformation heals the player by `campaign.phasePotionHeal` (33%) of max
   health (the `phasePotion` event).
+- **Vape Cloud:** every attack (bolt, blast, stun, Ultimate, breath; not a shield) shows its caster to
+  the AI for `ai.castRevealTime` and pauses the cloud's healing for `castHealPause`.
+- **Behind cover:** a boss that cover has kept from seeing its target for 5 s may send a `march` (its
+  eruptions run through cover) without sight. Only Bitcoin Obama and Tinubu have one.
 - **Quick Duel rival**: the player picks Apprentice, Adept or Archmage on the main menu. The log's
   `difficulty` (`easy`, `normal`, `hard`) names the profile the sim's CPU plays; it is left out for
   `normal` and rejected under any other rules. A win's replay proves which rival was beaten, so the
@@ -292,12 +301,13 @@ None of this has been playtested by people yet.
 
 ## Golden replays and tests (A4)
 
-`tests/golden/*.json` holds 28 recorded matches: `{ name, log, expect }`. `npm run gen:goldens`
+`tests/golden/*.json` holds 29 recorded matches: `{ name, log, expect }`. `npm run gen:goldens`
 rewrites them from `src/sim-core/testing/goldens.ts`. Run it only for an intended sim change, and
 review the diff. They cover:
 
 - online and Local Versus: KO, timeouts, a drawn round, two drawn rounds ending the match (both
-  rule sets), and forfeits by either seat, one of them during the intro;
+  rule sets), and forfeits by either seat, one of them during the intro and one by the winner on the
+  victory pose;
 - Quick Duel against the CPU rival with each of `duel_staff_sproto`, `_momentum`, `_moonward`,
   `_nobu`, `_fighters_might` and `_alien_ray` (there is no golden yet for `duel_staff_shooter` or
   `duel_staff_fighter`); with all reward spells learned; and in god mode;

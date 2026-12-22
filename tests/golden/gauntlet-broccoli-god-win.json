@@ -9,9 +9,9 @@
    "duel_staff_fighters_might",
    null
   ],
-  "ticks": 2054,
+  "ticks": 2059,
   "inputs": [
-   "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"
+   "wgIAAAEUMFAPAgcbv9Rbrx8lMhwUKO6qR5rrwFIo5z6umTqslj79bTFQIRgjIAAzI58PKvxcUGujF95HEmAAC2sE7XoLfQeLz/s5PW0DleAie2E93n1MZNoB6/CCzVbIF09NB5a5pwCMIFTHylPwAAVMez6DYdhvaOSzOMMSvkFxb/kYy6RfQ5LitCgMckY+bbESriDLtT5ElKWu0+2TwDmJwj0sLjoE+2HZ6aM1jyLs4/NnOmL4ffHhMIkRxmBqBMD0wtyJYBaKttv1Ai0tVlTfxp1vI/eJPfHYRkOnkndB/DM/PTCtqZo5E0Gvlu0FKoQTzXnpzc7PS3PPrlJHaNb5A5FEK7r5yDN+bwqMyHNJK+Z9gCR2iCGBLQ75IChyaXJqXoGavBloOFBOxuhlm8ERukluKql7OC/v0LyCesDhVRi1Xkx1lJUOJ0X2ous9IUrLQxMiCBZKSuVPxCgB7qpGaxaepAVO0kODer4UZqONN83aKqDnl/l+SYM7sKwqq+M8CvwgU2Ig01qxaDV6YCn7cG00fM2uUaF2WSF+UiSacHqIc2OHuoottrxwvblq7pqBQDl70gFkCZQAdZry6fqTu3TvLmGrwzyQ0j1s9t+Eu4a56qUb8N6R7x7XviI7Qm7YOk/zbf/T2HiiL1N4t55BSn+rXr7CsqXzbrqA+bssKxhNbtxpsUM+0OR4Q5zlVzGsJYR3Hr4cNsA1ulh9EciLXzUPMmVgAASRMD20Gvxz52DOSEnCBo4yzxvaILy+NZCVywB6CYucfwu34kMJCjkv43oUhjnnMn/o4xiyAmAw/GttxHVNBTZPNxtS2KcWevTCI5UFRAiheF8oc4jWnxYZgSokla7LCk+h/yWlUseZcv6PCXR5sXv9r2uAdT1BL7fPBbcLciBimnMMiVlrUBqOqFt8NAjcern0JxRJ9rrXMCnejQh7gPqdqojK90ZBS3t2TvVHMTgxZ6qqk6UTaPQzkg1xvS6BJp16EPv2wZXCxQQtW2uXnrPnR6NKANcwnpfgEIguE91BlEvIspy+PD514AJTTumrf96uusZKHaAF4AGXM27Z5I9tJ11APvlC8h18VVJHfuy2+wHylr15lSBVmnn1"
   ],
   "bossId": "broccoli",
   "learned": [
@@ -26,7 +26,7 @@
     0
    ],
    "rounds": 1,
-   "ticks": 2054
+   "ticks": 2059
   }
  },
  "expect": {
@@ -37,8 +37,8 @@
    0
   ],
   "rounds": 1,
-  "ticks": 2054,
-  "endHash": "80196ba32acb2aad",
+  "ticks": 2059,
+  "endHash": "6f470f56cb706649",
   "endReason": "ko",
   "bossId": "broccoli",
   "checkpoints": 0

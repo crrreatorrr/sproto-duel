@@ -145,6 +145,8 @@ const F_1_4 = F(1.4), F_1_5 = F(1.5), F_1_6 = F(1.6), F_2 = F(2), F_22 = F(22), 
 
 /** Approaching without line of sight: staying within STALL_RADIUS for STALL_TIME starts a sidestep of STALL_DETOUR (and longer). */
 const STALL_RADIUS = F(3), STALL_TIME = sec(2), STALL_DETOUR = sec(1.2);
+/** A boss kept behind cover this long may send a march (it runs through cover) without seeing its target. */
+const BLIND_MARCH = sec(5);
 
 export class SimAI {
   state: State = 'approach';
@@ -168,6 +170,8 @@ export class SimAI {
   private hasLos = true;
   private lost = false;
   private blind = false;
+  /** How long cover (not smoke) has kept the target out of sight, TU. */
+  private coverTime = 0;
   private readonly lastSeen: V3 = { x: 0, y: 0, z: 0 };
   private lastSeenAt = -1e12;
   private comboBlastAt = -1;
@@ -281,7 +285,7 @@ export class SimAI {
     this.lastHurtAt = -1e12;
     this.noticedIds.length = this.noticedAt.length = this.planned.length = 0;
     this.escapeUntil = this.lookAwayUntil = -1;
-    this.stallTime = this.detours = 0;
+    this.stallTime = this.detours = this.coverTime = 0;
     this.detourUntil = -1;
     this.armPowers();
   }
@@ -337,6 +341,8 @@ export class SimAI {
       }
       this.blind = this.lost && solid && this.time - this.lastSeenAt < K.lostTrack;
     }
+    if (this.hasLos) this.coverTime = 0;
+    else if (!this.lost) this.coverTime += dt;
 
     const goal = this.lost ? this.lastSeen : this.target.pos;
     let tx = goal.x - w.pos.x, tz = goal.z - w.pos.z;
@@ -396,7 +402,9 @@ export class SimAI {
     for (const d of b.powers) {
       if (d.from > this.stage || pw.cooldown(w, d) > 0 || dist > fx(d.range)) continue;
       const fromAbove = d.kind === 'strike' || d.kind === 'barrage' || d.kind === 'cloud';
-      if (PW.needSight && !sees && !fromAbove) continue;
+      // Circling one rock kept Tinubu's stage 1, which has only a march, harmless for minutes (SD-07).
+      const flush = d.kind === 'march' && !this.lost && this.coverTime > BLIND_MARCH;
+      if (PW.needSight && !sees && !fromAbove && !flush) continue;
       n++;
       if (this.chance(div(ONE, n * ONE))) pick = d;
     }

@@ -417,7 +417,8 @@ export class SimWorld {
     this.events.push('roundEnd', side, reason, m.round);
   }
 
-  private nextRound(): void {
+  /** The rounds played so far settle the match (known from the last round's end, before matchEnd). */
+  private get settled(): boolean {
     const m = this.match;
     const need = this.rules.roundsToWin;
     // Local Versus and online: a second drawn round in a row ends the match (two players who never
@@ -425,11 +426,22 @@ export class SimWorld {
     // Whoever is ahead on rounds takes it; level is a drawn match (-1).
     const rw = m.roundWinners;
     const stale = this.rules.even && rw.length >= 2 && rw[rw.length - 1] < 0 && rw[rw.length - 2] < 0;
-    if (m.wins[0] >= need || m.wins[1] >= need || stale) {
-      m.phase = 'matchEnd';
-      m.winner = m.wins[0] > m.wins[1] ? 0 : m.wins[1] > m.wins[0] ? 1 : -1;
-      this.actionsLocked = true;
-      this.events.push('matchEnd', m.winner);
+    return m.wins[0] >= need || m.wins[1] >= need || stale;
+  }
+
+  /** End a settled match on its rounds. */
+  private endMatch(): void {
+    const m = this.match;
+    m.phase = 'matchEnd';
+    m.winner = m.wins[0] > m.wins[1] ? 0 : m.wins[1] > m.wins[0] ? 1 : -1;
+    this.actionsLocked = true;
+    this.events.push('matchEnd', m.winner);
+  }
+
+  private nextRound(): void {
+    const m = this.match;
+    if (this.settled) {
+      this.endMatch();
       return;
     }
     m.round++;
@@ -457,10 +469,17 @@ export class SimWorld {
     if (this.rules.rewardSpells) p.learned = on ? (1 << REWARDS.length) - 1 : this.baseLearned;
   }
 
-  /** A seat leaves: the other side wins at once (online Resume / Forfeit, disconnects). */
+  /**
+   * A seat leaves: the other side wins at once (online Resume / Forfeit, disconnects). Leaving during
+   * the victory pose, once the last round has settled the match, ends it on that result instead.
+   */
   forfeit(seat: number): void {
     const m = this.match;
     if (m.phase === 'matchEnd') return;
+    if (m.phase === 'roundEnd' && this.settled) {
+      this.endMatch();
+      return;
+    }
     m.forfeit = seat;
     m.phase = 'matchEnd';
     m.winner = seat === 0 ? 1 : 0;

@@ -123,8 +123,9 @@ export class SimStages {
     }
     this.world.powers.cancel(e);
     this.world.events.push('bossEvolve', e.index, this.boss.id, stage, -1, e.pos.x, e.pos.y, e.pos.z, from > 0);
-    // A phase cleared: the player drinks a heal potion (never above max health).
-    if (p.alive) {
+    // A phase cleared: the player drinks a heal potion (never above max health). At 0 health but
+    // alive, koGuard is holding a knockout for the checkpoint: healing would undo it (SD-09).
+    if (p.alive && p.health > 0) {
       const before = p.health;
       p.health = Math.min(p.maxHealth, p.health + mul(p.maxHealth, POTION));
       this.world.events.push('phasePotion', p.index, '', p.health - before, e.index, p.pos.x, p.pos.y, p.pos.z);
