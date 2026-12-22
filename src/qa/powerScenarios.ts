@@ -277,9 +277,7 @@ export function registerPowerScenarios(qa: QAHarness, game: Game, app: App): voi
         const seen = record('bossPower');
         try {
           events.emit('bossStage', { wizard: e, boss: BOSSES[4], stage });
-          let t = 0;
           c.step(70, () => {
-            t += DT;
             ai.update(DT);
             p.health = p.maxHealth;
             p.stunTime = 0;

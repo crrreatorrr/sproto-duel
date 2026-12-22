@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Finds mistakes, not style: the default "correctness" rules, less the ones below.
+  "categories": { "correctness": "error" },
+  "rules": {
+    // `catch (e)` that ignores e is fine; src/sim-core is ES5-safe and its text decides the bundle version.
+    "no-unused-vars": ["error", { "caughtErrors": "none", "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    // Misses calls made on another instance of the class (net/transport.ts).
+    "no-unused-private-class-members": "off",
+    // Copying a list before looping over it is deliberate: listeners may remove themselves.
+    "unicorn/no-useless-spread": "off",
+    // Style only.
+    "unicorn/prefer-string-starts-ends-with": "off",
+    "unicorn/no-new-array": "off",
+    "typescript/no-this-alias": "off",
+    "typescript/prefer-as-const": "off"
+  }
+}

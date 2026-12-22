@@ -10,6 +10,7 @@ describes the modes and controls, and `ASSETS.md` covers assets.
 
 ```bash
 npm run typecheck
+npm run lint
 npm test
 npm run build
 npm run check:assets

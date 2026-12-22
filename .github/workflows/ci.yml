@@ -40,6 +40,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Lint
+        run: npm run lint
+
       - name: Test
         run: npm test
 
@@ -86,6 +89,11 @@ jobs:
 
       - name: Golden replays in Chromium
         run: npm run test:goldens-browser
+
+      # Short browser smoke test: one Quick Duel in the real client. No page errors, and its log
+      # replays on the bundle to the game's own end hash. The full harness runs nightly.
+      - name: Quick Duel in Chromium
+        run: npm run test:smoke
 
       - name: Setup Go
         uses: actions/setup-go@v5

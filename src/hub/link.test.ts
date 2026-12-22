@@ -123,7 +123,7 @@ describe('HubLink', () => {
     vi.stubGlobal('sessionStorage', { getItem: (k: string) => session.get(k) ?? null, setItem: () => {}, removeItem: () => {} });
     try {
       const api = fakeApi();
-      let answer = (_: InitResult) => {};
+      let answer: (r: InitResult) => void = () => {};
       api.init = vi.fn(() => new Promise<InitResult>((r) => { answer = r; }));
       const pending = connectHub(api);
       await vi.advanceTimersByTimeAsync(7_000);

@@ -410,8 +410,13 @@ export class AIController implements IntentSource {
           const reach = h.radius + w.radius * PW.zoneGrace;
           if (d > reach + PAI.zoneMargin) break;
           const k = 1 / Math.max(0.15, fires);
-          if (d > 0.05) esc.x += (dx / d) * k, esc.z += (dz / d) * k;
-          else esc.x += Math.cos(w.facing) * k, esc.z -= Math.sin(w.facing) * k;
+          if (d > 0.05) {
+            esc.x += (dx / d) * k;
+            esc.z += (dz / d) * k;
+          } else {
+            esc.x += Math.cos(w.facing) * k;
+            esc.z -= Math.sin(w.facing) * k;
+          }
           if (h.kind === 'zone' && d < reach && fires < PAI.rollLead && !roll) roll = tmpC.set(d > 0.05 ? dx / d : Math.cos(w.facing), 0, d > 0.05 ? dz / d : -Math.sin(w.facing));
           break;
         }

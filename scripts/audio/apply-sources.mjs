@@ -41,7 +41,7 @@ for (const s of manifest.sounds) {
       prompt: p?.prompt ?? null,
       settings: p?.model_parameters ?? null,
     });
-    if (s.id.startsWith('mus_') && pick?.loop_bars) s.music = { ...(s.music ?? {}), bars: pick.loop_bars };
+    if (s.id.startsWith('mus_') && pick?.loop_bars) s.music = { ...s.music, bars: pick.loop_bars };
   }
   if (!variants.length) continue;
   const first = variants[0];

@@ -284,7 +284,8 @@ crosshair raycast.
   `__duel.qa.sim`, the `sim.*` scenarios and `npm run probe:sim` run the sim itself (README, QA). Online replicas run no sim at all.
 - `node scripts/check-game-sim-e2e.mjs` plays a Quick Duel and a boss fight in the real game in
   Chromium and checks the game's own log replays, with the server bundle, to the game's own end
-  hash. It takes a few minutes and is not in CI.
+  hash. CI plays the Quick Duel on every pull request (`npm run test:smoke`) and both every night.
+  The client logs carry the bundle's own version (`__DUEL_SIM_VERSION__` in `vite.config.ts`).
 
 ### Feel differences
 
