@@ -1293,18 +1293,25 @@ export class App {
   restart(): void {
     if (this.mode === 'gauntlet') this.startBossFight();
     else if (this.mode === 'practice') this.startPractice();
-    else if (this.mode === 'versus' && this.versusDevices) this.startVersus(this.versusDevices);
-    else this.startMatch();
+    else if (this.mode === 'versus' && this.versusDevices) {
+      const pad = this.versusDevices[1].pad;
+      if (typeof pad !== 'number' || connectedPadIndices().includes(pad)) return this.startVersus(this.versusDevices);
+      // Player 2's controller is gone: nobody would play that seat, so they join again.
+      this.toMenu();
+      this.showVersusJoin();
+      this.menus.toast('Controller disconnected', "Player 2's controller is not connected");
+    } else this.startMatch();
   }
 
   /**
    * The player's reward spells: everything the campaign save has learned, plus all five while god
    * mode is on (testing; never saved). Called whenever either changes and at every match start.
+   * `base`: what counts as learned, when it is not the save (a running fight after a Forget).
    */
-  syncLearned(): void {
+  syncLearned(base: Iterable<string> = this.campaign.unlocked): void {
     const learned = this.game.player.learned;
     learned.clear();
-    for (const id of this.campaign.unlocked) learned.add(id);
+    for (const id of [...base]) learned.add(id as RewardSpellId);
     // The sim's setup takes only the earned spells: its god mode adds the rest, and takes them back.
     this.game.simLearned = [...learned];
     if (CONFIG.debug.godMode) for (const id of REWARD_SPELLS) learned.add(id);
@@ -1339,7 +1346,7 @@ export class App {
       return;
     }
     this.game.setGodMode(on);
-    this.syncLearned();
+    this.syncLearned((this.state === 'playing' || this.state === 'paused') && this.game.simLearned ? this.game.simLearned : undefined);
     if (this.state !== 'playing' && this.state !== 'paused') this.applySkin();
     if (on && live) this.godUsed = true;
     this.menus.syncGodMode(on);

@@ -70,6 +70,16 @@ describe('Local Versus: player 2\'s controller', () => {
     expect(app.pause).toHaveBeenCalledTimes(1);
     expect(toasts).toEqual(['Controller disconnected']);
   });
+  it('a rematch without it goes back to the join screen (SD-24)', () => {
+    const again = () => {
+      const app = { mode: 'versus', versusDevices: [{ pad: null }, { pad: 1 }], startVersus: vi.fn(), startMatch: vi.fn(), toMenu: vi.fn(), showVersusJoin: vi.fn(), menus: { toast: vi.fn() } };
+      call('restart', app);
+      return [app.startVersus.mock.calls.length, app.showVersusJoin.mock.calls.length];
+    };
+    expect(again()).toEqual([0, 1]);
+    slots[1] = pad(1);
+    expect(again()).toEqual([1, 0]);
+  });
   it('the mouse takes over the menus, not player 2\'s device (SD-34)', () => {
     const { game, p2 } = versus();
     game.input.onKeyboardMouse!();
@@ -123,6 +133,12 @@ describe('Forget learned spells (SD-40)', () => {
     expect(forget('paused', true)).toEqual({ synced: 0, sub: expect.stringContaining('This fight keeps them') });
     expect(forget('menu', true)).toEqual({ synced: 1, sub: expect.stringContaining('relearn') });
     expect(forget('paused', false).synced).toBe(1);
+  });
+  it('switching god mode in that fight does not empty them', () => {
+    const game = { player: { learned: new Set(['pump']) }, simLearned: ['pump'], setGodMode: vi.fn(), sim: null };
+    const app = { state: 'paused', match: { rules: { godModeAllowed: true }, decided: false }, campaign: { unlocked: [] }, game, menus: { toast: vi.fn(), syncGodMode: vi.fn(), current: 'pause' }, godUsed: false, syncLearned(this: Fake, b?: unknown) { call('syncLearned', this, b); }, applySkin: vi.fn() };
+    call('setGodMode', app, false);
+    expect([[...game.player.learned], game.simLearned]).toEqual([['pump'], ['pump']]);
   });
 });
 
