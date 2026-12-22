@@ -40,7 +40,8 @@ async function boot() {
   addEventListener('storage', (e) => {
     if (campaign.watches(e.key)) campaign.refresh();
   });
-  // A keepalive save outlives the page; this also covers Return to Hub, which navigates away.
+  // A keepalive save outlives the page. Return to Hub closes the session first, so there the SDK
+  // sends the save before that (onBeforeExit, 0.16.0) and this finds nothing left to send.
   addEventListener('pagehide', () => {
     if (!campaign.flushKeepalive()) void campaign.flush();
   });
