@@ -33,7 +33,7 @@ export interface CampaignSave {
 /** The device copy of the progress store. Kept for QA, which stashes it around its scenarios. */
 export const CAMPAIGN_STORAGE_KEY = PROGRESS_KEY;
 /** Every key the device's gauntlet uses on this browser: QA stashes them all. */
-export const CAMPAIGN_DEVICE_KEYS: readonly string[] = [PROGRESS_KEY, `${PROGRESS_KEY}-run`, LEGACY_CAMPAIGN_KEY];
+export const CAMPAIGN_DEVICE_KEYS: readonly string[] = [PROGRESS_KEY, `${PROGRESS_KEY}-run`, `${PROGRESS_KEY}-run-id`, LEGACY_CAMPAIGN_KEY];
 
 const clampIndex = (i: number) => Math.max(0, Math.min(BOSSES.length - 1, Math.floor(Number.isFinite(i) ? i : 0)));
 const clampNext = (n: unknown) => {
@@ -64,6 +64,10 @@ function defaultStorage(): KeyValue | null {
  * another's run (a win there would teach spells the account never earned). It does not follow
  * an account to another device.
  *
+ * Two tabs share that cursor. New Gauntlet and a clear number a new run (`<key>-run-id`), and each
+ * tab remembers the run it is playing: a win moves the cursor of its own run only forward, and leaves
+ * the cursor alone once another tab has started a newer run. What the win earned is saved either way.
+ *
  * The save never claims a fight that wasn't won fairly. A win with god mode on is never saved (App
  * skips recordWin) but still moves the run on in this session; from then on the run is ahead of the
  * save (`continuesSave` is false) and no later win of it saves anything either, nor teaches a spell,
@@ -80,10 +84,16 @@ export class Campaign {
   private store: ProgressStore<CampaignProgress>;
   /** The run cursor of the current owner. */
   private next = 0;
+  /** The number of the run this tab is playing (`readRunId` when it started or resumed it). */
+  private runId = 0;
+  /** How far this tab's own run has been won fairly: another tab's New Gauntlet does not undo it. */
+  private reached = 0;
   /** The run moved while the owner was pending: it goes to the account (or device) with the wins. */
   private pendingRunMoved = false;
+  /** That run was started with New Gauntlet (or finished) while pending: it replaces the owner's. */
+  private pendingRunNew = false;
   private readonly listeners = new Set<() => void>();
-  /** Run cursors when there is no storage (private mode), per owner. */
+  /** Run cursors and numbers that could not be written (private mode, full storage), by key. */
   private readonly memoryRuns = new Map<string, number>();
   private unsubscribe: () => void;
 
@@ -96,7 +106,7 @@ export class Campaign {
     this.store = createCampaignStore(this.storeOptions);
     this.unsubscribe = this.store.subscribe(() => this.emit());
     this.migrateDevice();
-    this.next = this.readRun();
+    this.joinRun();
   }
 
   get boss(): BossDef {
@@ -149,7 +159,7 @@ export class Campaign {
    * run went past the save through god-mode wins (which are never saved).
    */
   get continuesSave(): boolean {
-    return this.index <= this.next;
+    return this.index <= Math.max(this.next, this.reached);
   }
 
   /** A run is in progress past fight 1, so the menu offers "Continue". */
@@ -163,12 +173,13 @@ export class Campaign {
    */
   startNew(): BossDef {
     this.index = 0;
-    this.writeRun(0);
+    this.beginRun();
     return this.boss;
   }
 
   /** Pick up at the saved fight. */
   resume(): BossDef {
+    this.joinRun();
     this.index = clampIndex(this.next);
     return this.boss;
   }
@@ -196,12 +207,14 @@ export class Campaign {
       // Learned at the current forget count: learned now, and after any earlier forget.
       spells: learnedSpells(p).includes(reward) ? p.spells : { ...p.spells, [reward]: p.forgets },
     }));
-    if (last) {
-      this.writeRun(0);
-      return 'complete';
-    }
-    this.writeRun(Math.max(this.next, this.index + 1));
-    return 'next';
+    // Read the cursor again: another tab may have moved it since (its storage event can be late).
+    const stored = this.readRun();
+    const mine = this.readRunId() === this.runId;
+    if (!mine) this.next = stored;
+    else if (last) this.beginRun();
+    else this.writeRun(Math.max(stored, this.index + 1));
+    this.reached = last ? 0 : Math.max(this.reached, this.index + 1);
+    return last ? 'complete' : 'next';
   }
 
   /** Move on to the next boss after a win. */
@@ -228,7 +241,7 @@ export class Campaign {
   reload(): void {
     if (this.store.owner().kind === 'device') this.rebuildStore();
     else this.store.refresh();
-    this.next = this.readRun();
+    this.joinRun();
     this.emit();
   }
 
@@ -253,16 +266,18 @@ export class Campaign {
     if (this.store.owner().kind !== 'device') return;
     this.index = 0;
     this.lastLearned = null;
-    for (const k of [this.key, this.runKey(this.store.owner()), ...(this.key === PROGRESS_KEY ? [LEGACY_CAMPAIGN_KEY] : [])]) {
+    const run = this.runKey(this.store.owner());
+    for (const k of [this.key, run, `${run}-id`, ...(this.key === PROGRESS_KEY ? [LEGACY_CAMPAIGN_KEY] : [])]) {
       try {
         if (k) this.storage?.removeItem(k);
       } catch {
         // ignore
       }
     }
+    this.memoryRuns.clear();
     this.rebuildStore();
-    this.next = 0;
     this.writeRun(0);
+    this.joinRun();
     this.emit();
   }
 
@@ -281,8 +296,8 @@ export class Campaign {
     this.store.hold();
     this.index = 0;
     this.lastLearned = null;
-    this.next = 0;
-    this.pendingRunMoved = false;
+    this.next = this.reached = this.runId = 0;
+    this.pendingRunMoved = this.pendingRunNew = false;
   }
 
   /** Show and save `playerId`'s progress, synced with their hub cloud save. */
@@ -329,15 +344,20 @@ export class Campaign {
     for (const listener of this.listeners) listener();
   }
 
-  private carriedRun(): number | null {
-    return this.store.owner().kind === 'pending' && this.pendingRunMoved ? this.next : null;
+  private carriedRun(): { next: number; fresh: boolean } | null {
+    return this.store.owner().kind === 'pending' && this.pendingRunMoved ? { next: this.next, fresh: this.pendingRunNew } : null;
   }
 
-  private switchedOwner(carried: number | null): void {
-    this.pendingRunMoved = false;
+  private switchedOwner(carried: { next: number; fresh: boolean } | null): void {
+    this.pendingRunMoved = this.pendingRunNew = false;
     this.lastLearned = null;
-    this.next = this.readRun();
-    if (carried !== null) this.writeRun(carried);
+    this.joinRun();
+    if (carried) {
+      // A run started while pending replaces the owner's; wins alone never pull theirs back.
+      if (carried.fresh) this.beginRun();
+      this.writeRun(Math.max(this.next, carried.next));
+      this.reached = this.next;
+    }
     this.index = clampIndex(this.next);
     this.emit();
   }
@@ -360,34 +380,68 @@ export class Campaign {
     return null;
   }
 
+  /** Play the owner's run as it is saved. */
+  private joinRun(): void {
+    this.next = this.reached = this.readRun();
+    this.runId = this.readRunId();
+  }
+
+  /** Start a new run of the owner's: other tabs' wins in the old one no longer move the cursor. */
+  private beginRun(): void {
+    this.runId = this.readRunId() + 1;
+    this.reached = 0;
+    const key = this.runKey(this.store.owner());
+    if (key) this.put(`${key}-id`, this.runId);
+    else this.pendingRunNew = true;
+    this.writeRun(0);
+  }
+
   private readRun(): number {
     const owner = this.store.owner();
     const key = this.runKey(owner);
-    if (!key) return 0;
-    if (!this.storage) return this.memoryRuns.get(key) ?? 0;
-    try {
-      const raw = this.storage.getItem(key);
-      if (raw !== null) return clampNext(JSON.parse(raw));
-      // The device's run starts where the old campaign save left it.
-      if (owner.kind === 'device' && this.key === PROGRESS_KEY) return legacyRunCursor(this.storage) ?? 0;
-    } catch {
-      // Corrupt or blocked: start at fight 1.
-    }
+    if (!key) return this.next;
+    const saved = this.take(key);
+    if (saved !== null) return clampNext(saved);
+    // The device's run starts where the old campaign save left it.
+    if (owner.kind === 'device' && this.key === PROGRESS_KEY && this.storage) return legacyRunCursor(this.storage) ?? 0;
     return 0;
+  }
+
+  /** The number of the owner's latest run. 0 in saves from before runs were numbered. */
+  private readRunId(): number {
+    const key = this.runKey(this.store.owner());
+    if (!key) return this.runId;
+    const id = Number(this.take(`${key}-id`));
+    return Number.isSafeInteger(id) && id > 0 ? id : 0;
   }
 
   private writeRun(next: number): void {
     this.next = clampNext(next);
-    const owner = this.store.owner();
-    if (owner.kind === 'pending') this.pendingRunMoved = true;
-    const key = this.runKey(owner);
-    if (!key) return;
-    this.memoryRuns.set(key, this.next);
+    const key = this.runKey(this.store.owner());
+    if (key) this.put(key, this.next);
+    else this.pendingRunMoved = true;
+  }
+
+  /** A saved value, or null when there is none (0 when it is corrupt or blocked: start at fight 1). */
+  private take(key: string): unknown {
+    const held = this.memoryRuns.get(key);
+    if (held !== undefined) return held;
     try {
-      if (!this.storage) return;
-      this.storage.setItem(key, JSON.stringify(this.next));
+      const raw = this.storage?.getItem(key) ?? null;
+      return raw === null ? null : (JSON.parse(raw) as unknown);
+    } catch {
+      return 0;
+    }
+  }
+
+  private put(key: string, value: number): void {
+    try {
+      if (!this.storage) throw new Error('no storage');
+      this.storage.setItem(key, JSON.stringify(value));
+      this.memoryRuns.delete(key);
     } catch {
       // Private mode or blocked storage: the run lasts for this session only.
+      this.memoryRuns.set(key, value);
     }
   }
 }

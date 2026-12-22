@@ -3,6 +3,8 @@
  * hub progress store: spells, skins and clears keep their own forward-only merge.
  *
  * Flags only move forward. An unsaved win (god mode, or a run that used it) grants nothing.
+ * Another open tab may have moved them since this one read them, so every write merges with the
+ * stored copy first (`mergeStory`), and a `storage` event merges the other tab's flags in.
  */
 import type { StoryBossId } from './story';
 import { CONNECT_SIGNAL, REMOTE_LADDER } from './story';
@@ -149,6 +151,37 @@ export function normalizeStory(raw: unknown): StorySave {
   };
 }
 
+const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+const either = <T extends object>(a: T, b: T): T =>
+  Object.fromEntries((Object.keys(a) as (keyof T)[]).map((k) => {
+    const x = a[k];
+    const y = b[k];
+    return [k, typeof x === 'number' ? Math.max(x, y as number) : x || y];
+  })) as T;
+
+/** Two copies of the story, each flag at the furthest either has reached. */
+export function mergeStory(a: StorySave, b: StorySave): StorySave {
+  const paidInFull = a.paidInFull || b.paidInFull;
+  return {
+    channelChangedSeen: a.channelChangedSeen || b.channelChangedSeen,
+    gauntletStoryActive: a.gauntletStoryActive || b.gauntletStoryActive,
+    paidInFull,
+    // The one flag that goes back down: buying closes the shop.
+    shopWaiting: !paidInFull && (a.shopWaiting || b.shopWaiting),
+    endingSeen: a.endingSeen || b.endingSeen,
+    remote: Math.max(a.remote, b.remote),
+    voiceTrenchRecognized: a.voiceTrenchRecognized || b.voiceTrenchRecognized,
+    refused: either(a.refused, b.refused),
+    items: either(a.items, b.items),
+    seenPitch: union(a.seenPitch, b.seenPitch),
+    seenConnect: union(a.seenConnect, b.seenConnect),
+    seenSide: union(a.seenSide, b.seenSide),
+    pauseRemoteSeen: a.pauseRemoteSeen || b.pauseRemoteSeen,
+    quickCadenceSeen: a.quickCadenceSeen || b.quickCadenceSeen,
+    skinQuips: union(a.skinQuips, b.skinQuips),
+  };
+}
+
 function defaultStorage(): Store | null {
   try {
     return globalThis.localStorage ?? null;
@@ -159,8 +192,16 @@ function defaultStorage(): Store | null {
 
 export class StoryState {
   private save: StorySave;
-  constructor(private readonly storage: Store | null = defaultStorage(), private readonly key = STORY_STORAGE_KEY) {
+  private readonly storage: Store | null;
+  constructor(storage?: Store | null, private readonly key = STORY_STORAGE_KEY) {
+    this.storage = storage === undefined ? defaultStorage() : storage;
     this.save = this.read();
+    // The browser's own copy: follow the other tabs, so a scene one of them played does not play again.
+    if (storage === undefined && typeof window !== 'undefined') {
+      window.addEventListener('storage', (e) => {
+        if (this.watches(e.key)) this.refresh();
+      });
+    }
   }
 
   get data(): StorySave {
@@ -177,8 +218,19 @@ export class StoryState {
     }
   }
 
+  /** Another tab saved the story: merge it in. */
+  refresh(): void {
+    this.save = mergeStory(this.read(), this.save);
+  }
+
+  /** True when a `storage` event with this key changes the story. */
+  watches(key: string | null): boolean {
+    return key === this.key;
+  }
+
   private write(): void {
     if (!this.storage) return;
+    this.refresh();
     try {
       this.storage.setItem(this.key, JSON.stringify(this.save));
     } catch {
