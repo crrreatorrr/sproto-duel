@@ -281,6 +281,10 @@ export function registerMuzzleScenarios(qa: QAHarness, game: Game): void {
         c.step(S.ultimate.castTime + DT * 2);
         c.expect(w.visual.muzzleFlare(hand) > 0.5 && w.visual.muzzleFlare(mouth) > 0.5, `stage ${stage + 1}: Ultimate flares hand ${w.visual.muzzleFlare(hand).toFixed(2)} mouth ${w.visual.muzzleFlare(mouth).toFixed(2)}`);
         notes.push(`s${stage + 1} ok`);
+        // Nothing left in flight, so Tinubu's hellfire look is freed on restore: a look with a live
+        // shot is kept until the next boss is dressed, and in Nightly's shard 1/4 that was
+        // muzzles.fx_pooled, which counted its two meshes going.
+        game.spells.clear();
       });
     }
     c.expect(game.spells.muzzleFx.counts.hand > 0 && game.spells.muzzleFx.counts.mouth > 0, 'no hand or mouth effects played');
