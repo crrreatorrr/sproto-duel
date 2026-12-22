@@ -60,7 +60,7 @@ game was opened on its own. Full Screen uses the browser Fullscreen API (hidden 
 has none); Esc in full screen only leaves full screen, and the next Esc backs out or pauses as usual.
 A tall menu scrolls inside itself, never the page.
 
-**Controller Settings** shows every action's keys (a main and an alternate key) and controller
+**Controls** (Settings, Controls, Key & button bindings) shows every action's keys (a main and an alternate key) and controller
 button, and remaps them: pick a slot, then press the new key or button (Esc or B cancels, Backspace
 clears an alternate key). A key or button another action already uses swaps with it; Esc, N, 9, F9,
 Enter and Tab keep their fixed jobs. It also has vibration, the left-stick dead zone and **Reset to
@@ -77,12 +77,12 @@ lists the local seat reads, so the sim, replays and online play only ever see th
 | Mouse | Look and aim (click the game to capture the mouse) |
 | Shift | Sprint (drains mana; runs dry, then needs to recover) |
 | Space / F | Jump: hop the Ultimate's shockwave (feet clear at the wavefront) or onto crumbled pillar stumps. Cast freely in the air; no rolling until you land |
-| C | Dodge roll, with brief invulnerability (1.2 s cooldown; a press up to 0.3 s early still rolls) |
+| C | Dodge roll, with brief invulnerability (1.2 s cooldown; a press up to 0.15 s early still rolls) |
 | Left click / 1 | **Bolt**: fast, cheap, no cooldown, hold to fire (see Mana below) |
 | Right click / 2 | **Blast**: slow big orb, area damage, 3 s cooldown |
 | Q / 3 | **Shield**: blocks for 0.8 s. Raise it in the last 0.2 s before a hit to reflect the spell back, faster and stronger |
 | E / 4 | **Stun**: beam that freezes the target for 1 s, 8 s cooldown. A stunned wizard takes 50% more damage, and its own hits that land while it is stunned deal 50% more |
-| R / 5 | **Ultimate**: charged by dealing damage. An arena-wide shockwave. Roll through it, hide behind a pillar, or shield to reduce it |
+| R / 5 | **Ultimate**: charged by dealing and taking damage. An arena-wide shockwave. Roll through it, hide behind a pillar, or shield to reduce it |
 | Z X V G T | **Boss spells** once learned: Magic Carpet, Pump It, Vape Cloud, Lock-On, Hellfire Breath (see [Boss spells](#boss-spells)) |
 | Esc / P | Pause |
 | N twice | Send feedback: the game pauses and a small window takes a note and a screenshot (hub accounts only; an online fight keeps running). Also on the pause menu |
@@ -469,7 +469,7 @@ aimed high at Obama can fly over his head. Every boss's hurtbox grows with its s
 
 Every Boss Gauntlet boss you beat teaches you its themed spell **for good**: it's yours in every
 later gauntlet fight and in Quick Duel. Beating a boss again teaches nothing new, New Gauntlet keeps
-them, and Settings → **Forget learned spells** (press twice) wipes them (progress stays). Bosses
+them, and Settings → **Forget learned spells** (it asks first) wipes them (progress stays). Bosses
 never cast these.
 
 | Beat | Spell | Key | Pad | Effect |
@@ -768,11 +768,12 @@ QA_SHARD=0/2 npm run qa:headless # half of the list
 QA_PERF=10 npm run qa:headless   # also print __duel.qa.perf(10) and draw calls first
 ```
 
-In the 2026-12-07 QA run, `pad.menu_navigation` failed every time, alone too (its D-pad path is
-stale since the sigil menu; real pad navigation works), and `campaign.ladder_reference_win_rates`
-(4 samples a boss) and `cinematic.new_form_readable` failed in the full run but pass alone. The
-five failures this section used to list all passed. CI does not run `qa:headless` or
-`scripts/check-game-sim-e2e.mjs`; run them by hand before a release.
+`.github/workflows/nightly.yml` runs `qa:headless` (in four shards) and
+`scripts/check-game-sim-e2e.mjs` every night; pull requests run neither. The scenarios known to fail
+are listed, with the reason, in [scripts/qa-known-failures.json](scripts/qa-known-failures.json).
+They do not turn a run red. A failure that is not listed does, and so does a scenario listed under
+`always` that passes: take it off the list. `sometimes` is for flaky ones, where either result is
+accepted.
 
 Unit tests (`npm test`, vitest) cover the pure parts: intent frames, snapshot codec, net events,
 protocol, the jitter and snapshot buffers, the online session against `FakeArenaServer` (the
