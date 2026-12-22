@@ -12,6 +12,7 @@ import { peekSavedStaff, setLoadoutAccount } from './staff/loadout';
 import { staffModelPath } from './staff/catalog';
 import { useRecovered } from './assets/recover';
 import { setSkinAccount } from './campaign/skins';
+import { setSimVersion } from './sim-core/version';
 import { showCrashPanel } from './ui/CrashPanel';
 import { showHubNotice } from './ui/HubNotice';
 
@@ -20,6 +21,9 @@ crashGuard.install(window, document);
 crashGuard.onFatal((report) => showCrashPanel(report));
 // The entry chunk and its static imports loaded: index.html's inline boot guard steps aside.
 (window as { sprotoBootGuard?: { done(): void } }).sprotoBootGuard?.done();
+
+// Fight logs name the server sim built from this source.
+setSimVersion(__DUEL_SIM_VERSION__);
 
 async function boot() {
   const container = document.getElementById('game')!;

@@ -130,8 +130,21 @@ function buildId(): string {
   return `${version}+${commit || 'dev'}`;
 }
 
+/**
+ * Version of the server sim built from the same source, for the fight logs. The production build
+ * passes the one it has just built; elsewhere it is read from the committed bundle, which CI keeps
+ * equal to a fresh build (npm run check:server-sim).
+ */
+export function duelSimVersion(): string {
+  const fresh = (process.env.DUEL_SIM_VERSION ?? '').trim();
+  if (fresh) return fresh;
+  const file = path.join(ROOT, 'dist', 'duel-sim.server.js');
+  const head = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').slice(0, 80) : '';
+  return /^var DUEL_SIM_VERSION = '([0-9a-f]{16})';/.exec(head)?.[1] ?? 'dev';
+}
+
 export default defineConfig(({ mode }) => ({
-  define: { __BUILD_ID__: JSON.stringify(buildId()) },
+  define: { __BUILD_ID__: JSON.stringify(buildId()), __DUEL_SIM_VERSION__: JSON.stringify(duelSimVersion()) },
   base: resolveBase(mode),
   plugins: [assetIndex(), pruneArchivedAssets(), slimSoundManifest()],
   build: {

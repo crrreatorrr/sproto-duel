@@ -15,6 +15,8 @@ interface ImportMetaEnv {
 
 /** `<package version>+<short commit>` (vite.config.ts `buildId`). */
 declare const __BUILD_ID__: string;
+/** Version of the server sim built from the same source (vite.config.ts), or 'dev' without a bundle. */
+declare const __DUEL_SIM_VERSION__: string;
 
 declare module 'virtual:asset-index' {
   const files: string[];
