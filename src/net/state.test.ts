@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSnapshot, encodeSnapshot, SnapshotVersionError, type ProjectileState, type Snapshot, type WizardState } from './state';
+import { decodeSnapshot, encodeSnapshot, SnapshotRangeError, SnapshotVersionError, type ProjectileState, type Snapshot, type WizardState } from './state';
 
 function wizard(i: number): WizardState {
   return {
@@ -79,5 +79,19 @@ describe('snapshot codec', () => {
     const back = decodeSnapshot(enc);
     expect(back.projectiles).toHaveLength(30);
     expect(back.wizards).toHaveLength(2);
+  });
+
+  it('refuses a snapshot with a number no honest host sends, whatever field it is in', () => {
+    // Every number of a snapshot in turn, as JSON delivers it (1e999 parses to Infinity).
+    const json = JSON.stringify(encodeSnapshot({ ...typical(), tick: 123450, ack: 123440 }));
+    const at = [...json.matchAll(/-?\d+(\.\d+)?/g)].map((m) => [m.index, m[0].length]).slice(1); // [0] is the version
+    expect(at.length).toBeGreaterThan(300);
+    for (const huge of ['1e12', '-1e12', '1e30', '1e999']) {
+      for (const [from, len] of at) {
+        const bad = json.slice(0, from) + huge + json.slice(from + len);
+        expect(() => decodeSnapshot(JSON.parse(bad)), `${huge} at ${from}`).toThrow(SnapshotRangeError);
+      }
+    }
+    expect(decodeSnapshot(JSON.parse(json)).wizards).toHaveLength(2);
   });
 });

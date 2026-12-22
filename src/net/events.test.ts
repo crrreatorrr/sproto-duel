@@ -63,4 +63,30 @@ describe('net events', () => {
     player.play(b2); // late: already past it
     expect(seen).toEqual(['roundIntro:1', 'countdown:3', 'countdown:1', 'roundStart:1']);
   });
+
+  it('drops events without the wizard their handlers use, or with numbers out of range', () => {
+    const id = (n: (typeof NET_EVENT_NAMES)[number]) => NET_EVENT_NAMES.indexOf(n);
+    expect(decodeEvent([id('damage'), -1, 0, 5, [0, 0, 0], 'bolt'], world)).toBeNull();
+    expect(decodeEvent([id('damage'), 1, -1, 5, [0, 0, 0], 'bolt'], world)?.payload.source).toBeNull();
+    expect(decodeEvent([id('ko'), 0, -1], world)?.payload).toEqual({ loser: wizards[0], winner: null });
+    expect(decodeEvent([id('ko'), -1, 0], world)).toBeNull();
+    // The landing dust loops once per unit of speed.
+    expect(decodeEvent([id('land'), 0, [0, 0, 0], 1e12], world)).toBeNull();
+    expect(decodeEvent([id('land'), 0, [0, 0, 1e12], 3], world)).toBeNull();
+    expect(decodeEvent([id('land'), 0, [0, 0, 120], 3], world)?.payload.speed).toBe(3);
+  });
+
+  it('one forged event number does not mute the rest of the match', () => {
+    const seen: number[] = [];
+    const player = new EventPlayer(world, (_, p) => seen.push(p.value as number));
+    const batch = (first: unknown, value: number) => [first, [NET_EVENT_NAMES.indexOf('countdown'), value]];
+    player.play(batch(0, 0));
+    player.play(batch(1e15, 99));
+    for (let i = 1; i < 20; i++) player.play(batch(i, i));
+    expect(seen.slice(-14)).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    for (const bad of [1e300, -5, 0.5]) player.play(batch(bad, 77));
+    player.play(batch(20, 20));
+    expect(seen.at(-1)).toBe(20);
+    expect(seen).not.toContain(77);
+  });
 });

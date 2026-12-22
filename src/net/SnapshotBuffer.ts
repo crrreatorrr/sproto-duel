@@ -39,6 +39,11 @@ const TAU = Math.PI * 2;
 /** Snapshots after a resync whose offsets are taken as they come (see `settle`), and the window. */
 const SETTLE = 10;
 const SETTLE_WINDOW = 3;
+/**
+ * This many snapshots in a row that are older than the newest one held, yet each newer than the
+ * last: the newest one's tick was wrong (the socket keeps order, so an honest host never does this).
+ */
+const STALE_RUN = 10;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 function lerpAngle(a: number, b: number, t: number): number {
   let d = (b - a) % TAU;
@@ -56,6 +61,9 @@ export class SnapshotBuffer {
   private lateMin = Infinity;
   /** Times the offset jumped to a new latency (tests, the debug HUD). */
   resyncs = 0;
+  /** Consecutive snapshots refused as old while advancing among themselves, and the last one's tick. */
+  private staleRun = 0;
+  private staleTick = -Infinity;
   /**
    * After a resync: the offsets of the last few snapshots, the estimate being their least until
    * SETTLE snapshots are in. A packet already on its way before the outage (on the old, faster
@@ -73,10 +81,21 @@ export class SnapshotBuffer {
     return this.snaps.length;
   }
 
-  /** Add a snapshot that arrived at `arrivalMs` (local clock). Older-than-newest ones are ignored. */
+  /**
+   * Add a snapshot that arrived at `arrivalMs` (local clock). Older-than-newest ones are ignored,
+   * unless they keep advancing (STALE_RUN): then one wrong tick got in, and the buffer starts over.
+   */
   push(snap: Snapshot, arrivalMs: number): boolean {
     const n = this.newest;
-    if (n && snap.tick <= n.tick) return false;
+    if (n && snap.tick <= n.tick) {
+      this.staleRun = snap.tick > this.staleTick ? this.staleRun + 1 : 1;
+      this.staleTick = snap.tick;
+      if (this.staleRun < STALE_RUN) return false;
+      this.clear();
+      this.resync();
+    }
+    this.staleRun = 0;
+    this.staleTick = -Infinity;
     const hostMs = snap.tick * this.opts.tickMs;
     const off = arrivalMs - hostMs;
     if (this.settle) {
@@ -175,6 +194,8 @@ export class SnapshotBuffer {
     this.settle = null;
     this.lateRun = 0;
     this.lateMin = Infinity;
+    this.staleRun = 0;
+    this.staleTick = -Infinity;
   }
 }
 
