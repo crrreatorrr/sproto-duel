@@ -81,7 +81,8 @@ const isInt = (x: unknown): x is number => typeof x === 'number' && isFinite(x) 
 export function setupFromLog(log: DuelLog): SimSetup | string {
   if (!log || typeof log !== 'object') return 'log is not an object';
   if (log.schema !== LOG_SCHEMA) return 'unsupported schema';
-  if (!isInt(log.seed)) return 'seed must be an integer';
+  // The sim's generator takes 32 bits: a wider seed would wrap onto another one's match.
+  if (!isInt(log.seed) || log.seed !== (log.seed | 0)) return 'seed must be a 32-bit integer';
   if (!isRulesId(log.rules)) return 'unknown rules';
   if (!isArray(log.staffs) || log.staffs.length !== 2) return 'staffs must list two seats';
   for (let i = 0; i < 2; i++) {
@@ -133,6 +134,8 @@ export function replay(log: DuelLog, opts?: ReplayOptions): ReplayResult {
     }
     const ff = log.forfeit;
     if (ff !== undefined && ff !== null && (!isInt(ff.tick) || ff.tick < 0 || ff.tick > log.ticks || (ff.seat !== 0 && ff.seat !== 1))) return fail('bad forfeit', world);
+    // Only people leave: a CPU rival or boss "forfeiting" would be a free win.
+    if (ff && seats.indexOf(ff.seat) < 0) return fail('a CPU seat cannot forfeit', world);
     const gt = log.godToggles;
     if (gt !== undefined && gt !== null) {
       if (!isArray(gt) || gt.length > MAX_GOD_TOGGLES) return fail('bad godToggles', world);

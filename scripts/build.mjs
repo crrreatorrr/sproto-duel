@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+/**
+ * The production build (`npm run build`, after the typecheck): the client bundle, the check that it
+ * ships no debug code, and the server sim, all in a staging folder that replaces dist/ only once
+ * every step has passed. dist/duel-sim.server.js is tracked in git and `vite build` empties its
+ * output folder, so building straight into dist/ left that file deleted when a later step failed.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { buildBundle } from './build-server-sim.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = path.join(ROOT, 'dist');
+// Ignored by git, vitest and the dev server's watcher (vite.config.ts).
+const STAGE = path.join(ROOT, '.qa-build', `dist-${process.pid}`);
+const OLD = `${STAGE}-old`;
+
+process.chdir(ROOT);
+try {
+  await build({ build: { outDir: STAGE, emptyOutDir: true } });
+  execFileSync(process.execPath, [path.join(ROOT, 'scripts/check-prod-debug.mjs'), STAGE], { stdio: 'inherit' });
+  const { version, text } = await buildBundle();
+  fs.writeFileSync(path.join(STAGE, 'duel-sim.server.js'), text);
+
+  const had = fs.existsSync(DIST);
+  if (had) fs.renameSync(DIST, OLD);
+  try {
+    fs.renameSync(STAGE, DIST);
+  } catch (err) {
+    if (had) fs.renameSync(OLD, DIST);
+    throw err;
+  }
+  console.log(`dist/ built (server sim ${version})`);
+} catch (err) {
+  // A failed check has already said why.
+  if (typeof err?.status !== 'number') console.error(err);
+  console.error('Build failed: dist/ is unchanged.');
+  process.exitCode = 1;
+} finally {
+  for (const dir of [STAGE, OLD]) fs.rmSync(dir, { recursive: true, force: true });
+}

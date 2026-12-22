@@ -1,0 +1,171 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import { GamepadInput, PAD_BUTTONS } from './core/Gamepad';
+import { LockRefusals } from './input/LockRefusals';
+
+/** App's own methods on a stand-in with just the fields they read (building a real App needs WebGL). */
+type Fake = Record<string, unknown>;
+const call = (name: string, self: Fake, ...args: unknown[]) => (App.prototype as unknown as Record<string, (...a: unknown[]) => unknown>)[name].call(self, ...args);
+
+const pad = (index: number) => ({ index, id: 'Xbox', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: PAD_BUTTONS.map(() => ({ pressed: false, touched: false, value: 0 })) });
+let slots: (ReturnType<typeof pad> | null)[] = [];
+let own: PropertyDescriptor | undefined;
+/** Listeners the code under test adds to window / document, removed after each test. */
+let added: [EventTarget, string, EventListener][] = [];
+
+beforeEach(() => {
+  slots = [null, null];
+  own = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => slots });
+  for (const t of [window, document] as EventTarget[]) {
+    const add = t.addEventListener.bind(t);
+    vi.spyOn(t, 'addEventListener').mockImplementation(((type: string, fn: EventListener, o?: boolean) => {
+      added.push([t, type, fn]);
+      add(type, fn, o);
+    }) as typeof t.addEventListener);
+  }
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const [t, type, fn] of added) t.removeEventListener(type, fn);
+  added = [];
+  if (own) Object.defineProperty(navigator, 'getGamepads', own);
+  else delete (navigator as unknown as Fake).getGamepads;
+});
+
+function fakeApp(over: Fake = {}) {
+  const toasts: string[] = [];
+  const canvas = document.createElement('canvas');
+  const app: Fake = {
+    state: 'playing', mode: 'versus', feedbackOpen: false, lockWanted: true, lockRefusals: new LockRefusals(),
+    p2Pad: new GamepadInput(),
+    game: { qaMode: false, simulating: false, onFrame: () => {}, renderer: { canvas }, input: { pad: new GamepadInput(), locked: false, canLock: true, requestLock: vi.fn(), onKeyboardMouse: null } },
+    menus: { visible: false, awaitingClick: false, current: null, root: document.createElement('div'), toast: (t: string) => toasts.push(t), showClickToResume: vi.fn(), showStory: vi.fn(), hide: vi.fn() },
+    tutorial: { skip: vi.fn() }, godCheat: { press: () => false },
+    pause: vi.fn(), relabel: () => {}, bindGamepad: () => {}, tellUnsupportedPad: vi.fn(),
+    showLockHelp(this: Fake) { call('showLockHelp', this); },
+    ...over,
+  };
+  return { app, toasts, game: app.game as Fake & { input: Fake & { pad: GamepadInput; onKeyboardMouse: (() => void) | null } }, menus: app.menus as Record<string, ReturnType<typeof vi.fn>> };
+}
+
+describe('Local Versus: player 2\'s controller', () => {
+  function versus() {
+    const f = fakeApp();
+    call('bindGamepad', f.app);
+    const p2 = f.app.p2Pad as GamepadInput;
+    p2.slot = 1;
+    p2.setDevice('gamepad');
+    slots[1] = pad(1);
+    p2.update(16);
+    p2.endFrame();
+    return { ...f, p2 };
+  }
+  it('unplugged mid-fight: pauses and says whose it is (SD-24)', () => {
+    const { app, toasts, p2 } = versus();
+    expect(app.pause).not.toHaveBeenCalled();
+    slots[1] = null;
+    p2.update(32);
+    expect(app.pause).toHaveBeenCalledTimes(1);
+    expect(toasts).toEqual(['Controller disconnected']);
+  });
+  it('a rematch without it goes back to the join screen (SD-24)', () => {
+    const again = () => {
+      const app = { mode: 'versus', versusDevices: [{ pad: null }, { pad: 1 }], startVersus: vi.fn(), startMatch: vi.fn(), toMenu: vi.fn(), showVersusJoin: vi.fn(), menus: { toast: vi.fn() } };
+      call('restart', app);
+      return [app.startVersus.mock.calls.length, app.showVersusJoin.mock.calls.length];
+    };
+    expect(again()).toEqual([0, 1]);
+    slots[1] = pad(1);
+    expect(again()).toEqual([1, 0]);
+  });
+  it('the mouse takes over the menus, not player 2\'s device (SD-34)', () => {
+    const { game, p2 } = versus();
+    game.input.onKeyboardMouse!();
+    expect([p2.device, p2.menuDevice]).toEqual(['gamepad', 'kbm']);
+  });
+});
+
+describe('Practice: Enter', () => {
+  it('skips the lesson, unless a menu used that Enter (SD-36)', () => {
+    const { app } = fakeApp({ mode: 'practice' });
+    call('bindInput', app);
+    const skip = (app.tutorial as { skip: ReturnType<typeof vi.fn> }).skip;
+    const press = (used: boolean) => {
+      const e = new KeyboardEvent('keydown', { code: 'Enter', cancelable: true });
+      if (used) e.preventDefault();
+      window.dispatchEvent(e);
+    };
+    press(true);
+    expect(skip).not.toHaveBeenCalled();
+    press(false);
+    expect(skip).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mouse capture refused (SD-22)', () => {
+  it('asks for a click once, then explains; without the API it explains at once', () => {
+    const f = fakeApp({ mode: 'quick' });
+    call('bindInput', f.app);
+    const refuse = () => document.dispatchEvent(new Event('pointerlockerror'));
+    refuse();
+    expect(f.menus.showClickToResume).toHaveBeenCalledTimes(1);
+    expect(f.menus.showStory).not.toHaveBeenCalled();
+    refuse();
+    expect(f.menus.showStory).toHaveBeenCalledTimes(1);
+
+    f.app.lockRefusals = new LockRefusals();
+    f.game.input.canLock = false;
+    refuse();
+    expect(f.menus.showStory).toHaveBeenCalledTimes(2);
+    expect(f.menus.showClickToResume).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Forget learned spells (SD-40)', () => {
+  it('a running fight keeps its spells on the HUD too, and the message says so', () => {
+    const forget = (state: string, rewardSpells: boolean) => {
+      const sync = vi.fn(), toast = vi.fn();
+      call('forgetSpells', { state, match: { rules: { rewardSpells } }, campaign: { forgetSpells: vi.fn() }, syncLearned: sync, menus: { toast } });
+      return { synced: sync.mock.calls.length, sub: toast.mock.calls[0][1] as string };
+    };
+    expect(forget('paused', true)).toEqual({ synced: 0, sub: expect.stringContaining('This fight keeps them') });
+    expect(forget('menu', true)).toEqual({ synced: 1, sub: expect.stringContaining('relearn') });
+    expect(forget('paused', false).synced).toBe(1);
+  });
+  it('switching god mode in that fight does not empty them', () => {
+    const game = { player: { learned: new Set(['pump']) }, simLearned: ['pump'], setGodMode: vi.fn(), sim: null };
+    const app = { state: 'paused', match: { rules: { godModeAllowed: true }, decided: false }, campaign: { unlocked: [] }, game, menus: { toast: vi.fn(), syncGodMode: vi.fn(), current: 'pause' }, godUsed: false, syncLearned(this: Fake, b?: unknown) { call('syncLearned', this, b); }, applySkin: vi.fn() };
+    call('setGodMode', app, false);
+    expect([[...game.player.learned], game.simLearned]).toEqual([['pump'], ['pump']]);
+  });
+});
+
+describe('who is online (SD-41)', () => {
+  it('"Checking…" shows only while an answer is due, never beside a failure note', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<div class="menu-panel online"><p class="online-counts"></p></div>';
+    const line = root.querySelector('.online-counts')!;
+    const menus = { root, setOnlineCounts: () => (line.textContent = 'Checking') };
+    const paint = (countsPending: boolean, quiet?: boolean) => {
+      call('paintCounts', { onlineCounts: null, countsPending, menus }, quiet);
+      return line.textContent;
+    };
+    expect(paint(true)).toBe('Checking');
+    expect(paint(true, true)).toBe('');
+    expect(paint(false)).toBe('');
+  });
+});
+
+describe('online rematch offer', () => {
+  it('reaches the results also while Controls is open over them (SD-20)', () => {
+    const offer = (state: string) => {
+      const showRematch = vi.fn();
+      call('paintRematch', { state, onlineSession: { rematchState: { phase: 'open' } }, rematchView: () => ({}), menus: { current: 'controls', showRematch } });
+      return showRematch.mock.calls.length;
+    };
+    expect(offer('results')).toBe(1);
+    expect(offer('menu')).toBe(0);
+  });
+});

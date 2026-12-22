@@ -3,14 +3,17 @@ import type { FeedbackHandle } from '@metaverse/hub-sdk';
 import { App } from './App';
 import { Game } from './core/Game';
 import { Campaign } from './campaign/Campaign';
-import { connectHub } from './hub/link';
+import { connectHub, reloadLinks } from './hub/link';
 import { HUB_GAME_ID } from './hub/config';
 import { hubVisitStarting } from '@metaverse/hub-sdk';
 import { crashGuard } from './core/crash';
+import { events } from './core/events';
 import { peekSavedStaff, setLoadoutAccount } from './staff/loadout';
 import { staffModelPath } from './staff/catalog';
+import { useRecovered } from './assets/recover';
 import { setSkinAccount } from './campaign/skins';
 import { showCrashPanel } from './ui/CrashPanel';
+import { showHubNotice } from './ui/HubNotice';
 
 // Uncaught errors and rejections share the loop's counter; the panel opens once the game pauses.
 crashGuard.install(window, document);
@@ -39,8 +42,11 @@ async function boot() {
   });
 
   // A portal ticket is redeemed while the arena loads. No ticket: standalone, same as before.
-  const hubPromise = connectHub();
-  const game = await Game.create(container, ui);
+  // The wait is bounded (HUB_INIT_TIMEOUT_MS): a hub that hangs leaves this visit standalone.
+  const arena = Game.create(container, ui);
+  const hubPromise = connectHub(undefined, undefined, arena);
+  const game = await arena;
+  loading.textContent = 'Signing in to the hub…';
   const hub = await hubPromise;
   // A live session: the account's own progress, synced with its cloud save. Otherwise this browser's.
   const attached = hub.connected && hub.playerId ? campaign.attach(hub.sdk, hub.playerId) : (campaign.release(), Promise.resolve());
@@ -56,6 +62,28 @@ async function boot() {
   // UI sounds and menu music: fetched now, decoded at the first gesture (audio.unlock).
   app.audio.prefetchBoot();
   game.start();
+  // Boot stopped waiting for the sign-in: say that this visit is not linked, and how to link it.
+  if (hub.late) {
+    const actions = { reload: () => location.reload(), toHub: () => hub.exitHub() };
+    showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions);
+    void hub.late.then((signedIn) => {
+      if (signedIn) showHubNotice('answered', actions);
+    });
+  }
+  // Files that failed to load at boot are placeholders: fetch them again once the menu is up, at
+  // every match, and when the browser is back online.
+  const retryAssets = async () => {
+    const got = await game.assets.retryFailed();
+    if (!got) return;
+    useRecovered(game, got);
+    // The title was drawn without its wizard: build it now.
+    if (got.models.has('wizardPlayer') && app.state === 'menu' && app.menus.current === 'main') app.toMenu();
+  };
+  setTimeout(() => void retryAssets(), 4000);
+  addEventListener('online', () => void retryAssets());
+  events.on('roundIntro', (e) => {
+    if (e.round === 1) void retryAssets();
+  });
   // Install once, on demand if the player opens More before the idle warm-up.
   let feedback: Promise<FeedbackHandle | null> | undefined;
   const loadFeedback = () => feedback ??= import('./hub/feedback')

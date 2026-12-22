@@ -172,26 +172,30 @@ export class LifePacks {
     private readonly stage: () => number,
     assets: AssetLoader,
   ) {
-    const model = assets.instantiate('lifePack');
-    if (model) {
-      this.hasModel = true;
-      // The GLB stands on y = 0: centre it on the spin pivot, and give it a red glow of its own.
-      model.root.position.y = -L.size / 2;
-      model.root.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-        if (m && 'emissive' in m) {
-          const c = m.clone();
-          c.emissive.setHex(RED);
-          c.emissiveIntensity = 0.28 * H.emissive;
-          (o as THREE.Mesh).material = c;
-        }
-      });
-      this.pack.body.add(model.root);
-    } else {
-      this.pack.body.add(buildFlask(L.size / 0.9));
-    }
+    this.pack.body.add(buildFlask(L.size / 0.9));
+    this.useModel(assets);
     scene.add(this.pack.root);
     this.reset();
+  }
+
+  /** Show the real model instead of the code-built flask, once it is loaded (late: assets/recover.ts). */
+  useModel(assets: AssetLoader): void {
+    const model = this.hasModel ? null : assets.instantiate('lifePack');
+    if (!model) return;
+    this.hasModel = true;
+    // The GLB stands on y = 0: centre it on the spin pivot, and give it a red glow of its own.
+    model.root.position.y = -L.size / 2;
+    model.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m && 'emissive' in m) {
+        const c = m.clone();
+        c.emissive.setHex(RED);
+        c.emissiveIntensity = 0.28 * H.emissive;
+        (o as THREE.Mesh).material = c;
+      }
+    });
+    this.pack.body.clear();
+    this.pack.body.add(model.root);
   }
 
   /** A real model (public/assets/models/pickups/life_pack.glb) is used, not the code-built flask. */

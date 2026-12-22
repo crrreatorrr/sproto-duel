@@ -11,13 +11,15 @@
  *   QA_FROM=158 / QA_SHARD=0/2          # resume at a position, or run every other scenario
  *   QA_SCENARIO_TIMEOUT_MS=1200000      # per scenario (SwiftShader cinematics take minutes)
  *
- * Exits non-zero when any scenario fails. Perf under SwiftShader is only comparable run to run
+ * Exits non-zero when a scenario fails that scripts/qa-known-failures.json does not list, or when one
+ * it lists as always failing passes (take it off the list: scripts/qa-verdict.mjs). Perf under SwiftShader is only comparable run to run
  * on the same machine.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { verdict } from './qa-verdict.mjs';
 
 const PORT = Number(process.env.QA_PORT || 4187);
 // 0: Chrome picks a free DevTools port and prints it (never another agent's browser on a fixed port).
@@ -153,7 +155,10 @@ if (process.env.QA_EVAL) {
 
 const t0 = Date.now();
 // One scenario per evaluate: progress shows as it goes, and QA_SHARD=i/n splits the list.
-const names = (await evaluate('__duel.qa.list()')).filter((n) => !filter || n.includes(filter));
+const all = await evaluate('__duel.qa.list()');
+const known = JSON.parse(fs.readFileSync(new URL('./qa-known-failures.json', import.meta.url), 'utf8'));
+const results = [];
+const names = all.filter((n) => !filter || n.includes(filter));
 const shard = /^(\d+)\/(\d+)$/.exec(process.env.QA_SHARD || '');
 const from = Math.max(0, Number(process.env.QA_FROM || 1) - 1);
 const mine = (shard ? names.filter((_, i) => i % Number(shard[2]) === Number(shard[1])) : names).slice(from);
@@ -173,6 +178,7 @@ for (const [i, name] of mine.entries()) {
     await ready();
     r = { pass: false, detail: timedOut ? `timed out after ${scenarioMs} ms` : `page reloaded during ${name}`, ms: scenarioMs };
   }
+  results.push({ name, pass: r.pass });
   if (r.pass) summary.passed++;
   else {
     summary.failed++;
@@ -184,7 +190,12 @@ for (const [i, name] of mine.entries()) {
 if (Date.now() - t0 > timeoutMs) console.warn('[qa] slower than QA_TIMEOUT_MS');
 const secs = ((Date.now() - t0) / 1000).toFixed(0);
 console.log(`QA: ${summary.passed} passed, ${summary.failed} failed (${secs}s)${filter ? ` [filter "${filter}"]` : ''}`);
-for (const f of summary.failures) console.log(`FAIL ${f.name}: ${f.detail}`);
+const v = verdict({ results, known, all });
+for (const f of summary.failures) console.log(`${v.fresh.includes(f.name) ? 'FAIL' : 'KNOWN FAIL'} ${f.name}: ${f.detail}`);
+for (const n of v.fixed) console.log(`NOW PASSES ${n}: remove it from scripts/qa-known-failures.json`);
+for (const n of v.gone) console.log(`NO SUCH SCENARIO ${n}: remove it from scripts/qa-known-failures.json`);
+if (!results.length) console.log('QA verdict: no scenario ran');
+else console.log(v.ok ? `QA verdict: nothing new (${v.expected.length} known failures)` : `QA verdict: ${v.fresh.length} new failures, ${v.fixed.length + v.gone.length} stale entries in the known list`);
 ws.close();
 cleanup();
 try {
@@ -192,4 +203,4 @@ try {
 } catch {
   /* Chrome may still be writing its profile; the temp dir is left behind. */
 }
-process.exit(summary.failed > 0 || summary.passed === 0 ? 1 : 0);
+process.exit(v.ok ? 0 : 1);

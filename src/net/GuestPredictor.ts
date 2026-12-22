@@ -93,6 +93,8 @@ export class GuestPredictor {
   private fightFrame = Infinity;
   /** A snapshot has been applied (before that there is nothing to predict from). */
   private synced = false;
+  /** Our newest recorded frame's tick (-1: none): the host cannot have applied a later one. */
+  private lastFrame = -1;
   /** The last snapshot's ack, and how many frames its reconcile replayed (tests, debug HUD). */
   lastAck = -1;
   lastReplay = 0;
@@ -125,6 +127,7 @@ export class GuestPredictor {
   /** A local frame was sent: remember it and step the prediction by one tick. */
   record(frame: IntentFrame): void {
     this.history.push(frame);
+    this.lastFrame = frame.tick;
     // The host never replays more than maxInputLagTicks behind: keep the buffer bounded.
     const cap = Math.max(this.opts.maxReplay, 1) * 4;
     if (this.history.length > cap) for (const f of this.history.splice(0, this.history.length - cap)) this.jumpsBefore.delete(f.tick);
@@ -139,15 +142,16 @@ export class GuestPredictor {
     const mine = snap.wizards[this.seat];
     if (!mine) return false;
     this.phase = snap.match.phase;
+    const ack = this.lastFrame < 0 ? snap.ack : Math.min(snap.ack, this.lastFrame);
     // The first of our frames the host plays in the fight (the ones before it are locked: no
     // movement, presses dropped). From an intro snapshot: the countdown ends `phaseTime` after it
     // (a whole number of ticks; the wire rounds it to centiseconds), and the host plays frame f at
     // snap.tick + (f - ack). A fight snapshot keeps what the intro said, or, never having seen the
     // intro (a reconnect), takes every frame after its ack as a fight frame. After a round ends
     // everything is locked until the next intro.
-    if (this.phase === 'intro') this.fightFrame = snap.ack + Math.round(sec(snap.match.phaseTime) / DT) + 1;
+    if (this.phase === 'intro') this.fightFrame = ack + Math.round(sec(snap.match.phaseTime) / DT) + 1;
     else if (this.phase === 'fight') {
-      if (this.fightFrame === Infinity) this.fightFrame = snap.ack + 1;
+      if (this.fightFrame === Infinity) this.fightFrame = ack + 1;
     } else this.fightFrame = Infinity;
     const foe = snap.wizards[1 - this.seat];
     if (foe) setBody(this.foe, foe);
@@ -156,11 +160,11 @@ export class GuestPredictor {
     this.synced = true;
     // Frames the host has applied are part of the snapshot's state.
     let drop = 0;
-    while (drop < this.history.length && this.history[drop].tick <= snap.ack) drop++;
+    while (drop < this.history.length && this.history[drop].tick <= ack) drop++;
     if (drop) this.acked.push(...this.history.splice(0, drop));
-    while (this.acked.length && this.acked[0].tick <= snap.ack - BUFFER_TICKS) this.jumpsBefore.delete(this.acked.shift()!.tick);
-    this.rebuffer(snap.ack, mine.jumps);
-    this.lastAck = snap.ack;
+    while (this.acked.length && this.acked[0].tick <= ack - BUFFER_TICKS) this.jumpsBefore.delete(this.acked.shift()!.tick);
+    this.rebuffer(ack, mine.jumps);
+    this.lastAck = ack;
     // Too far ahead of the host (a stall): show its state rather than a long extrapolation.
     if (this.history.length > this.opts.maxReplay) {
       this.overflow += this.history.length - this.opts.maxReplay;

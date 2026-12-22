@@ -107,4 +107,22 @@ describe('SnapshotBuffer clock recovery', () => {
     expect(b.push(snap(200, 100), 200 * TICK + 140)).toBe(true);
     expect(b.renderHostMs(200 * TICK + 140)).toBeCloseTo(200 * TICK - 100, 0);
   });
+
+  it('recovers from one snapshot with a tick far in the future', () => {
+    const b = make();
+    for (let i = 0; i < 10; i++) b.push(snap(i * 2, i), i * 2 * TICK + 40);
+    expect(b.push(snap(5e8, 0), 20 * TICK + 40)).toBe(true);
+    let taken = -1;
+    for (let i = 11; i < 40; i++) if (b.push(snap(i * 2, i), i * 2 * TICK + 40) && taken < 0) taken = i;
+    expect(taken).toBeLessThanOrEqual(20); // a third of a second at 30 Hz
+    expect(b.newest!.tick).toBe(78);
+    expect(b.renderHostMs(78 * TICK + 40)).toBeCloseTo(78 * TICK - 100, 0);
+  });
+
+  it('does not start over for the same old snapshot sent again and again', () => {
+    const b = make();
+    for (let i = 0; i < 10; i++) b.push(snap(i * 2, i), i * 2 * TICK + 40);
+    for (let i = 0; i < 50; i++) expect(b.push(snap(4, 2), 500 + i)).toBe(false);
+    expect(b.newest!.tick).toBe(18);
+  });
 });

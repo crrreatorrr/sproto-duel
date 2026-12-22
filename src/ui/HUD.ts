@@ -441,7 +441,11 @@ export class HUD {
     events.on('castStart', (e) => {
       if (e.spell !== 'ultimate') return;
       this.dim = 1;
-      if (e.wizard === g.player) g.rig.kickBack(1.8);
+      if (e.wizard !== g.player) return;
+      g.rig.kickBack(1.8);
+      // Fired already: "Ultimate Ready" has nothing left to say.
+      const box = this.banner.parentElement!;
+      if (box.classList.contains('ult')) box.classList.remove('show', 'animate');
     });
     events.on('ultReady', (e) => {
       // God mode keeps the Ultimate charged: no banner after every cast.

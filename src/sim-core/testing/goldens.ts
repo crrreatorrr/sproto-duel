@@ -29,6 +29,8 @@ export const GOLDEN_CASES: GoldenCase[] = [
   { name: 'versus-busy-mirror', setup: { seed: 102, rules: 'versus', arena: 'moonlit', staffs: [null, null] }, styles: [BUSY, BUSY], botSeeds: [3, 4] },
   { name: 'online-forfeit-seat1', setup: { seed: 103, rules: 'online', arena: 'moonlit', staffs: [null, null] }, styles: [BUSY, CALM], botSeeds: [5, 6], forfeit: { tick: 3000, seat: 1 } },
   { name: 'online-forfeit-seat0-intro', setup: { seed: 105, rules: 'online', arena: 'moonlit', staffs: [null, null] }, styles: [CALM, BUSY], botSeeds: [9, 10], forfeit: { tick: 60, seat: 0 } },
+  // online-busy-vs-calm again, but the 2-0 winner leaves on the victory pose: still their win.
+  { name: 'online-forfeit-decided', setup: { seed: 101, rules: 'online', arena: 'moonlit', staffs: ['duel_staff_sproto', 'duel_staff_nobu'] }, styles: [BUSY, CALM], botSeeds: [1, 2], forfeit: { tick: 8440, seat: 0 } },
   // Round 1: nobody fights (a draw on time); round 2: a timeout won on health; round 3 a KO.
   { name: 'online-draw-timeout-ko', setup: { seed: 104, rules: 'online', arena: 'moonlit', staffs: [null, null] }, styles: [[DUMMY, CALM, BUSY], [DUMMY, DUMMY, CALM]], botSeeds: [7, 8] },
   { name: 'versus-timeouts', setup: { seed: 106, rules: 'versus', arena: 'moonlit', staffs: [null, null] }, styles: [[CALM], [DUMMY]], botSeeds: [11, 12] },

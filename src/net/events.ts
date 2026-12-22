@@ -6,8 +6,8 @@
  * `EventWorld` functions.
  */
 
-/** Field kinds: w wizard (seat, -1 for none), v vector (cm), n number, s string, b boolean. */
-type Kind = 'w' | 'v' | 'n' | 's' | 'b';
+/** Field kinds: w wizard (seat), o wizard or none (seat, -1 for none), v vector (cm), n number, m small number (metres or m/s), s string, b boolean. */
+type Kind = 'w' | 'o' | 'v' | 'm' | 'n' | 's' | 'b';
 type Schema = readonly (readonly [string, Kind])[];
 
 /**
@@ -18,16 +18,16 @@ export const NET_EVENTS = [
   ['cast', [['wizard', 'w'], ['spell', 's'], ['pos', 'v']]],
   ['castStart', [['wizard', 'w'], ['spell', 's'], ['pos', 'v']]],
   ['skinLaunch', [['wizard', 'w'], ['kind', 's'], ['skin', 's'], ['pos', 'v']]],
-  ['damage', [['target', 'w'], ['source', 'w'], ['amount', 'n'], ['point', 'v'], ['kind', 's']]],
+  ['damage', [['target', 'w'], ['source', 'o'], ['amount', 'n'], ['point', 'v'], ['kind', 's']]],
   ['impact', [['pos', 'v'], ['spell', 's'], ['surface', 's']]],
-  ['explosion', [['pos', 'v'], ['radius', 'n'], ['owner', 'w']]],
+  ['explosion', [['pos', 'v'], ['radius', 'm'], ['owner', 'w']]],
   ['shieldUp', [['wizard', 'w']]],
   ['block', [['wizard', 'w'], ['pos', 'v'], ['perfect', 'b'], ['spell', 's']]],
   ['clash', [['pos', 'v'], ['winner', 's']]],
   ['dodge', [['wizard', 'w']]],
   ['dodgeEvade', [['wizard', 'w'], ['pos', 'v']]],
   ['jump', [['wizard', 'w'], ['pos', 'v']]],
-  ['land', [['wizard', 'w'], ['pos', 'v'], ['speed', 'n']]],
+  ['land', [['wizard', 'w'], ['pos', 'v'], ['speed', 'm']]],
   ['stunned', [['wizard', 'w']]],
   ['burn', [['wizard', 'w']]],
   ['pillarHit', [['pos', 'v']]],
@@ -35,12 +35,12 @@ export const NET_EVENTS = [
   ['ultReady', [['wizard', 'w']]],
   ['ultWave', [['wizard', 'w'], ['pos', 'v']]],
   ['noMana', [['wizard', 'w']]],
-  ['ko', [['loser', 'w'], ['winner', 'w']]],
+  ['ko', [['loser', 'w'], ['winner', 'o']]],
   ['roundIntro', [['round', 'n']]],
   ['countdown', [['value', 'n']]],
   ['roundStart', [['round', 'n']]],
-  ['roundEnd', [['winner', 'w'], ['reason', 's']]],
-  ['matchEnd', [['winner', 'w']]],
+  ['roundEnd', [['winner', 'o'], ['reason', 's']]],
+  ['matchEnd', [['winner', 'o']]],
   ['suddenDeath', []],
   ['callout', [['pos', 'v'], ['text', 's'], ['style', 's']]],
   ['ticketSpawn', [['id', 'n'], ['pos', 'v']]],
@@ -60,6 +60,19 @@ export interface EventWorld<W, V> {
   vec(x: number, y: number, z: number): V;
 }
 
+/**
+ * The largest coordinate (cm) and number believed from the wire: handlers size particle bursts by
+ * them, so a forged one could hang the page.
+ */
+const MAX_CM = 50_000;
+const MAX_NUMBER = 10_000;
+const MAX_SMALL = 100;
+/** Batches in a row that are wholly old yet advancing: the number we wait for was wrong (see SnapshotBuffer). */
+const STALE_RUN = 5;
+/** Furthest an event number may be ahead of the one expected: far more than a reconnect's gap holds. */
+const MAX_GAP = 5000;
+const within = (v: unknown, limit: number): v is number => typeof v === 'number' && Math.abs(v) <= limit;
+
 type Vecish = { x: number; y: number; z: number };
 const cm = (v: number) => Math.round((Number.isFinite(v) ? v : 0) * 100);
 
@@ -72,6 +85,7 @@ export function encodeEvent<W, V>(name: string, payload: Record<string, unknown>
     const v = payload[field];
     switch (kind) {
       case 'w':
+      case 'o':
         out.push(v == null ? -1 : world.seatOf(v as W));
         break;
       case 'v': {
@@ -80,6 +94,7 @@ export function encodeEvent<W, V>(name: string, payload: Record<string, unknown>
         break;
       }
       case 'n':
+      case 'm':
         out.push(typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
         break;
       case 's':
@@ -106,20 +121,22 @@ export function decodeEvent<W, V>(raw: unknown, world: EventWorld<W, V>): { name
     const [field, kind] = schema[i];
     const v = raw[i + 1];
     switch (kind) {
-      case 'w': {
+      case 'w':
+      case 'o': {
         const seat = typeof v === 'number' ? v : -1;
         const w = seat >= 0 ? world.wizardAt(seat) : null;
-        if (seat >= 0 && !w) return null;
+        if (!w && (seat >= 0 || kind === 'w')) return null;
         payload[field] = w;
         break;
       }
       case 'v': {
-        if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number')) return null;
+        if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => within(n, MAX_CM))) return null;
         payload[field] = world.vec(v[0] / 100, v[1] / 100, v[2] / 100);
         break;
       }
       case 'n':
-        if (typeof v !== 'number') return null;
+      case 'm':
+        if (!within(v, kind === 'm' ? MAX_SMALL : MAX_NUMBER)) return null;
         payload[field] = v;
         break;
       case 's':
@@ -168,6 +185,9 @@ export class EventPlayer<W, V> {
   /** Sequence number of the next event not yet emitted. */
   next = 0;
   malformed = 0;
+  /** Consecutive wholly old batches while they advance, and the last one's first number. */
+  private staleRun = 0;
+  private staleFirst = -1;
 
   constructor(
     private readonly world: EventWorld<W, V>,
@@ -175,8 +195,17 @@ export class EventPlayer<W, V> {
   ) {}
 
   play(batch: unknown): void {
-    if (!Array.isArray(batch) || typeof batch[0] !== 'number') return;
-    const first = batch[0];
+    if (!Array.isArray(batch) || !Number.isSafeInteger(batch[0]) || batch[0] < 0) return;
+    const first: number = batch[0];
+    if (first > this.next + MAX_GAP) return;
+    if (first + batch.length - 1 <= this.next && batch.length > 1) {
+      this.staleRun = first > this.staleFirst ? this.staleRun + 1 : 1;
+      this.staleFirst = first;
+      if (this.staleRun < STALE_RUN) return;
+      this.next = first;
+    }
+    this.staleRun = 0;
+    this.staleFirst = -1;
     for (let i = 1; i < batch.length; i++) {
       const seq = first + i - 1;
       if (seq < this.next) continue;

@@ -56,6 +56,30 @@ export interface ModelTemplate {
   rig: RiggedModel | null;
 }
 
+/**
+ * `cloneSkinned` gives every skinned mesh of a copy its own skeleton, even the parts of one rig
+ * (Obama's and The Midget's stage 3 have three): the same bones posed, and a bone texture uploaded,
+ * once per part. One skeleton per rig is enough. Each mesh keeps its own bind matrix.
+ */
+function shareSkeletons(root: THREE.Object3D): void {
+  const kept: THREE.Skeleton[] = [];
+  root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const own = mesh.skeleton;
+    const same = kept.find((s) => s.bones.length === own.bones.length
+      && s.bones.every((b, i) => b === own.bones[i] && s.boneInverses[i].equals(own.boneInverses[i])));
+    if (same) mesh.skeleton = same;
+    else kept.push(own);
+  });
+}
+
+/** Files that loaded on a retry: their paths, and the manifest models among them. */
+export interface RecoveredAssets {
+  paths: ReadonlySet<string>;
+  models: ReadonlySet<ModelKey>;
+}
+
 /** Which file of a manifest model is used: its rigged variant, its static mesh, or neither (placeholder). */
 export type ModelVariant = 'rigged' | 'static' | 'missing';
 
@@ -97,6 +121,10 @@ export function selectModelSpec(spec: ModelAsset, has: (path: string) => boolean
  *
  * Files are cached by path, so the eager manifest entries and lazy requests (environment themes,
  * `loadModelAsset` / `loadTextureAsset`) share one copy. Only files that exist are fetched.
+ *
+ * A file that exists but failed to load (the network dropped) settles as missing, so the game goes on
+ * with its placeholder, but the failure is not cached: the next request for it, or `retryFailed`
+ * (main.ts, at every match), fetches it again.
  */
 export class AssetLoader {
   private models = new Map<ModelKey, ModelTemplate | null>();
@@ -111,6 +139,11 @@ export class AssetLoader {
   /** Staff props, cached by path. Not fitted: the grip is the origin. */
   private props = new Map<string, Promise<PropTemplate | null>>();
   private readyProps = new Map<string, PropTemplate | null>();
+  /** Files on disk whose last load failed, by path: what loads each one again. */
+  private failed = new Map<string, () => Promise<unknown>>();
+  /** Manifest models that settled without the file they wanted (none, or the static fallback). */
+  private failedModels = new Set<ModelKey>();
+  private retrying: Promise<RecoveredAssets | null> | null = null;
 
   /**
    * Everything the first menu, Quick Duel, Local Versus and online need: every manifest model but
@@ -150,7 +183,16 @@ export class AssetLoader {
   private ensureModel(key: ModelKey): Promise<void> {
     let job = this.modelJobs.get(key);
     if (!job) {
-      job = this.loadModelVariant(MODELS[key] as ModelAsset, key).then((t) => void this.models.set(key, t));
+      const spec = MODELS[key] as ModelAsset;
+      job = this.loadModelVariant(spec, key).then((t) => {
+        // A failed retry keeps what is there.
+        if (t || !this.models.get(key)) this.models.set(key, t);
+        if (!this.failed.has(selectModelSpec(spec).path)) this.failedModels.delete(key);
+        else {
+          this.failedModels.add(key);
+          this.modelJobs.delete(key);
+        }
+      });
       this.modelJobs.set(key, job);
     }
     return job;
@@ -198,6 +240,7 @@ export class AssetLoader {
   /** A fresh copy of a template (geometry and materials are shared with the template). */
   instantiateModel(t: ModelTemplate): ModelInstance {
     const root = t.skinned ? cloneSkinned(t.root) : t.root.clone(true);
+    if (t.skinned) shareSkeletons(root);
     return { root, animations: t.animations, rig: t.rig };
   }
 
@@ -232,7 +275,10 @@ export class AssetLoader {
     let job = this.modelsByPath.get(spec.path);
     if (!job) {
       job = this.fetchModel(spec, name).then((t) => {
-        if (this.modelsByPath.get(spec.path) === job) this.readyModels.set(spec.path, t);
+        if (this.modelsByPath.get(spec.path) === job) {
+          this.readyModels.set(spec.path, t);
+          this.settled(this.modelsByPath, spec.path, t, resolveAsset(spec.path), () => this.loadModelAsset(spec, name));
+        }
         return t;
       });
       this.modelsByPath.set(spec.path, job);
@@ -249,6 +295,7 @@ export class AssetLoader {
     if (!job) {
       job = this.fetchTexture(spec).then((t) => {
         this.readyTextures.set(spec.path, t);
+        this.settled(this.texturesByPath, spec.path, t, resolveImage(spec.path), () => this.loadTextureAsset(spec));
         return t;
       });
       this.texturesByPath.set(spec.path, job);
@@ -278,6 +325,41 @@ export class AssetLoader {
   forgetModel(path: string): void {
     this.modelsByPath.delete(path);
     this.readyModels.delete(path);
+    this.failed.delete(path);
+  }
+
+  /** A load settled: keep it, or forget a failed one so the next request fetches the file again. */
+  private settled(jobs: Map<string, unknown>, path: string, loaded: unknown, url: string | null, again: () => Promise<unknown>): void {
+    if (loaded || !url) {
+      this.failed.delete(path);
+      return;
+    }
+    jobs.delete(path);
+    this.failed.set(path, again);
+  }
+
+  /**
+   * Fetch every file whose load failed once more. Resolves with what arrived (its users then swap
+   * their placeholders, see ./recover.ts), or null when nothing did. One retry at a time, and files in
+   * flight are shared. There is no timer behind it: callers ask on an event (main.ts).
+   */
+  retryFailed(): Promise<RecoveredAssets | null> {
+    if (this.retrying) return this.retrying;
+    if (!this.failed.size) return Promise.resolve(null);
+    this.retrying = (async () => {
+      const paths = [...this.failed.keys()];
+      const keys = [...this.failedModels];
+      await Promise.all([...keys.map((k) => this.ensureModel(k)), ...[...this.failed.values()].map((again) => again())]);
+      const got = paths.filter((p) => !this.failed.has(p));
+      for (const key of Object.keys(TEXTURES) as TextureKey[]) {
+        const path = TEXTURES[key].path;
+        if (got.includes(path)) this.textures.set(key, this.readyTextures.get(path) ?? null);
+      }
+      return got.length ? { paths: new Set(got), models: new Set(keys.filter((k) => !this.failedModels.has(k))) } : null;
+    })().finally(() => {
+      this.retrying = null;
+    });
+    return this.retrying;
   }
 
   /** Load a prop GLB as authored (no height fit, no recentre). Grip-origin staffs depend on that. */
@@ -285,7 +367,10 @@ export class AssetLoader {
     let job = this.props.get(path);
     if (!job) {
       job = this.fetchProp(path).then((t) => {
-        if (this.props.get(path) === job) this.readyProps.set(path, t);
+        if (this.props.get(path) === job) {
+          this.readyProps.set(path, t);
+          this.settled(this.props, path, t, resolveAsset(path), () => this.loadProp(path));
+        }
         return t;
       });
       this.props.set(path, job);

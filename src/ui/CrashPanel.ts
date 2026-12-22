@@ -1,5 +1,8 @@
 import type { CrashReport } from '../core/crash';
 
+/** What three.js throws when the browser gives it no context: graphics, not the connection. */
+const NO_WEBGL = /webgl/i;
+
 /**
  * The small "Something broke" panel shown when the game pauses after repeated errors (Reload), or
  * when boot fails (Retry). Every error string is set as text: a message can carry a server response.
@@ -24,7 +27,9 @@ export function showCrashPanel(
   const note = doc.createElement('p');
   note.className = 'note';
   note.textContent = boot
-    ? 'The arena could not load. Check your connection and try again.'
+    ? NO_WEBGL.test(report.message)
+      ? 'Your browser could not start WebGL 2, which draws the arena. Turn on hardware acceleration in its settings, update it, or try another browser.'
+      : 'The arena could not load. Check your connection and try again.'
     : 'The duel hit an error and paused. Reload to keep playing.';
   const detail = doc.createElement('details');
   const summary = doc.createElement('summary');

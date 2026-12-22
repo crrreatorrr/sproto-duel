@@ -12,7 +12,7 @@ import {
 import { InputDigest } from './inputProof';
 import { RemoteInputBuffer } from './RemoteInputBuffer';
 import { SnapshotBuffer } from './SnapshotBuffer';
-import { decodeSnapshot, SnapshotVersionError, type EncodedSnapshot, type Snapshot } from './state';
+import { decodeSnapshot, SnapshotRangeError, SnapshotVersionError, type EncodedSnapshot, type Snapshot } from './state';
 import type { NetTransport, Scheduler, Unsubscribe } from './transport';
 
 export type SessionState = 'idle' | 'connecting' | 'searching' | 'hosting-room' | 'joining-room' | 'accepting' | 'starting' | 'playing' | 'rematch' | 'ended';
@@ -321,7 +321,7 @@ export class OnlineSession {
         try {
           snap = decodeSnapshot(parseJson(data) as EncodedSnapshot);
         } catch (err) {
-          if (err instanceof SnapshotVersionError) this.badSnapshots++;
+          if (err instanceof SnapshotVersionError || err instanceof SnapshotRangeError) this.badSnapshots++;
           return;
         }
         if (this.snapshots.push(snap, now)) this.emit('snapshot', snap);

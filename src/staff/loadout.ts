@@ -85,7 +85,12 @@ function fresh(): Save {
   };
 }
 
+/** Saves that could not be written (storage blocked or full), by key: they last for this session. */
+const sessionSaves = new Map<string, Save>();
+
 function read(): Save {
+  const held = sessionSaves.get(storageKey());
+  if (held) return held;
   try {
     const raw = localStorage.getItem(storageKey()) ?? (account ? localStorage.getItem(LOADOUT_STORAGE_KEY) : null);
     if (!raw) return fresh();
@@ -107,8 +112,10 @@ function read(): Save {
 function write(save: Save): void {
   try {
     localStorage.setItem(storageKey(), JSON.stringify(save));
+    sessionSaves.delete(storageKey());
   } catch {
     // Private mode and full disks: the rack still works for this session.
+    sessionSaves.set(storageKey(), save);
   }
 }
 

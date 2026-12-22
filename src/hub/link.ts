@@ -61,6 +61,11 @@ export class HubLink {
   balance: number | null = null;
   ticketsCapLeft: number | null = null;
   error: string | null = null;
+  /**
+   * Set when boot stopped waiting for the sign-in (`connectHub`): resolves true if the hub answers
+   * after all, false if it refuses. This visit stays standalone either way (see `reloadLinks`).
+   */
+  late: Promise<boolean> | null = null;
 
   constructor(private readonly api: HubSdk = createBrowserSdk()) {}
 
@@ -379,22 +384,38 @@ function stillQueued(err: unknown): boolean {
 
 /**
  * How long boot waits for the hub's init (portal ticket or cached session). Since SDK 0.12.0 each
- * request gives up on its own after 15 s (`requestTimeoutMs`), but init can make several in a row
- * (redeem, profile, the outbox), so a hung hub could still hold the loading screen 30 s or more.
- * This keeps boot's wait at 15 s in all; past it the visit plays standalone.
+ * request gives up on its own after 15 s (`requestTimeoutMs`), and init can make several in a row
+ * (redeem, profile, the outbox), so a hung hub could hold the loading screen 30 s or more. Past
+ * this the visit plays standalone and says so (main.ts). It is not attached when the answer comes
+ * later: by then the player may have won something on this browser's own copy, and what was won
+ * there must not move into the account. The late session is kept by the SDK, so a reload links it.
  */
-export const HUB_INIT_TIMEOUT_MS = 15_000;
+export const HUB_INIT_TIMEOUT_MS = 6_000;
 
-/** Redeem a portal ticket when the fragment has one, or resume a cached session. Never throws. */
-export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS): Promise<HubLink> {
+/** `HubStatus.error` after that wait (the exchange window shows it). */
+export const HUB_TIMEOUT_TEXT = 'Hub sign-in timeout: this visit is not linked.';
+
+/** A hub session is saved in this tab, so reloading the page resumes it (a used portal ticket is gone). */
+export const reloadLinks = (): boolean => hubSessionPresent();
+
+/**
+ * Redeem a portal ticket when the fragment has one, or resume a cached session. Never throws.
+ * `busy`: what boot is loading anyway. The wait never ends before it does (it would save nothing).
+ */
+export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS, busy: Promise<unknown> = Promise.resolve()): Promise<HubLink> {
   const sdk = api ?? createBrowserSdk();
   const link = new HubLink(sdk);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('hub init timeout')), timeoutMs);
+      const giveUp = () => {
+        link.late = init.then(hubSessionPresent, () => false);
+        reject(new Error(HUB_TIMEOUT_TEXT));
+      };
+      timer = setTimeout(() => void busy.then(giveUp, giveUp), timeoutMs);
     });
-    const profile = await Promise.race([sdk.init(HUB_GAME_ID), late]);
+    const init = sdk.init(HUB_GAME_ID);
+    const profile = await Promise.race([init, late]);
     // A standalone profile is not a hub visit. Only a saved session is.
     link.attach(hubSessionPresent() ? profile : null);
   } catch (err) {

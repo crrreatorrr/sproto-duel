@@ -34,6 +34,9 @@ export function setSkinAccount(playerId: string | null): void {
 
 const storageKey = () => (account ? `${SKIN_STORAGE_KEY}@${account}` : SKIN_STORAGE_KEY);
 
+/** Choices that could not be written (storage blocked or full), by key: they last for this session. */
+const sessionChoice = new Map<string, string>();
+
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 export const SKINS: readonly SkinDef[] = [
@@ -56,6 +59,8 @@ export function skinScale(skin: SkinDef): number {
 
 /** The saved choice (it may since have become locked: App falls back to Sproto). */
 export function getSelectedSkin(): string {
+  const held = sessionChoice.get(storageKey());
+  if (held) return held;
   try {
     const id = localStorage.getItem(storageKey()) ?? (account ? localStorage.getItem(SKIN_STORAGE_KEY) : null);
     if (id && skinDef(id)) return id;
@@ -69,8 +74,10 @@ export function setSelectedSkin(id: string): boolean {
   if (!skinDef(id)) return false;
   try {
     localStorage.setItem(storageKey(), id);
+    sessionChoice.delete(storageKey());
   } catch {
-    // Storage blocked: this session only (App keeps the choice applied).
+    // Storage blocked or full: this session only.
+    sessionChoice.set(storageKey(), id);
   }
   return true;
 }

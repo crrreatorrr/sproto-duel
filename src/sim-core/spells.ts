@@ -463,6 +463,7 @@ export class SimSpells {
     if (w.lockedOn) p.seek = this.world.rewards.lockTarget(w);
     w.stats.casts++;
     w.advanceMuzzle();
+    w.sinceAttack = 0; // every attack (not a shield) gives a vape-cloud hider away
     this.world.events.atPos('cast', p.pos, w.index, volley ? 'volley' : 'bolt', p.id);
     return p;
   }
@@ -549,6 +550,7 @@ export class SimSpells {
     w.castPulse = ONE;
     w.stats.casts++;
     w.advanceMuzzle();
+    w.sinceAttack = 0;
     this.world.events.atPos('cast', p.pos, w.index, 'blast', p.id);
   }
 
@@ -580,6 +582,7 @@ export class SimSpells {
     const muzzle = w.muzzleIndex('stun');
     const origin = this.muzzleOrigin(w, 'stun', muzzle, 0, { x: 0, y: 0, z: 0 });
     const dir = this.aimDirection(w, origin, { x: 0, y: 0, z: 0 });
+    w.sinceAttack = 0;
     this.world.events.atPos('cast', origin, w.index, 'stun');
     w.advanceMuzzle();
     this.fireBeam(w, origin, dir, false);
@@ -643,7 +646,7 @@ export class SimSpells {
     if (hitKind === HIT_WIZARD) {
       const target = this.world.wizards[hitIndex];
       const trade = !reflected && this.tradeDue(target);
-      const stuns = !target.evolving;
+      const stuns = !target.evolving && !target.immune;
       // The beam's own hit lands before the stun, so it gets no stunned bonus.
       this.dealDamage(target, caster, STUN_DAMAGE, end, 'stun', null, 0);
       // A same-tick exchange: the target's beam goes off too, its hit also before either stun.
@@ -685,6 +688,7 @@ export class SimSpells {
     w.castPulse = ONE;
     w.stats.casts++;
     this.waves.push({ id: this.nextId++, owner: w, x: w.pos.x, z: w.pos.z, radius: K_0_6, hitWizards: [], hitObstacles: [] });
+    w.sinceAttack = 0;
     this.world.events.push('cast', w.index, 'ultimate', 0, -1, w.pos.x, 0, w.pos.z);
     this.world.events.push('ultWave', w.index, '', 0, -1, w.pos.x, 0, w.pos.z);
   }

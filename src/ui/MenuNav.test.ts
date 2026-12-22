@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../config';
-import { DirRepeat, menuKey } from './MenuNav';
+import { DirRepeat, MenuNav, menuKey } from './MenuNav';
 
 const M = CONFIG.gamepad.menu;
 
@@ -62,5 +63,43 @@ describe('menu keys', () => {
     for (const code of ['KeyW', 'KeyS', 'Space', 'Enter', 'ArrowLeft', 'ArrowRight']) expect(menuKey(code, 'text')).toBeNull();
     expect(menuKey('ArrowUp', 'text')).toBe('up');
     expect(menuKey('ArrowDown', 'text')).toBe('down');
+  });
+});
+
+describe('focus moves', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+  const modes = () => {
+    document.body.innerHTML = '<div id="m"><div class="menu-screen"><button data-mode="a">A</button><button data-mode="b">B</button></div></div>';
+    const [a, b] = [...document.querySelectorAll<HTMLElement>('button')];
+    for (const el of [a, b]) vi.spyOn(el, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    b.scrollIntoView = () => {};
+    const heard = vi.fn();
+    b.addEventListener('focus', heard);
+    a.focus();
+    return { nav: new MenuNav(document.getElementById('m')!), b, heard };
+  };
+  const right = () => new KeyboardEvent('keydown', { code: 'ArrowRight', cancelable: true });
+
+  it('a screen hears one focus event per move', () => {
+    const { nav, b, heard } = modes();
+    nav.key(right());
+    expect(document.activeElement).toBe(b);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+  it('and also while the window lacks focus, when the browser sends none', () => {
+    const { nav, b, heard } = modes();
+    const swallow = (e: Event) => e.stopImmediatePropagation();
+    const real = b.focus.bind(b);
+    b.focus = () => {
+      window.addEventListener('focus', swallow, true);
+      real();
+      window.removeEventListener('focus', swallow, true);
+    };
+    nav.key(right());
+    expect(document.activeElement).toBe(b);
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 });

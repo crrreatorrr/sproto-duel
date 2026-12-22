@@ -143,4 +143,24 @@ describe('loadout per hub account', () => {
     setSessionRelics([]);
     expect(getLoadout().staff).toBe('duel_staff_sproto');
   });
+
+  it('keeps the equipped staff for the session when storage is blocked or full', () => {
+    setSessionRelics(['cones_tip', 'breakwater_coin']);
+    const throws = () => { throw new Error('QuotaExceededError'); };
+    for (const getItem of [throws, () => null]) {
+      vi.stubGlobal('localStorage', { getItem, setItem: throws, removeItem: throws });
+      expect(setSelectedStaff('duel_staff_nobu')).toBe(true);
+      expect(getLoadout().staff).toBe('duel_staff_nobu');
+      expect(setSelectedStaff('duel_staff_alien_ray')).toBe(true);
+      expect(getLoadout().staff).toBe('duel_staff_alien_ray');
+    }
+    // Another owner does not get it, and a saved choice takes over once storage works.
+    setLoadoutAccount('player-d');
+    expect(getLoadout().staff).toBe('duel_staff_sproto');
+    setLoadoutAccount(null);
+    store = installLocalStorage();
+    expect(setSelectedStaff('duel_staff_nobu')).toBe(true);
+    expect(JSON.parse(store.get(LOADOUT_STORAGE_KEY)!).slots.staff).toBe('duel_staff_nobu');
+    expect(getLoadout().staff).toBe('duel_staff_nobu');
+  });
 });

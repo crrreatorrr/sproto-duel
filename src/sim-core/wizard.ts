@@ -199,6 +199,8 @@ const K_0_02 = fx(0.02);
 const K_0_1 = fx(0.1);
 const K_0_55 = fx(0.55);
 const K_0_15 = fx(0.15);
+/** Most movement substeps in one tick: 60 m, the whole arena (play needs a handful). */
+const MAX_SUBSTEPS = 400;
 const K_0_9 = fx(0.9);
 const K_0_2 = fx(0.2);
 const K_WAND_X = fx(-0.34);
@@ -859,7 +861,8 @@ export class SimWizard {
     const startY = p.y;
     // Horizontal: substeps of at most 0.15 m, pushed out of anything solid after each.
     const dist = len2(mx, mz);
-    const steps = max(1, Math.ceil(dist / K_0_15));
+    // Bounded, so an absurd speed from a hostile snapshot cannot hang the guest (SD-01).
+    const steps = clamp(Math.ceil(dist / K_0_15), 1, MAX_SUBSTEPS);
     const at = SCRATCH_AT;
     at.x = p.x;
     at.z = p.z;

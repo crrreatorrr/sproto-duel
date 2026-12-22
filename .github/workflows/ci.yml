@@ -47,7 +47,7 @@ jobs:
       - name: Check assets
         run: npm run check:assets
 
-      # package.json build bundles the game, runs scripts/check-prod-debug.mjs and builds the server sim.
+      # scripts/build.mjs bundles the game, runs scripts/check-prod-debug.mjs and builds the server sim.
       - name: Build
         run: npm run build
 
@@ -90,7 +90,8 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          # One Go version, the module's own (tools/goja-replay/go.mod).
+          go-version-file: tools/goja-replay/go.mod
           cache-dependency-path: tools/goja-replay/go.sum
 
       # The same golden logs replay to the same results and hashes on goja, the engine of the hub's

@@ -987,7 +987,7 @@ export const CONFIG = {
     auraSparkleRate: 22,
     /** The mana boost. */
     boostDuration: 15,
-    /** Max mana multiplier while boosted (100 -> 150). */
+    /** Max mana multiplier while boosted (160 -> 240). */
     maxManaMultiplier: 1.5,
     /** Regen multiplier while boosted. 1 keeps rounds in the 60-90 s target (2 shortened them to ~59 s). */
     regenMultiplier: 1,

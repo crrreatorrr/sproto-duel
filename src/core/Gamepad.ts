@@ -135,8 +135,13 @@ export class GamepadInput {
   rt = 0;
   /** Seconds since the previous poll (0 on the first one). */
   dt = 0;
-  /** True on the frame the pad took over from keyboard + mouse (menus swallow that press). */
+  /** True on the frame the pad (or the menus' use of it) took over from keyboard + mouse (menus swallow that press). */
   justActivated = false;
+  /**
+   * The menus this pad drives are being used with keyboard + mouse (shareMenus), until its next
+   * press. Player 2's pad in Local Versus: the menus have one cursor, but P2's device stays the pad.
+   */
+  private menusOnKbm = false;
   /** Set from Settings. */
   rumbleEnabled: boolean = G.rumble.enabled;
   /**
@@ -174,7 +179,18 @@ export class GamepadInput {
     this.connectionListeners.push(fn);
   }
 
+  /** The device the menus follow: `device`, unless keyboard + mouse took them over (shareMenus). */
+  get menuDevice(): InputDevice {
+    return this.menusOnKbm ? 'kbm' : this.device;
+  }
+
+  /** Keyboard or mouse was used by another player: give the menus their cursor, keep `device`. */
+  shareMenus(): void {
+    this.menusOnKbm = true;
+  }
+
   setDevice(device: InputDevice): void {
+    this.menusOnKbm = false;
     if (device === this.device) return;
     this.device = device;
     for (const fn of this.deviceListeners) fn(device);
@@ -245,7 +261,7 @@ export class GamepadInput {
     shapeStick(ax[0] ?? 0, ax[1] ?? 0, G.deadzone.move, G.curve.move, this.move);
     shapeStick(ax[2] ?? 0, ax[3] ?? 0, G.deadzone.look, G.curve.look, this.look);
 
-    if (this.device !== 'gamepad' && this.activity(pad)) {
+    if (this.menuDevice !== 'gamepad' && this.activity(pad)) {
       this.setDevice('gamepad');
       this.justActivated = true;
     }
@@ -431,6 +447,16 @@ export function connectedPadIndices(): number[] {
   try {
     const pads = navigator.getGamepads?.() ?? [];
     return [...pads].filter((p): p is Gamepad => !!p && p.connected && p.mapping === 'standard').map((p) => p.index);
+  } catch {
+    return [];
+  }
+}
+
+/** Names of the connected pads the game cannot read: the browser has no standard layout for them. */
+export function unsupportedPads(): string[] {
+  try {
+    const pads = navigator.getGamepads?.() ?? [];
+    return [...pads].filter((p): p is Gamepad => !!p && p.connected && p.mapping !== 'standard').map((p) => p.id);
   } catch {
     return [];
   }

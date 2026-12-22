@@ -604,6 +604,7 @@ export function registerCampaignScenarios(qa: QAHarness, game: Game, app: App): 
       try {
         localStorage.removeItem(key);
         localStorage.removeItem(`${key}-run`);
+        localStorage.removeItem(`${key}-run-id`);
       } catch {
         // ignore
       }

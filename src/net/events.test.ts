@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeEvent, encodeEvent, EventPlayer, EventRecorder, NET_EVENT_NAMES, type EventWorld } from './events';
+import { decodeEvent, encodeEvent, EventPlayer, EventRecorder, NET_EVENT_NAMES, NET_EVENTS, type EventWorld } from './events';
 
 interface W { seat: number }
 interface V { x: number; y: number; z: number }
@@ -62,5 +62,47 @@ describe('net events', () => {
     player.play(b3); // b2 lost: skipped
     player.play(b2); // late: already past it
     expect(seen).toEqual(['roundIntro:1', 'countdown:3', 'countdown:1', 'roundStart:1']);
+  });
+
+  it('sends every field of every event, whatever its kind', () => {
+    const sample = { w: wizards[1], o: wizards[0], v: { x: 1, y: 2, z: 3 }, n: 7, m: 9.5, s: 'bolt', b: true } as const;
+    for (const [name, schema] of NET_EVENTS) {
+      const payload = Object.fromEntries(schema.map(([field, kind]) => [field, sample[kind]]));
+      const back = decodeEvent(JSON.parse(JSON.stringify(encodeEvent(name, payload, world))), world);
+      expect(back?.name, name).toBe(name);
+      for (const [field, kind] of schema) if (kind !== 'v') expect(back!.payload[field], `${name}.${field}`).toEqual(sample[kind]);
+    }
+  });
+
+  it('drops events without the wizard their handlers use, or with numbers out of range', () => {
+    const id = (n: (typeof NET_EVENT_NAMES)[number]) => NET_EVENT_NAMES.indexOf(n);
+    expect(decodeEvent([id('damage'), -1, 0, 5, [0, 0, 0], 'bolt'], world)).toBeNull();
+    expect(decodeEvent([id('damage'), 1, -1, 5, [0, 0, 0], 'bolt'], world)?.payload.source).toBeNull();
+    expect(decodeEvent([id('ko'), 0, -1], world)?.payload).toEqual({ loser: wizards[0], winner: null });
+    expect(decodeEvent([id('ko'), -1, 0], world)).toBeNull();
+    // The landing dust loops once per unit of speed.
+    expect(decodeEvent([id('land'), 0, [0, 0, 0], 1e12], world)).toBeNull();
+    expect(decodeEvent([id('land'), 0, [0, 0, 1e12], 3], world)).toBeNull();
+    expect(decodeEvent([id('explosion'), [0, 0, 0], 5000, 0], world)).toBeNull();
+    expect(decodeEvent([id('explosion'), [0, 0, 0], 3, 0], world)?.payload.radius).toBe(3);
+    expect(decodeEvent([id('land'), 0, [0, 0, 120], 3], world)?.payload.speed).toBe(3);
+  });
+
+  it('one forged event number does not mute the rest of the match', () => {
+    const seen: number[] = [];
+    const player = new EventPlayer(world, (_, p) => seen.push(p.value as number));
+    const batch = (first: unknown, value: number) => [first, [NET_EVENT_NAMES.indexOf('countdown'), value]];
+    player.play(batch(0, 0));
+    player.play(batch(1e15, 99));
+    for (let i = 1; i < 20; i++) player.play(batch(i, i));
+    expect(seen).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    for (const bad of [1e300, -5, 0.5]) player.play(batch(bad, 77));
+    player.play(batch(20, 20));
+    expect(seen.at(-1)).toBe(20);
+    expect(seen).not.toContain(77);
+    // A forged number inside the gap allowed: a few batches are lost, then the rest play.
+    player.play(batch(3000, 88));
+    for (let i = 21; i < 40; i++) player.play(batch(i, i));
+    expect(seen.slice(-14)).toEqual(Array.from({ length: 14 }, (_, i) => 26 + i));
   });
 });

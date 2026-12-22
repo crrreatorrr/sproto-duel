@@ -192,6 +192,12 @@ describe('RemoteInputBuffer catch-up', () => {
     expect(b.depth).toBeGreaterThan(500);
   });
 
+  it('plays a guest whose page had been open for an hour: its ticks do not start at 0', () => {
+    const b = buf(), t = 216_000;
+    b.push([frame(t), frame(t + 1), frame(t + 2)]);
+    expect([b.next(), b.next(), b.next()].map((f) => f?.tick)).toEqual([t, t + 1, t + 2]);
+  });
+
   it('the first frames set the window too: a forged frame in the first batch is dropped', () => {
     const b = buf();
     b.push([frame(5e8), frame(10), frame(11), frame(12)]);

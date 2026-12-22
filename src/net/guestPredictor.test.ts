@@ -197,6 +197,20 @@ describe('GuestPredictor', () => {
     expect(p.ready).toBe(false);
     expect(p.pending).toBe(0);
   });
+
+  it('one snapshot acknowledging a frame we never sent does not lock our movement', () => {
+    const p = new GuestPredictor(0, 'moonlit');
+    const frame = (tick: number) => ({ tick, mx: 127, mz: 0, facing: 0, aim: [0, 0, 0] as [number, number, number], held: 0, press: 0 });
+    for (let t = 0; t < 5; t++) p.record(frame(t));
+    const w = wireState(new SimWorld({ seed: 1, rules: 'online', arena: 'moonlit', staffs: [null, null] }).wizards[0]);
+    p.reconcile({
+      v: 1, tick: 5, ack: 5e8, wizards: [w], projectiles: [], arena: { fireRadius: 27.8, pillars: [], tickets: [] },
+      match: { phase: 'fight', round: 1, wins: [0, 0], timer: 60, phaseTime: 0, lastWinnerSeat: -1 },
+    });
+    const x = p.me.pos.x;
+    for (let t = 5; t < 35; t++) p.record(frame(t));
+    expect(p.me.pos.x).toBeGreaterThan(x);
+  });
 });
 
 describe('PredictionSmoother', () => {

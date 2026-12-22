@@ -97,6 +97,62 @@ describe('HubLink', () => {
     }
   });
 
+  it('stops waiting within a few seconds, but not while boot is still loading the arena', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = fakeApi();
+      api.init = vi.fn(() => new Promise<InitResult>(() => {}));
+      let quick: HubLink | null = null, slow: HubLink | null = null;
+      let arenaLoaded = () => {};
+      void connectHub(api).then((l) => { quick = l; });
+      void connectHub(api, undefined, new Promise<void>((r) => { arenaLoaded = r; })).then((l) => { slow = l; });
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(quick).not.toBeNull();
+      expect(slow).toBeNull();
+      arenaLoaded();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(slow).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a sign-in that finishes after the wait leaves this visit standalone and says a reload links it', async () => {
+    vi.useFakeTimers();
+    const session = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => session.get(k) ?? null, setItem: () => {}, removeItem: () => {} });
+    try {
+      const api = fakeApi();
+      let answer = (_: InitResult) => {};
+      api.init = vi.fn(() => new Promise<InitResult>((r) => { answer = r; }));
+      const pending = connectHub(api);
+      await vi.advanceTimersByTimeAsync(7_000);
+      const link = await pending;
+      expect(link.connected).toBe(false);
+      session.set('hub:sproto:session', '{}');
+      answer(profile());
+      await expect(link.late).resolves.toBe(true);
+      expect(link.connected).toBe(false);
+      expect(link.playerId).toBeNull();
+      // Nothing of this visit is reported to the account.
+      await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'sahil', godMode: false, elapsed: 5 });
+      expect(api.reportEvent).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a hub that answers in time is linked, with nothing late', async () => {
+    vi.stubGlobal('sessionStorage', { getItem: () => '{}', setItem: () => {}, removeItem: () => {} });
+    try {
+      const link = await connectHub(fakeApi());
+      expect(link).toMatchObject({ connected: true, playerId: 'player-1', late: null, error: null });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps the player id only while the hub session is live', () => {
     const link = new HubLink(fakeApi());
     link.attach({ playerId: 'p-7', ranked: false, relics: [], effects: {}, ticketsCapLeft: 0, serverTime: 0 });

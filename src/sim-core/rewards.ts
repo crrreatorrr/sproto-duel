@@ -346,7 +346,8 @@ export class SimRewards {
     for (let k = 0; k < this.smokes.length; k++) {
       const s = this.smokes[k];
       const w = ws[s.owner];
-      if (!w.alive || !w.active || w.pos.y > s.height || w.sinceAttack < VAPE_PAUSE) continue;
+      // health <= 0 while alive: a knockout held for the stage checkpoint, as in Shifts.updateSpring.
+      if (!w.alive || w.health <= 0 || !w.active || w.pos.y > s.height || w.sinceAttack < VAPE_PAUSE) continue;
       if (len2(w.pos.x - s.x, w.pos.z - s.z) >= s.r) continue;
       const before = w.health;
       w.health = min(w.maxHealth, w.health + vt(VAPE_HEAL, dt));

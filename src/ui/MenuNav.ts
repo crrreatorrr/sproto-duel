@@ -111,7 +111,7 @@ export class MenuNav {
   /** Call once per rendered frame with the real frame time. */
   update(pad: GamepadInput, dt: number): void {
     pad.update();
-    const active = pad.device === 'gamepad';
+    const active = pad.menuDevice === 'gamepad';
     if (active !== this.active) {
       this.active = active;
       this.root.classList.toggle('pad-nav', active);
@@ -254,8 +254,17 @@ export class MenuNav {
     );
   }
 
+  /**
+   * While the window lacks focus the browser moves activeElement but holds back the `focus` event
+   * until the window is back. Screens select on it (the main menu's modes), so send it then.
+   */
   private focus(el: HTMLElement): void {
+    let told = document.activeElement === el;
+    const heard = () => (told = true);
+    el.addEventListener('focus', heard, { once: true });
     el.focus({ preventScroll: true });
+    el.removeEventListener('focus', heard);
+    if (!told && document.activeElement === el) el.dispatchEvent(new FocusEvent('focus'));
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 

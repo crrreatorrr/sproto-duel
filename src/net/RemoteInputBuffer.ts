@@ -81,9 +81,11 @@ export class RemoteInputBuffer {
   push(frames: readonly IntentFrame[]): void {
     const ahead = this.opts.maxAhead ?? MAX_AHEAD;
     let from = this.playhead ?? (Number.isFinite(this.floor) ? this.floor + 1 : Infinity);
+    // The guest's ticks count from its page load, not from the match: its first batch sets the window.
+    // (A forged lone first tick shuts out only the forger's own later frames.)
     if (from === Infinity) for (const f of frames) if (f.tick >= 0 && f.tick < from) from = f.tick;
     for (const f of frames) {
-      // Guest ticks count up from 0; one far ahead of playback is forged (or garbage).
+      // Guest ticks only count up; one far ahead of playback is forged (or garbage).
       if (f.tick < 0 || f.tick > from + ahead) continue;
       // Played before a keepAck reset (a redundant copy, or one in flight): already applied.
       if (f.tick <= this.floor) continue;

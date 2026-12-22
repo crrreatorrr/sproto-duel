@@ -84,10 +84,18 @@ export function max(a: number, b: number): number {
   return a > b ? a : b;
 }
 
-/** floor(sqrt(n)) for an integer 0 <= n < 2^53, exact on every engine. */
+/** 2^106: from here a root is 2^53 or more, where `r - 1 === r` and the correction below never ends. */
+const ISQRT_BIG = 81129638414606681695789005144064;
+
+/**
+ * floor(sqrt(n)) for an integer 0 <= n < 2^53, exact on every engine. Nothing in play goes above
+ * that, but a hostile snapshot can (GuestPredictor steps what the host sends), so it must return for
+ * any number: huge ones uncorrected, NaN as 0.
+ */
 export function isqrt(n: number): number {
-  if (n <= 0) return 0;
+  if (!(n > 0)) return 0;
   let r = Math.floor(Math.sqrt(n));
+  if (n >= ISQRT_BIG) return r;
   while (r * r > n) r--;
   while ((r + 1) * (r + 1) <= n) r++;
   return r;

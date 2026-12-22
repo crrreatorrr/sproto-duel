@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONFIG } from '../config';
-import { applyLatch, GamepadInput, latchHeld, PAD_BUTTONS, padsHolding, shapeStick, type PadButton } from './Gamepad';
+import { applyLatch, GamepadInput, latchHeld, PAD_BUTTONS, padsHolding, shapeStick, unsupportedPads, type PadButton } from './Gamepad';
 
 const G = CONFIG.gamepad;
 
@@ -264,5 +264,40 @@ describe('default bindings (Sproto controller convention)', () => {
     expect(G.menu.repeatDelay).toBeCloseTo(0.35, 2);
     expect(G.menu.repeatInterval).toBeCloseTo(0.12, 2);
     expect(G.menu.stickThreshold).toBe(0.5);
+  });
+});
+
+describe('menus shared with keyboard + mouse (SD-34)', () => {
+  it('the mouse takes the menus, the pad\'s player keeps the pad, and its next press takes them back', () => {
+    slots[0] = new FakePad(0);
+    const { gp, frame } = rig();
+    const changes: string[] = [];
+    gp.setDevice('gamepad');
+    gp.onDeviceChange((d) => changes.push(d));
+    frame();
+    gp.shareMenus();
+    frame();
+    expect([gp.device, gp.menuDevice]).toEqual(['gamepad', 'kbm']);
+    slots[0].set('a', 1);
+    frame();
+    expect(gp.menuDevice).toBe('gamepad');
+    // The press that took the menus back only wakes them; in the fight it is still a press.
+    expect(gp.justActivated).toBe(true);
+    expect(gp.wasPressed(['a'])).toBe(true);
+    frame();
+    expect(gp.justActivated).toBe(false);
+    expect(changes).toEqual([]);
+  });
+});
+
+describe('unsupported pads (SD-30)', () => {
+  it('lists connected pads without the standard mapping', () => {
+    slots[0] = new FakePad(0);
+    const odd = new FakePad(1, 'Generic USB Joystick');
+    odd.mapping = '';
+    slots[1] = odd;
+    expect(unsupportedPads()).toEqual(['Generic USB Joystick']);
+    odd.connected = false;
+    expect(unsupportedPads()).toEqual([]);
   });
 });
