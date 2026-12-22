@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { events } from '../core/events';
-import { rand } from '../core/math';
+import { rand, simRandom } from '../core/math';
 import type { Effects } from '../fx/Effects';
 import { glowTexture } from '../fx/textures';
 import type { Physics } from '../physics/Physics';
@@ -336,7 +336,7 @@ export class LifePacks {
     for (let i = 0; i < L.spawnAttempts; i++) {
       // Around the player, inside the ring.
       const d = rand(L.playerDistance[0], L.playerDistance[1]);
-      const a = Math.random() * Math.PI * 2;
+      const a = simRandom() * Math.PI * 2;
       const x = pl.x + Math.sin(a) * d, z = pl.z + Math.cos(a) * d;
       if (this.isValidSpot(x, z)) return this.spawnAt(x, z) !== null;
     }

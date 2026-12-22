@@ -3,7 +3,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { CONFIG } from '../config';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { events } from '../core/events';
-import { rand } from '../core/math';
+import { rand, simRandom } from '../core/math';
 import type { Effects } from '../fx/Effects';
 import { glowTexture } from '../fx/textures';
 import { GROUP, rapier, type Physics } from '../physics/Physics';
@@ -333,8 +333,8 @@ export class GoldenTickets {
     const radius = this.arena.fireRadius - T.fireMargin;
     if (radius < 1) return false;
     for (let i = 0; i < T.spawnAttempts; i++) {
-      const r = radius * Math.sqrt(Math.random());
-      const a = Math.random() * Math.PI * 2;
+      const r = radius * Math.sqrt(simRandom());
+      const a = simRandom() * Math.PI * 2;
       const x = Math.sin(a) * r, z = Math.cos(a) * r;
       if (this.isValidSpot(x, z)) return this.spawnAt(x, z) !== null;
     }

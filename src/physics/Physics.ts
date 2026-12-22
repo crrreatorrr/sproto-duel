@@ -99,6 +99,19 @@ export class Physics {
     this.characterController.disableAutostep();
   }
 
+  /**
+   * Build Rapier's search tree afresh from the colliders as they stand (QA). The tree keeps the
+   * history of everything that ever moved, and the order it finds cover in decides the last digits
+   * of a slide along it, so a seeded fight would depend on the fights before it.
+   */
+  rebuildSearchTree(): void {
+    const tree = this.world.broadPhase;
+    tree.raw.free();
+    tree.raw = new (tree.constructor as new () => typeof tree)().raw;
+    this.world.forEachCollider((c) => c.setShape(c.shape)); // marks it changed: the next step adds it
+    this.world.step();
+  }
+
   tagOf(collider: RAPIER.Collider): ColliderTag | undefined {
     return this.tags.get(collider.handle);
   }
@@ -186,6 +199,7 @@ export class Physics {
   resizeWizard(collider: RAPIER.Collider, radius: number, height: number): number {
     collider.setRadius(radius);
     collider.setHalfHeight(capsuleHalfHeight(radius, height));
+    collider.clearShapeCache(); // Rapier keeps the old `shape` otherwise
     return height / 2 + 0.02;
   }
 

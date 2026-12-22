@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { events } from '../core/events';
 import { feel } from '../core/feel';
+import { simRandom } from '../core/math';
 import type { Game } from '../core/Game';
 import type { ArenaShiftDef } from '../campaign/levels';
 import type { Wizard } from '../wizard/Wizard';
@@ -135,7 +136,7 @@ const tmpB = new THREE.Vector3();
 const tmpColor = new THREE.Color();
 const tmpColor2 = new THREE.Color();
 const HEAL = new THREE.Color(0x6dff8f);
-const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const rand = (a: number, b: number) => a + simRandom() * (b - a);
 
 /**
  * Arena shifts: each boss stage changes a Boss Gauntlet arena in the boss's theme (levels.ts
@@ -426,8 +427,8 @@ export class ArenaShifts {
     const g = this.game, arena = g.arena;
     const ring = S.ringRadius[2] - S.ringMargin - radius;
     for (let i = 0; i < S.attempts; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * ring;
+      const a = simRandom() * Math.PI * 2;
+      const d = Math.sqrt(simRandom()) * ring;
       const x = Math.sin(a) * d, z = Math.cos(a) * d;
       if (!this.isOpen(x, z, radius)) continue;
       const mesh = this.meshes.find((m) => !this.features.some((f) => f.mesh === m));

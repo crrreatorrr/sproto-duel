@@ -453,6 +453,7 @@ export class Wizard {
     this.sprintExhausted = false;
     for (const k of REWARD_SPELLS) this.rcd[k] = 0;
     this.endRewardEffects();
+    this.muzzleTurn = this.flyClock = 0;
     this.alive = true;
     this.intent.clear();
     this.syncSolid();

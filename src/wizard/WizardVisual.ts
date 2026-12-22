@@ -644,13 +644,16 @@ export class WizardVisual {
   /**
    * Rigged look: pose each cast clip at its release peak and record where every socketed muzzle is
    * (in the look's feet frame), so projectiles spawn from the animated staff, phone or vape instead
-   * of where the prop sits in the static model.
+   * of where the prop sits in the static model. Measured on its own, without the lean and squash the
+   * body has at this moment, so a look always fires from the same points.
    */
   private measureRelease(model: ModelInstance): void {
     const anim = this.animator;
     if (!anim) return;
     const points = this.slots.map((s) => (s.socket ? { cast: null as THREE.Vector3 | null, castBig: null as THREE.Vector3 | null } : null));
     if (!points.some(Boolean)) return;
+    const parent = model.root.parent;
+    model.root.parent = null;
     for (const clip of ['cast', 'castBig'] as const) {
       if (!anim.poseRelease(clip)) continue;
       model.root.updateMatrixWorld(true);
@@ -660,6 +663,8 @@ export class WizardVisual {
       });
       anim.restorePose();
     }
+    model.root.parent = parent;
+    model.root.updateWorldMatrix(true, true);
     this.slots.forEach((s, i) => (s.release = points[i]));
   }
 
