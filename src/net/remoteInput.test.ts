@@ -192,11 +192,10 @@ describe('RemoteInputBuffer catch-up', () => {
     expect(b.depth).toBeGreaterThan(500);
   });
 
-  it('a forged tick in the very first batch, alone, does not shut out the honest frames', () => {
-    const b = buf();
-    b.push([frame(1e9)]);
-    b.push([frame(0), frame(1), frame(2)]);
-    expect([b.next(), b.next(), b.next()].map((f) => f?.tick)).toEqual([0, 1, 2]);
+  it('plays a guest whose page had been open for an hour: its ticks do not start at 0', () => {
+    const b = buf(), t = 216_000;
+    b.push([frame(t), frame(t + 1), frame(t + 2)]);
+    expect([b.next(), b.next(), b.next()].map((f) => f?.tick)).toEqual([t, t + 1, t + 2]);
   });
 
   it('the first frames set the window too: a forged frame in the first batch is dropped', () => {
