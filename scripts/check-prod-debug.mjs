@@ -1,11 +1,13 @@
 /**
  * Production bundles must not ship the QA harness or the debug global.
  * God mode itself stays (Settings, F9, the "99" cheat).
+ *
+ *   node scripts/check-prod-debug.mjs [folder]   # default dist
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-const dist = path.resolve('dist');
+const dist = path.resolve(process.argv[2] ?? 'dist');
 const banned = ['__duel', 'QAHarness', 'registerSpellScenarios', 'campaignSoak'];
 const hits = [];
 
@@ -23,7 +25,7 @@ function walk(dir) {
 }
 
 if (!fs.existsSync(dist)) {
-  console.error('dist/ is missing. Run the production build first.');
+  console.error(`${dist} is missing. Run the production build first.`);
   process.exit(1);
 }
 walk(dist);

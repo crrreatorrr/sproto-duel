@@ -1,8 +1,9 @@
 # The slow checks that play the real client in Chromium, which ci.yml leaves out (QA DUEL-015):
 # the in-browser harness (`npm run qa:headless`, every scenario under SwiftShader, split in shards)
 # and the game -> server bundle end to end (scripts/check-game-sim-e2e.mjs). Nightly and on demand,
-# so pull requests stay fast. A red run here is a report, not a merge gate: some scenarios are known
-# to fail headless (README, next to `npm run qa:headless`).
+# so pull requests stay fast. A red run here is a report, not a merge gate. The scenarios known to
+# fail are listed in scripts/qa-known-failures.json, so red means something changed: a new failure,
+# or a listed one that passes now.
 name: Nightly
 
 on:
