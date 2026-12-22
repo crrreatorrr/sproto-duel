@@ -166,13 +166,13 @@ html, body {
 }
 .offscreen-arrow.on { opacity: 0.9; }
 
-.banner { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); text-align: center; opacity: 0; white-space: nowrap; }
+.banner { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); text-align: center; opacity: 0; white-space: nowrap; width: max-content; max-width: calc(100vw - 32px); }
 .banner.animate { animation: banner var(--dur, 1.2s) cubic-bezier(0.2, 0.9, 0.2, 1) forwards; }
 .banner-main {
   font-family: var(--display); font-weight: 800; font-size: 76px; letter-spacing: 0.06em; text-transform: uppercase;
   color: #fff; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8), 0 0 40px rgba(140, 170, 255, 0.5);
 }
-.banner-sub { margin-top: 4px; font-size: 20px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-dim); }
+.banner-sub { margin-top: 4px; white-space: normal; text-wrap: balance; font-size: 20px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-dim); }
 .banner.count .banner-main { font-size: 110px; }
 .banner.fight .banner-main { color: #fff3c8; text-shadow: 0 0 40px rgba(255, 190, 90, 0.9), 0 4px 20px #000; }
 .banner.win .banner-main { color: #bfeeff; text-shadow: 0 0 40px rgba(70, 200, 255, 0.9), 0 4px 20px #000; }
@@ -521,7 +521,7 @@ html, body {
 .menu-screen.complete { background: rgba(7, 5, 16, 0.7); backdrop-filter: blur(6px); }
 .menu-panel.complete { width: min(720px, calc(100cqw - 32px)); justify-items: center; text-align: center; }
 .menu-panel.complete .result-title { color: #ffe9b8; text-shadow: 0 0 50px rgba(255, 190, 90, 0.85); }
-.menu-panel.complete > button { width: min(440px, 100%); }
+.menu-panel.complete > .menu-actions { width: min(440px, 100%); }
 .complete-roll { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 6px 0; padding: 0; list-style: none; }
 .complete-roll li { display: grid; justify-items: center; gap: 2px; width: 108px; }
 .complete-roll .boss-portrait.small { width: 84px; margin-bottom: 4px; }
@@ -820,7 +820,8 @@ html, body {
   margin: 2px 0 0; max-width: 46vw; font-size: clamp(11px, 1.5vh, 14px); font-weight: 650; letter-spacing: 0.01em;
   color: #fff6d8; white-space: normal; line-height: 1.25;
 }
-.cine-card.has-line { height: auto; min-height: 9vh; max-width: 78vw; white-space: normal; align-items: flex-end; }
+/* The height stays fixed (the portrait is 100% of it); a longer line grows the text upwards. */
+.cine-card.has-line { max-width: 78vw; white-space: normal; align-items: flex-end; }
 .cine.tier2 .cine-title { font-size: clamp(26px, 6.4vh, 64px); }
 /* Each boss's own card (BossCinematic adds .style-<transformation>). */
 .cine.style-bazaar .cine-title { color: #ffe9a8; text-shadow: 0 0 22px #e8a23a, 0 2px 0 #7a1f2b, 0 0 6px #ffb347; }
@@ -975,8 +976,9 @@ html, body {
 .menu-actions { display: grid; gap: 10px; }
 .menu-actions.row { grid-auto-flow: column; grid-auto-columns: 1fr; }
 .menu-screen.howto .menu-actions, .menu-screen.settings .menu-actions {
-  position: sticky; bottom: 0; z-index: 2; margin-bottom: -24px; padding: 10px 0 18px;
-  background: linear-gradient(to top, rgba(12, 9, 26, 0.96) 62%, rgba(12, 9, 26, 0));
+  /* Down to the window's edge (over the screen's 24px padding) and solid, so no text shows around the button. */
+  position: sticky; bottom: -24px; z-index: 2; margin-bottom: -24px; padding: 18px 0;
+  background: linear-gradient(to top, rgb(12, 9, 26) calc(100% - 18px), rgba(12, 9, 26, 0));
 }
 
 /* Settings: two columns. */
@@ -1051,6 +1053,7 @@ html, body {
   #ui .reveal-desc { font-size: 15px; }
   #ui .menu-panel.reveal { gap: 6px; }
   #ui .complete-roll .boss-portrait.small { width: 64px; }
+  #ui .menu-panel.complete > .menu-actions { grid-auto-flow: column; grid-auto-columns: 1fr; }
   #ui .boss-card-col, #ui .results-col { gap: 8px; }
   #ui .menu-panel.boss-card.duo { gap: 8px 18px; }
   #ui .boss-card.duo .boss-portrait.large { width: clamp(72px, 10cqw, 110px); }
@@ -1173,4 +1176,21 @@ html, body {
   #ui .menus button.bind { padding: 4px; font-size: 13px; }
   #ui .bind-row { min-height: 26px; }
   #ui .controls-panel h2 { font-size: 26px; }
+}
+@container menus (max-height: 480px) {
+  /* The top bar gets its own strip: the centred heading would run under it. */
+  #ui .menu-screen.complete { padding-top: 42px; }
+  #ui .complete .result-title { font-size: 44px; line-height: 1.1; }
+}
+@container menus (max-width: 900px) {
+  /* Two boss spells side by side are wider than the window: they pushed Back past its edge. */
+  #ui .menu-panel.howto .reward-list { grid-template-columns: 1fr; }
+}
+
+/* Reduced motion: nothing loops. Each of these also has a still look that says the same. */
+@media (prefers-reduced-motion: reduce) {
+  .lock-reticle::before, .lock-reticle.on i, .reveal-rays, .boss-ladder li.current, .menus button.bind.capturing,
+  .plate.low .hp-fill, .timer.danger, .slot-ultimate.ready, .stage-pips i.on.evolving, .plate-powers .pw.firing,
+  .mana-buff.ending, .life-packs i.live { animation: none; }
+  .plate.refill .bar.hp::after { display: none; }
 }

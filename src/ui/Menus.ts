@@ -7,6 +7,7 @@ import {
   ACTION_LABELS, DEADZONE_MAX, DEADZONE_MIN, applyControlPrefs, bindKey, bindPad, clearKey, defaultControlPrefs,
   keyLabel, loadControlPrefs, saveControlPrefs, type BindResult, type ControlPrefs, type KeyAction, type PadAction,
 } from '../input/controlPrefs';
+import { moveKeys } from './moveKeys';
 import { fullscreenSupported, isFullscreen, toggleFullscreen } from './fullscreen';
 import { REWARD_SPELLS, REWARD_SPELL_INFO, type RewardSpellId } from '../spells/rewardCatalog';
 import { rewardIcon } from './icons';
@@ -129,8 +130,17 @@ export function sanitizeSettings(saved: unknown, defaults: Settings): Settings {
   return out;
 }
 
+/** The settings as this tab last loaded or saved them: saveSettings writes only what differs from it. */
+let lastSaved: Settings | null = null;
+
 export function loadSettings(): Settings {
-  const defaults: Settings = {
+  const s = readSettings() ?? defaultSettings();
+  lastSaved = { ...s };
+  return s;
+}
+
+function defaultSettings(): Settings {
+  return {
     sensitivity: 1,
     invertY: false,
     master: volumeDefault(CONFIG.audio.master),
@@ -148,6 +158,10 @@ export function loadSettings(): Settings {
     rumble: CONFIG.gamepad.rumble.enabled,
     quickDifficulty: 'easy',
   };
+}
+
+/** The stored settings, checked field by field, or null when there are none (or they are unreadable). */
+function readSettings(): Settings | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -156,17 +170,29 @@ export function loadSettings(): Settings {
       // store (it is progress, kept per hub account); an old value stays in the save untouched for
       // the device copy to read. sanitizeSettings keeps the known keys (and `practiceDone`) only,
       // so `difficulty` is dropped there.
-      return sanitizeSettings(JSON.parse(raw), defaults);
+      return sanitizeSettings(JSON.parse(raw), defaultSettings());
     }
   } catch {
     // Storage unavailable (private mode, blocked): defaults are fine.
   }
-  return defaults;
+  return null;
 }
 
+/**
+ * Save what this tab changed on top of what is stored now. Another tab may have saved since this one
+ * loaded: writing the whole object would undo its changes.
+ */
 export function saveSettings(s: Settings): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    const stored = readSettings();
+    let out = s;
+    if (stored && lastSaved) {
+      const before = lastSaved;
+      const changed = (Object.keys(s) as (keyof Settings)[]).filter((key) => s[key] !== before[key]);
+      out = { ...stored, ...Object.fromEntries(changed.map((key) => [key, s[key]])) };
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(out));
+    lastSaved = { ...s };
   } catch {
     // Not critical.
   }
@@ -399,7 +425,7 @@ const keys = (codes: readonly string[]) => [...new Set(codes.map(keyName))].join
 export function keyboardControls(): [string, string][] {
   const K = CONFIG.controls;
   return [
-    ['W A S D / arrows', 'Move'],
+    [moveKeys(), 'Move'],
     [keys(K.sprint), 'Sprint (drains mana)'],
     [keys(K.jump), 'Jump'],
     [keys(K.dodge), 'Dodge roll (brief invulnerability)'],
@@ -491,6 +517,8 @@ export class Menus {
   private pauseOpen = false;
   /** The spell reveal is on screen: its shimmer loop stops when the screen goes. */
   private revealLive = false;
+  /** The latest results, kept up to date while Controls is open over them, so Back shows the present. */
+  private results: { data: ResultData; rematch: { view: RematchView; h: { yes(): void; no(): void } } | null } | null = null;
   /** Press-to-bind in progress on the controller screen. */
   private capture: { kind: 'key' | 'pad'; action: string; slot: number; btn: HTMLButtonElement } | null = null;
 
@@ -700,6 +728,8 @@ export class Menus {
     this.endReveal();
     this.endCapture();
     this.bossIntro = null;
+    // The Loadout's notices ("Character locked") are about its own buttons: they go with it.
+    if (this.current === 'loadout') this.toastEl.classList.remove('show');
     this.root.innerHTML = `<div class="menu-screen ${cls}">${html}</div>`;
     this.root.classList.add('open');
     // The HUD steps aside behind every menu (pause, its settings...), except the click-to-resume hint.
@@ -738,7 +768,7 @@ export class Menus {
     return `<nav class="sys-bar" aria-label="Game options">
       ${o.main ? '<button type="button" class="sys-btn" data-sys="main">Main Menu</button>' : ''}
       ${o.hub ? '<button type="button" class="sys-btn" data-sys="hub">Hub</button>' : ''}
-      ${o.controls !== false ? '<button type="button" class="sys-btn" data-sys="controls">Controller Settings</button>' : ''}
+      ${o.controls !== false ? '<button type="button" class="sys-btn" data-sys="controls">Controls</button>' : ''}
       ${fs}${extra}</nav>`;
   }
 
@@ -829,7 +859,7 @@ export class Menus {
     const dz = this.controls.moveDeadzone;
     const s = this.mount(`
       <div class="menu-panel controls-panel">
-        <h2>Controller Settings</h2>
+        <h2>Controls</h2>
         <p class="note bind-note" data-bind-note role="status"></p>
         <div class="bind-list">
           <div class="bind-col">${head}${colA}</div>
@@ -919,7 +949,7 @@ export class Menus {
     const slot = Number(btn.dataset.slot) || 0;
     this.capture = { kind, action, slot, btn };
     btn.classList.add('capturing');
-    btn.textContent = kind === 'key' ? 'Press a key' : 'Press a button';
+    btn.textContent = 'Press…';
     const label = ACTION_LABELS[action as KeyAction];
     this.setBindNote(kind === 'key'
       ? `Press a key for ${label}. Esc or ${padGlyph('b', this.padStyle)} cancels${slot ? ', Backspace clears it' : ''}.`
@@ -1282,7 +1312,7 @@ export class Menus {
           <li>A Shield raised in the last instant reflects the spell back, faster and stronger.</li>
           <li>Roll through the Ultimate's wave, or hide behind a pillar. Pillars crumble.</li>
           <li>The ring of fire burns. When time runs low, it closes in.</li>
-          <li>Deal damage to charge your Ultimate. It carries over between rounds.</li>
+          <li>Deal and take damage to charge your Ultimate. It carries over between rounds.</li>
           <li>Boss Gauntlet: one life per boss. Each boss stage has its own health bar; empty it and the boss transforms. Grab the life packs (three per fight).</li>
           <li>New to this? Practice on the main menu teaches mana, Blast, the roll, the Shield and Golden Tickets against a training dummy.</li>
           <li>Checkpoints: fall in a boss's second or third stage and that stage starts over once, with a life pack back. Fall again in the same stage and the fight is lost.</li>
@@ -1329,9 +1359,9 @@ export class Menus {
       Controls: slider('sensitivity', 'Mouse sensitivity') + toggle('invertY', 'Invert mouse Y')
         + slider('padSensitivity', 'Controller sensitivity') + toggle('padInvertY', 'Invert controller Y')
         + slider('aimAssist', 'Aim assist') + toggle('rumble', 'Vibration')
-        + '<button class="sheet-action" data-sys="controls">Controller bindings &amp; dead zone</button>',
+        + '<button class="sheet-action" data-sys="controls">Key &amp; button bindings</button>',
       Display: toggle('bloom', 'Bloom') + toggle('shadows', 'Shadows') + (fullscreenSupported()
-        ? `<button class="sheet-action" data-sys="fullscreen" aria-pressed="${isFullscreen()}">Full screen <span data-fs-state>${isFullscreen() ? 'On' : 'Off'}</span></button>` : ''),
+        ? `<button class="sheet-action" data-sys="fullscreen" aria-pressed="${isFullscreen()}"><span>Full screen: <span data-fs-state>${isFullscreen() ? 'On' : 'Off'}</span></span></button>` : ''),
       Progress: `<div class="setting forget-setting"><span>Boss spells<small>${known} of ${REWARD_SPELLS.length} learned</small></span>
         <button class="ghost small" data-act="forget" ${known ? '' : 'disabled'}>Forget learned spells</button></div>
         <label class="setting toggle"><span>God mode (testing)<small>Resets on reload. Boss progress is not saved.</small></span>
@@ -1395,11 +1425,11 @@ export class Menus {
       return `<p class="pause-stage${st.down ? ' down' : ''}"><span class="stage-pips">${pips}</span>${who}Stage ${st.index + 1} of ${STAGE_COUNT} · ${escapeHtml(st.name)}${st.down ? ' (down)' : ''}</p>`;
     };
     const muted = this.settings.mute;
-    const actions = `<button class="primary sheet-action" data-act="resume" data-autofocus>Resume duel</button>
+    const actions = `<div class="sheet-actions"><button class="primary sheet-action" data-act="resume" data-autofocus>Resume duel</button>
       <button class="sheet-action" data-act="settings">Settings</button><button class="sheet-action" data-act="howto">How to play</button>
-      <button class="sheet-action" data-act="mute" aria-pressed="${muted}">Sound: <span data-mute-state>${muted ? 'Muted' : 'On'}</span></button>
+      <button class="sheet-action" data-act="mute" aria-pressed="${muted}"><span>Sound: <span data-mute-state>${muted ? 'Muted' : 'On'}</span></span></button>
       <button class="sheet-action" data-act="restart">${escapeHtml(restartLabel)}</button>
-      <button class="sheet-action" data-act="quit" data-sys-main>Leave duel</button>`;
+      <button class="sheet-action" data-act="quit" data-sys-main>Leave duel</button></div>`;
     const footer = '<button data-act="return"><kbd>Esc</kbd> Return to duel</button><button data-act="more">More</button>';
     const s = this.mount(sheet(mode, `${MODES[mode].name} · Offline`, 'Paused', `<p class="pause-sub">${escapeHtml(subtitle)}</p>`, stages.map(line).join('') + actions, footer), 'pause spell-screen');
     if (!this.pauseOpen) this.h.uiSound('pause');
@@ -1416,7 +1446,7 @@ export class Menus {
     this.on(s, '[data-act="resume"], [data-act="return"]', () => this.h.resume());
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnTo('settings')));
     this.on(s, '[data-act="howto"]', () => this.showHowTo(returnTo('howto')));
-    this.on(s, '[data-act="restart"]', () => this.confirmSheet('Restart duel?', 'Current fight progress will be lost.', escapeHtml(restartLabel), () => this.h.restart(), returnTo('restart')));
+    this.on(s, '[data-act="restart"]', () => this.confirmSheet(`${escapeHtml(restartLabel)}?`, mode === 'practice' ? 'The lessons start over from the first one.' : 'Current fight progress will be lost.', escapeHtml(restartLabel), () => this.h.restart(), returnTo('restart')));
     this.on(s, '[data-act="quit"]', () => this.showExitConfirm(returnTo('quit'), 'menu'));
     this.on(s, '[data-act="more"]', () => this.showMore(returnTo('more')));
     this.focus('[data-act="resume"]');
@@ -1666,8 +1696,8 @@ export class Menus {
         </ol>
         <p class="note">${info.unsaved === 'god' ? 'God mode was on: this clear is not counted.' : info.unsaved === 'skipped' ? 'Earlier wins used god mode: this clear is not counted.' : info.clears > 1 ? `Gauntlet cleared ${info.clears} times.` : 'First clear. Well duelled.'}</p>
         ${info.story ? `<p class="note">${escapeHtml(info.story)}</p>` : ''}
-        <button class="primary" data-act="again">Run It Again</button>
-        <button class="ghost" data-act="menu" data-sys-main>Main Menu</button>
+        <div class="menu-actions"><button class="primary" data-act="again">Run It Again</button>
+        <button class="ghost" data-act="menu" data-sys-main>Main Menu</button></div>
       </div>`, 'complete');
     this.sysBar(s, { hub: true, reopen: () => this.showCampaignComplete(info, actions) });
     this.on(s, '[data-act="again"]', () => actions.again());
@@ -1700,6 +1730,13 @@ export class Menus {
   }
 
   showResults(r: ResultData): void {
+    this.results = { data: { ...r }, rematch: null };
+    this.mountResults();
+  }
+
+  /** Draw the results from their current state (first time, and again on Back from Controls). */
+  private mountResults(): void {
+    const { data: r, rematch } = this.results!;
     const acc = (x: ResultData['player']) => (x.casts ? `${Math.round((x.hits / x.casts) * 100)}%` : '–');
     const row = (label: string, a: string | number, b: string | number) => `<span>${a}</span><b>${label}</b><span>${b}</span>`;
     const primary = r.primary ?? { label: 'Rematch', action: () => this.h.restart() };
@@ -1728,10 +1765,11 @@ export class Menus {
         ${r.boss ? `<div class="results-col">${head}</div><div class="results-col">${tail}</div>` : `${head}
         ${tail}`}
       </div>`, 'results');
-    this.sysBar(s, { hub: true, reopen: () => this.showResults(r) });
+    this.sysBar(s, { hub: true, reopen: () => this.mountResults() });
     this.on(s, '[data-act="rematch"]', () => primary.action());
     this.on(s, '[data-act="quit"]', () => this.h.quit());
     this.bindStaff(s);
+    if (rematch) this.showRematch(rematch.view, rematch.h);
   }
 
   /** Online Duel: quick match, private room (create or join by code), back. */
@@ -1852,9 +1890,10 @@ export class Menus {
 
   /**
    * Rematch prompt on the results screen. Yes / No replace the results buttons while it is open.
-   * Returns false when the results screen is not up.
+   * Asked while Controls is open over the results, it shows on Back.
    */
   showRematch(view: RematchView, h: { yes(): void; no(): void }): void {
+    if (this.results) this.results.rematch = { view, h };
     const panel = this.screen?.querySelector('.menu-panel.results');
     if (!panel) return;
     let bar = panel.querySelector<HTMLElement>('[data-rematch]');
@@ -1873,6 +1912,7 @@ export class Menus {
   }
 
   setRematch(view: RematchView): void {
+    if (this.results?.rematch) this.results.rematch.view = view;
     const bar = this.screen?.querySelector<HTMLElement>('[data-rematch]');
     if (!bar) return;
     paintRing(bar, view.leftS, view.totalS);
@@ -1936,8 +1976,22 @@ export class Menus {
 
   /** The results screen's line under the title (online: the server's verdict once it arrives). */
   setResultNote(text: string): void {
-    const el = this.screen?.classList.contains('results') ? this.screen.querySelector('.tagline') : null;
-    if (el) el.textContent = text;
+    this.updateResults({ subtitle: text });
+  }
+
+  /**
+   * Correct the open results in place (online: the server's verdict came after they were shown).
+   * Works while Controls is open over them too: Back shows the new values.
+   */
+  updateResults(patch: Partial<Pick<ResultData, 'title' | 'subtitle' | 'victory'>>): void {
+    if (!this.results) return;
+    const data = Object.assign(this.results.data, patch);
+    const panel = this.screen?.querySelector('.menu-panel.results');
+    if (!panel) return;
+    this.setText(panel, '.result-title', data.title);
+    this.setText(panel, '.tagline', data.subtitle);
+    panel.classList.toggle('victory', data.victory);
+    panel.classList.toggle('defeat', !data.victory);
   }
 
   /** Overlay shown when the game needs a click to (re)capture the mouse. */

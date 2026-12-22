@@ -1043,7 +1043,7 @@ export const STORY_QUESTS: readonly StoryQuest[] = [
         "lines": [
           {
             "speaker": "obama",
-            "text": "Pork 2.0 is not a ask. It is a civic duty."
+            "text": "Pork 2.0 is not an ask. It is a civic duty."
           },
           {
             "speaker": "obama",

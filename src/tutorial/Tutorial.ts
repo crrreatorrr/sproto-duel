@@ -10,6 +10,7 @@ import type { Game } from '../core/Game';
 import { padGlyph } from '../core/Gamepad';
 import type { IntentSource } from '../input/IntentSource';
 import { ONE, type SimWorld } from '../sim-core';
+import { moveKeys } from '../ui/moveKeys';
 import { LessonRun, type LessonKeys } from './lessons';
 
 const DT = CONFIG.sim.fixedDt;
@@ -28,7 +29,7 @@ export function lessonKeys(device: 'kbm' | 'gamepad', style: Parameters<typeof p
     return { bolt: padGlyph(b.bolt[0], style), blast: padGlyph(b.blast[0], style), dodge: padGlyph(b.dodge[0], style), shield: padGlyph(b.shield[0], style), move: 'Left stick' };
   }
   const K = CONFIG.controls;
-  return { bolt: 'left click', blast: 'Right click', dodge: keyLabel(K.dodge[0]), shield: keyLabel(K.shield[0]), move: 'W A S D' };
+  return { bolt: 'left click', blast: 'Right click', dodge: keyLabel(K.dodge[0]), shield: keyLabel(K.shield[0]), move: moveKeys(false) };
 }
 
 export class Tutorial {
@@ -97,7 +98,7 @@ export class Tutorial {
       if (f && e.w === 0) f.tickets++;
     });
     this.root.classList.remove('hidden');
-    this.paint(true);
+    this.paint();
   }
 
   /** Stop and hide (the match is over or was left). */
@@ -151,7 +152,7 @@ export class Tutorial {
     }
     if (fighting && run.update(DT, q(p.mana))) this.changed();
     if (this.flash > 0) this.flash -= DT;
-    this.paint(false);
+    this.paint();
   }
 
   private changed(): void {
@@ -165,7 +166,7 @@ export class Tutorial {
       this.result = result;
       return;
     }
-    this.paint(true);
+    this.paint();
   }
 
   /** A ticket a few steps from the player, toward the middle (or wherever nearby the floor is open). */
@@ -193,19 +194,17 @@ export class Tutorial {
     else this.els[key].textContent = value;
   }
 
-  private paint(full: boolean): void {
+  /** `set` skips what has not changed, so a new device or a remapped key shows at once. */
+  private paint(): void {
     const run = this.run;
     const lesson = run?.lesson;
     if (!run || !lesson) return;
-    if (full) {
-      const pad = this.game.input.pad;
-      const keys = lessonKeys(pad.device === 'gamepad' ? 'gamepad' : 'kbm', pad.style);
-      const text = lesson.text(keys);
-      this.set('step', `Practice · ${run.index + 1} / ${run.count}`);
-      this.set('title', lesson.title);
-      this.set('text', text.charAt(0).toUpperCase() + text.slice(1));
-      this.set('hint', pad.device === 'gamepad' ? 'Pause to leave Practice' : 'Enter: skip this step · Esc: pause');
-    }
+    const pad = this.game.input.pad;
+    const text = lesson.text(lessonKeys(pad.device === 'gamepad' ? 'gamepad' : 'kbm', pad.style));
+    this.set('step', `Practice · ${run.index + 1} / ${run.count}`);
+    this.set('title', lesson.title);
+    this.set('text', text.charAt(0).toUpperCase() + text.slice(1));
+    this.set('hint', pad.device === 'gamepad' ? 'Pause to leave Practice' : 'Enter: skip this step · Esc: pause');
     this.set('bar', lesson.progress(run.facts).toFixed(3));
     this.set('status', lesson.status ? lesson.status(run.facts) : '');
     this.root.classList.toggle('flash', this.flash > 0);
