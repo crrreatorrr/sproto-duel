@@ -54,8 +54,6 @@ export interface DeviceFacts {
   coarse: boolean;
   /** Some pointer is precise (mouse, trackpad, stylus). */
   fine: boolean;
-  /** The screen takes touches at all. */
-  touch: boolean;
   /** The screen's shorter side in CSS pixels, whichever way it is held. */
   shortSide: number;
   /** navigator.deviceMemory (GB, at most 8): Chrome only. */
@@ -67,14 +65,17 @@ export interface DeviceFacts {
 /** A phone's screen is under this wide (CSS pixels), even with a stylus or a mouse attached. */
 const PHONE_SHORT_SIDE = 600;
 
+/** A computer's main pointer is a mouse or trackpad. Neither a touch screen nor a small one makes it a phone. */
+const isComputer = (d: DeviceFacts) => !d.coarse;
+
 /**
  * Auto's level: high on a computer, medium on a phone or tablet, low on one that is clearly weak.
  * iPhones report neither memory nor GPU: they get medium, unless the screen is the size of the
  * oldest ones that still run the game.
  */
 export function autoLevel(d: DeviceFacts): GraphicsLevel {
-  const handheld = (d.coarse && !d.fine) || (d.touch && d.shortSide < PHONE_SHORT_SIDE);
-  if (!handheld) return 'high';
+  // A tablet with a trackpad or a mouse is as good as one.
+  if (isComputer(d) || (d.fine && d.shortSide >= PHONE_SHORT_SIDE)) return 'high';
   if (d.shortSide <= 320) return 'low';
   if (d.memory !== undefined && (d.memory <= 2 || (d.memory <= 4 && (d.cores ?? 8) <= 4))) return 'low';
   return 'medium';
@@ -88,7 +89,6 @@ export function deviceFacts(): DeviceFacts {
   return {
     coarse: match('(pointer: coarse)'),
     fine: match('(any-pointer: fine)'),
-    touch: (nav.maxTouchPoints ?? 0) > 0,
     shortSide: s ? Math.min(s.width, s.height) : Infinity,
     memory: nav.deviceMemory,
     cores: nav.hardwareConcurrency,
@@ -104,7 +104,7 @@ export function lowerLevel(level: GraphicsLevel): GraphicsLevel | null {
 export const SLOW = {
   /** Fight time measured before deciding (s). */
   window: 6,
-  /** Skipped first: a fight's opening, or coming back from a pause, hitches while things load (s). */
+  /** Skipped first: a fight's opening, or coming back from a pause, hitches while things load (s; a frame counts as in `window`). */
   settle: 2,
   /** Average frames per second under this are too slow. Clearly under 40, so a steady 40 is left alone. */
   fps: 37,
@@ -143,11 +143,11 @@ export class SlowWatch {
     this.settled = this.time = this.compared = this.frames = 0;
   }
 
-  /** One fight frame of `dt` seconds. `canDrop`: there is a lower level to try. */
+  /** One fight frame that took `dt` seconds, however long. `canDrop`: there is a lower level to try. */
   frame(dt: number, canDrop = true): SlowVerdict {
     if (this.done) return null;
     if (this.settled < SLOW.settle) {
-      this.settled += dt;
+      this.settled += Math.min(dt, SLOW.longestFrame);
       return null;
     }
     this.time += Math.min(dt, SLOW.longestFrame);
@@ -169,10 +169,12 @@ export class SlowWatch {
 }
 
 /**
- * Scripted browsers (QA, screenshots) draw in software at a few frames a second: they keep the level
- * they started with, so runs compare. `?autoquality` turns the watcher on there too.
+ * May Auto draw less in a slow fight? Never on a computer: there Auto is High, and only the player
+ * picks less. Scripted browsers (QA, screenshots) draw in software at a few frames a second: they keep
+ * the level they started with, so runs compare. `?autoquality` turns the watcher on there too.
  */
-export function mayStepDown(nav: { webdriver?: boolean; userAgent?: string }, search: string): boolean {
+export function mayStepDown(nav: { webdriver?: boolean; userAgent?: string }, search: string, device: DeviceFacts): boolean {
+  if (isComputer(device)) return false;
   if (new URLSearchParams(search).has('autoquality')) return true;
   return !nav.webdriver && !/Headless/i.test(nav.userAgent ?? '');
 }

@@ -129,8 +129,9 @@ when the page is hidden.
 Landscape is roomier, but portrait works too.
 
 **Graphics** (Settings, Display) is Auto, Low, Medium or High. High is the desktop look. Auto picks
-High on a desktop and a lighter level on a phone. When a fight keeps running slowly it drops a level
-for the rest of the visit, and goes back if that made it no faster
+High on a computer (a device whose main pointer is a mouse or trackpad, touch laptops included) and
+stays there: only you can pick less. On a phone it picks a lighter level, drops another one for the
+rest of the visit when a fight keeps running slowly, and goes back if that made it no faster
 ([src/render/quality.ts](src/render/quality.ts)).
 
 ### Controller

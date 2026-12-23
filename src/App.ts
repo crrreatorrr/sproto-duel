@@ -2060,7 +2060,7 @@ export class App {
     this.tickOnlineScreens();
     this.touchFrame();
     // Auto graphics: a fight that keeps running too slowly drops a level (menus, pauses and cinematics don't count).
-    g.renderer.watchFrameRate(dt, this.state === 'playing' && g.simulating && !this.menus.visible && g.cinematicScale === 1 && !g.qaMode);
+    g.renderer.watchFrameRate(g.frameTime, this.state === 'playing' && g.simulating && !this.menus.visible && g.cinematicScale === 1 && !g.qaMode);
     // A frozen fight's results wait for the feedback window to close, and for a local pause menu
     // (Esc, a lost mouse, a pad unplugged during the KO beat) to be resumed: the KO delay is kept.
     // Online fights run on, so their results come up even with the duel menu open.

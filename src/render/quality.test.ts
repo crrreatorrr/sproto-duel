@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../config';
 import {
-  QUALITY, SLOW, SlowWatch, autoGraphics, autoLevel, graphicsLabel, lowerLevel, mayStepDown, pixelRatioFor, resolveLevel,
+  QUALITY, SLOW, SlowWatch, autoGraphics, autoLevel, deviceFacts, graphicsLabel, lowerLevel, mayStepDown, pixelRatioFor, resolveLevel,
   type DeviceFacts,
 } from './quality';
 
-const DESKTOP: DeviceFacts = { coarse: false, fine: true, touch: false, shortSide: 1080, memory: 8, cores: 10 };
-const PHONE: DeviceFacts = { coarse: true, fine: false, touch: true, shortSide: 390 };
+const DESKTOP: DeviceFacts = { coarse: false, fine: true, shortSide: 1080, memory: 8, cores: 10 };
+const PHONE: DeviceFacts = { coarse: true, fine: false, shortSide: 390 };
 
 describe('graphics levels', () => {
   it('High is the look the game always had, straight from CONFIG', () => {
@@ -39,11 +39,25 @@ describe('graphics levels', () => {
 });
 
 describe('Auto', () => {
-  it('a computer gets High, whatever it reports and whether or not its screen takes touches', () => {
+  it('a computer gets High, whatever it reports and however small its screen', () => {
     expect(autoLevel(DESKTOP)).toBe('high');
     expect(autoLevel({ ...DESKTOP, memory: 2, cores: 2 })).toBe('high');
-    expect(autoLevel({ ...DESKTOP, touch: true, shortSide: 800 })).toBe('high');
-    expect(autoLevel({ coarse: false, fine: false, touch: false, shortSide: Infinity })).toBe('high');
+    expect(autoLevel({ coarse: false, fine: false, shortSide: Infinity })).toBe('high');
+  });
+
+  it('a touch laptop is a computer, also at 960x540; a phone with a mouse is a phone', () => {
+    const level = (media: string[]) => {
+      vi.stubGlobal('navigator', { maxTouchPoints: 10, deviceMemory: 8, hardwareConcurrency: 8 });
+      vi.stubGlobal('screen', { width: 960, height: 540 });
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: media.includes(q) }));
+      try {
+        return autoLevel(deviceFacts());
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    expect(level(['(pointer: fine)', '(any-pointer: fine)', '(any-pointer: coarse)'])).toBe('high');
+    expect(level(['(pointer: coarse)', '(any-pointer: fine)', '(any-pointer: coarse)'])).toBe('medium');
   });
 
   it('phones and tablets get Medium, also when they report nothing (iPhone) or have a stylus', () => {
@@ -88,6 +102,12 @@ describe('SlowWatch', () => {
       if (s % 3 === 0 && w.frame(0.8)) slow++;
     }
     expect(slow).toBe(0);
+  });
+
+  it('one long stall does not end the wait at the start', () => {
+    const w = new SlowWatch();
+    w.frame(3);
+    expect(run(w, SLOW.window + 1, 25)).toBe(0);
   });
 
   it('a pause starts it over', () => {
@@ -181,9 +201,17 @@ describe('Auto for this visit', () => {
   });
 
   it('scripted browsers keep their level unless asked', () => {
-    expect(mayStepDown({ userAgent: 'Mozilla/5.0 Safari' }, '')).toBe(true);
-    expect(mayStepDown({ webdriver: true }, '?qa')).toBe(false);
-    expect(mayStepDown({ userAgent: 'HeadlessChrome/140' }, '')).toBe(false);
-    expect(mayStepDown({ webdriver: true }, '?autoquality')).toBe(true);
+    expect(mayStepDown({ userAgent: 'Mozilla/5.0 Safari' }, '', PHONE)).toBe(true);
+    expect(mayStepDown({ webdriver: true }, '?qa', PHONE)).toBe(false);
+    expect(mayStepDown({ userAgent: 'HeadlessChrome/140' }, '', PHONE)).toBe(false);
+    expect(mayStepDown({ webdriver: true }, '?autoquality', PHONE)).toBe(true);
+  });
+
+  it('a computer never steps down by itself, however slow or small it is', () => {
+    const slow = { ...DESKTOP, memory: 2, cores: 2 };
+    for (const d of [DESKTOP, slow, { ...slow, shortSide: 540 }]) {
+      expect(mayStepDown({ userAgent: 'Mozilla/5.0 Safari' }, '', d)).toBe(false);
+      expect(mayStepDown({}, '?autoquality', d)).toBe(false);
+    }
   });
 });

@@ -241,6 +241,8 @@ export class Game {
 
   private accumulator = 0;
   private lastTime = 0;
+  /** How long the last rendered frame really took (s). What moves the game is never more than 0.1. */
+  frameTime = 0;
   private renderTime = 0;
   private readonly tickHooks: ((dt: number) => void)[] = [];
   private readonly frameHooks: ((realDt: number, alpha: number) => void)[] = [];
@@ -643,12 +645,14 @@ export class Game {
    * further fixed steps run in it, and the step backlog is dropped). After a few failing frames in a
    * row the crash guard pauses the game and shows the "Something broke" panel (core/crash.ts).
    */
-  private readonly frame = createFrameLoop((now: number) => {
-    // Clamp both ways: long stalls (tab switch) and clocks going backwards must never explode smoothing.
-    const realDt = Math.max(0, Math.min(0.1, (now - this.lastTime) / 1000));
+  private readonly frame = createFrameLoop((now: number) => this.animate(now));
+
+  private animate(now: number): boolean {
+    this.frameTime = Math.max(0, (now - this.lastTime) / 1000);
     this.lastTime = now;
-    return this.advance(realDt);
-  });
+    // Clamp both ways: long stalls (tab switch) and clocks going backwards must never explode smoothing.
+    return this.advance(Math.min(0.1, this.frameTime));
+  }
 
   /**
    * One rendered frame: input, simulation steps, render. The rAF loop calls it; QA may too (no new loop).

@@ -4,7 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CONFIG } from '../config';
-import { QUALITY, SlowWatch, autoGraphics, lowerLevel, mayStepDown, pixelRatioFor, resolveLevel, type GraphicsLevel, type GraphicsSetting, type QualitySpec } from './quality';
+import { QUALITY, SlowWatch, autoGraphics, deviceFacts, lowerLevel, mayStepDown, pixelRatioFor, resolveLevel, type GraphicsLevel, type GraphicsSetting, type QualitySpec } from './quality';
 
 /** One on-screen view: its camera and its share of the canvas (fractions, origin bottom-left). */
 export interface View {
@@ -46,7 +46,7 @@ export class Renderer {
   /** Auto stepped down mid-fight to a level without shadows: they go once the fight is not running. */
   private shadowsLater = false;
   private readonly slow = new SlowWatch();
-  private readonly watching = mayStepDown(navigator, window.location.search);
+  private readonly watching = mayStepDown(navigator, window.location.search, deviceFacts());
   /** What the canvas and the buffers were last sized for: an event that changes nothing costs nothing. */
   private sizedFor = '';
   /** Pixel height factor used by point-sprite shaders for size attenuation. */
@@ -209,11 +209,11 @@ export class Renderer {
   }
 
   /**
-   * On Auto, a fight that keeps running too slowly drops one level, and takes it back when that
-   * made it no faster (render/quality.ts). App calls this once per rendered frame with the real
-   * frame time; `fighting` is false in menus, pauses, cinematics and QA.
+   * On Auto, a fight that keeps running too slowly on a phone drops one level, and takes it back when
+   * that made it no faster (render/quality.ts). App calls this once per rendered frame with the time
+   * the frame really took (Game.frameTime); `fighting` is false in menus, pauses, cinematics and QA.
    */
-  watchFrameRate(realDt: number, fighting: boolean): void {
+  watchFrameRate(frameTime: number, fighting: boolean): void {
     if (!fighting) {
       this.slow.reset();
       if (this.shadowsLater) this.applyQuality(true);
@@ -222,7 +222,7 @@ export class Renderer {
     if (!this.watching || this.options.graphics !== 'auto') return;
     // A drop is judged once all of it is drawn: its shadows wait for the fight to stop running.
     if (this.slow.judging && this.shadowsLater) return;
-    const verdict = this.slow.frame(realDt, lowerLevel(this.level) !== null);
+    const verdict = this.slow.frame(frameTime, lowerLevel(this.level) !== null);
     if (verdict === 'slow' ? autoGraphics.stepDown() : verdict === 'no help' && autoGraphics.stepBack()) this.applyQuality(false);
   }
 
