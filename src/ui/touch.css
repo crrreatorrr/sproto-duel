@@ -127,7 +127,8 @@
   .touch-ui .bar.ult span { display: none; }
   .touch-ui.practice .hud-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .touch-ui.practice .hud-center { display: none; }
-  .touch-ui .lesson { top: calc(92px + var(--safe-t)); left: 50%; width: calc(100vw - 20px); }
+  /* Under the health bars, whose names take a line of their own here. */
+  .touch-ui .lesson { top: calc(108px + var(--safe-t)); left: 50%; width: calc(100vw - 20px); }
   .touch-ui .quip { bottom: auto; top: 24%; max-width: 86vw; }
   .touch-ui .god-badge { top: calc(100px + var(--safe-t)); bottom: auto; }
 }

@@ -520,7 +520,10 @@ const scenarios = {
     });
     await grip(PHONE);
     await until('No boss transformation (Bolt does not hit?)', () => {
-      const w = window.__duel.game.sim.world.wizards[1];
+      const { game } = window.__duel, w = game.sim.world.wizards[1];
+      // Running straight on leads past the boss: keep looking at him, like a player.
+      const from = game.player.pos, to = game.enemy.pos;
+      game.rig.yaw = Math.atan2(to.x - from.x, to.z - from.z);
       if (!window.__duel.app.cinematic.shot) w.health = Math.min(w.health, 1);
       return !!window.__duel.app.cinematic.shot;
     });
