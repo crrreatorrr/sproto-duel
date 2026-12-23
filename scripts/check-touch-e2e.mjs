@@ -475,6 +475,11 @@ const scenarios = {
     try {
       await step('Main menu by tap', async () => {
         await refused();
+        await until('The "Mouse not captured" notice stays invisible', () => {
+          let seen = 1;
+          for (let el = document.querySelector('.menu-screen.story .menu-actions'); el; el = el.parentElement) seen *= Number(getComputedStyle(el).opacity);
+          return seen > 0.95;
+        });
         await shot('mouse-refused');
         await hand.tap(await middle('.menu-screen.story [data-act="skip"]'));
         await until('A tap on Main menu does not go there', () => !!document.querySelector('.menu-screen.main') && window.__duel.app.state !== 'playing', null, 20_000);
