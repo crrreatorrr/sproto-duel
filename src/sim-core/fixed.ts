@@ -170,17 +170,22 @@ export function atan2(x: number, z: number): number {
     acc = HALF * 256;
   }
   // Scale up small vectors for precision; inputs are Q16 and below ~2^31.
-  while (abs(a) < 0x40000000 && abs(b) < 0x40000000) {
+  while (a < 0x40000000 && b < 0x40000000 && b > -0x40000000) {
     a *= 2;
     b *= 2;
   }
   for (let i = 0; i < ATAN_T.length; i++) {
     const p = POW2[i];
-    const na = b > 0 ? a + Math.floor(b / p) : a - Math.floor(b / p);
-    const nb = b > 0 ? b - Math.floor(a / p) : b + Math.floor(a / p);
-    acc += b > 0 ? ATAN_T[i] : -ATAN_T[i];
-    a = na;
-    b = nb;
+    const da = Math.floor(b / p), db = Math.floor(a / p);
+    if (b > 0) {
+      a += da;
+      b -= db;
+      acc += ATAN_T[i];
+    } else {
+      a -= da;
+      b += db;
+      acc -= ATAN_T[i];
+    }
   }
   let out = Math.floor(acc / 256 + 0.5) % TURN;
   if (out < 0) out += TURN;

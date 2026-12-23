@@ -408,7 +408,7 @@ export class SimWizard {
     this.moveZ = mv.z;
     this.holdBolt = (f.held & HELD_BOLT) !== 0;
     this.sprint = (f.held & HELD_SPRINT) !== 0;
-    for (let i = 0; i < ACTION_COUNT; i++) if (f.press & (1 << i)) this.buffered[i] = i === A_DODGE ? DODGE_BUFFER : INPUT_BUFFER;
+    if (f.press) for (let i = 0; i < ACTION_COUNT; i++) if (f.press & (1 << i)) this.buffered[i] = i === A_DODGE ? DODGE_BUFFER : INPUT_BUFFER;
     this.latch(f);
   }
 

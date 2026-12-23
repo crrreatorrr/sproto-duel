@@ -6,7 +6,8 @@
  *   built-ins (Map, Set, Symbol, Promise, Array.from, String#includes...)
  * - Math is used only for floor/ceil/round/abs/min/max/sqrt/PI (the others differ between engines)
  * - the header version equals sha256(body)[0:16]
- * - it runs: top-level DUEL_SIM_VERSION and DuelSim.replay exist, and replay(null) returns ok:false
+ * - it runs: top-level DUEL_SIM_VERSION and DuelSim.replay exist, and replay(null) returns ok:false;
+ *   startReplay and stepReplay exist and end on the same result
  * With `--base <ref>`: fails if the bundle differs from <ref>'s but its version header does not.
  */
 import fs from 'node:fs';
@@ -90,6 +91,8 @@ try {
   const v = vm.runInContext('typeof DUEL_SIM_VERSION === "string" && typeof DuelSim === "object" && typeof DuelSim.replay === "function" && JSON.stringify(DuelSim.replay(null))', ctx);
   const r = v && JSON.parse(v);
   if (!r || r.ok !== false || typeof r.error !== 'string' || typeof r.endHash !== 'string' || r.simVersion !== declared) problems.push(`smoke run failed: ${v}`);
+  const s = vm.runInContext('typeof DuelSim.startReplay === "function" && typeof DuelSim.stepReplay === "function" && JSON.stringify(DuelSim.stepReplay(DuelSim.startReplay(null), 60))', ctx);
+  if (s !== `{"done":true,"result":${v}}`) problems.push(`sliced smoke run failed: ${s}`);
 } catch (e) {
   problems.push(`does not run: ${e.message}`);
 }

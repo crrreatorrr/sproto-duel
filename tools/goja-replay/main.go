@@ -129,6 +129,25 @@ func (s *sim) sliced(log goja.Value, ticks int) (result string, steps int, start
 	}
 }
 
+// checkCutOff interrupts a step in the middle, as a host's time limit would: the run must end there
+// with an error, never with a result.
+func (s *sim) checkCutOff(log goja.Value) {
+	run := s.fn("startReplay")(log)
+	step, _ := goja.AssertFunction(s.vm.Get("DuelSim").ToObject(s.vm).Get("stepReplay"))
+	limit := time.AfterFunc(20*time.Millisecond, func() { s.vm.Interrupt("time limit") })
+	_, err := step(goja.Undefined(), run, s.vm.ToValue(1e9))
+	limit.Stop()
+	s.vm.ClearInterrupt()
+	if err == nil {
+		fmt.Println("cut-off check skipped: the replay ended before the time limit")
+		return
+	}
+	after := s.fn("stepReplay")(run, s.vm.ToValue(1e9))
+	if !after.Get("done").ToBoolean() || after.Get("result").ToObject(s.vm).Get("error").String() != "replay was interrupted" {
+		fail("a step that was cut off went on: " + text(after))
+	}
+}
+
 // text is a value as JSON with its keys sorted.
 func text(v goja.Value) string {
 	b, err := json.Marshal(v.Export())
@@ -203,6 +222,9 @@ func main() {
 			took = took.best(timed(func() { res = replay(log) }))
 			result = text(res)
 			if *slice > 0 {
+				if count == 1 && i == 0 {
+					s.checkCutOff(s.logOf(g))
+				}
 				got, n, st, lo := s.sliced(s.logOf(g), *slice)
 				if got != result {
 					bad = append(bad, "in slices: "+got)

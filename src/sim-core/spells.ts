@@ -714,7 +714,9 @@ export class SimSpells {
       const len = len3(mx, my, mz);
       if (len < 4) continue;
       const u = SCRATCH_U;
-      setLength3(u, mx, my, mz, ONE);
+      u.x = muldiv(mx, ONE, len);
+      u.y = muldiv(my, ONE, len);
+      u.z = muldiv(mz, ONE, len);
       if (this.checkShields(p, u, len)) continue;
       this.checkEvade(p, u, len);
       spellQuery.bodies = this.enemyBodies(p.owner.side);

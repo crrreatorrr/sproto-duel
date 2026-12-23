@@ -117,7 +117,7 @@ export function setupFromLog(log: DuelLog): SimSetup | string {
 /** What one `stepReplay` call says: still going (`tick` of `ticks` simulated so far), or the result. */
 export type ReplayStep = { done: false; tick: number; ticks: number } | { done: true; result: ReplayResult };
 
-/** Groups of 4 base64 characters decoded for one tick of budget (on goja they cost a bit less than a tick). */
+/** Groups of 4 base64 characters decoded for one tick of budget (on goja, less work than a tick). */
 const QUADS_PER_TICK = 32;
 
 /**
