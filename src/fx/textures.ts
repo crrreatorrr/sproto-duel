@@ -970,6 +970,9 @@ export class RegenTexture {
   acquire(): THREE.CanvasTexture {
     if (!this.live) {
       this.live = true;
+      // A texture keeps the size it was first uploaded with. The warm-up before a fight draws hidden
+      // things too (Renderer.precompile), so EMPTY may have been uploaded meanwhile: free that first.
+      this.texture.dispose();
       this.texture.image = this.draw();
       this.texture.needsUpdate = true;
     }
