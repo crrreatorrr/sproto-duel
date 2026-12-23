@@ -72,6 +72,24 @@ describe('touch: the move stick', () => {
     expect(t.sprint).toBe(true);
   });
 
+  it('a thumb that lands close to the edge still gets full speed and a sprint toward it', () => {
+    for (const from of [20, 40, 56]) {
+      t.down(1, from, 250);
+      expect(t.sprint, `landing at ${from}`).toBe(false);
+      t.drag(1, 2, 250);
+      expect(t.move.x, `from ${from}`).toBeCloseTo(-1);
+      expect(t.sprint, `from ${from}`).toBe(true);
+      t.up(1);
+    }
+  });
+
+  it('a hand resting on the edge of the phone does not sprint', () => {
+    t.down(1, 3, 250);
+    t.drag(1, 1, 253);
+    expect(t.sprint).toBe(false);
+    expect(Math.hypot(t.move.x, t.move.y)).toBeLessThan(1);
+  });
+
   it('keeps the finger that wanders onto a button, and does not press it', () => {
     t.down(1, 150, 300);
     t.drag(1, 780, 330);

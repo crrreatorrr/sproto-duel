@@ -36,6 +36,9 @@ const ARCS: Partial<Record<TouchCast, [ring: number, degrees: number]>> = {
   stun: [152, 140],
   ultimate: [152, 110],
 };
+const MAIN_IDS = ['bolt', ...Object.keys(ARCS)] as TouchCast[];
+/** Under this the buttons are too small to hit, whatever they cover. */
+const MIN_SCALE = 0.74;
 const REWARDS: readonly RewardSpellId[] = ['carpet', 'pump', 'vape', 'lockon', 'breath'];
 const REWARD_ARC = { ring: 214, from: 186, step: -16 };
 /** Upright: the boss spells' row, above the second arc. */
@@ -48,9 +51,11 @@ export const isUpright = (s: Screen): boolean => s.width < s.height * 1.25;
 
 /**
  * The button size that fits: the player's setting, a little more on a tablet, and never so big that
- * the arcs reach the health bars, the crosshair or the move stick.
+ * the arcs reach the health bars, the crosshair or the move stick. Left-handed, the arcs start from
+ * the left side's notch.
  */
-export function buttonScale(s: Screen, setting: number): number {
+export function buttonScale(screen: Screen, setting: number, leftHanded = false): number {
+  const s = leftHanded ? { ...screen, safe: { ...screen.safe, left: screen.safe.right, right: screen.safe.left } } : screen;
   const w = s.width - s.safe.left - s.safe.right;
   const h = s.height - s.safe.top - s.safe.bottom;
   const tablet = Math.min(s.width, s.height) >= 600 ? 1.15 : 1;
@@ -60,7 +65,17 @@ export function buttonScale(s: Screen, setting: number): number {
     // The crosshair (screen center) stays clear of the boss spells.
     : (s.width / 2 - s.safe.right - 34) / REACH.leftWithRewards;
   // The health bars stay clear of all of them.
-  return Math.max(0.74, Math.min(setting * tablet, across, (h - 92) / REACH.up));
+  let k = Math.min(setting * tablet, across, (h - 92) / REACH.up);
+  // Half a screen (Local Versus) has its crosshair between the arcs' reach and the stick.
+  while (k > MIN_SCALE && nearCrosshair(s, k)) k -= 0.02;
+  return Math.max(MIN_SCALE, k);
+}
+
+/** One of the spells, jump or roll sits on the crosshair, or as good as. */
+function nearCrosshair(s: Screen, k: number): boolean {
+  const right = s.width / 2 - s.safe.right, up = s.height / 2 - s.safe.bottom;
+  const spots = arrange(s, k);
+  return MAIN_IDS.some((id) => Math.hypot(spots[id].right - right, spots[id].up - up) < spots[id].size / 2 + 18);
 }
 
 /** Every button's spot for button scale `k`. */

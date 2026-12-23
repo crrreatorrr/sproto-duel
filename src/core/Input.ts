@@ -36,6 +36,8 @@ export class Input {
   onKeyboardMouse: (() => void) | null = null;
   /** When a finger last came or went, anywhere on the page (ms). */
   private fingerAt = Number.NEGATIVE_INFINITY;
+  /** What the last finger to land touched. */
+  fingerOn: EventTarget | null = null;
 
   constructor(private readonly element: HTMLElement) {
     // A phone starts on touch, before the first tap: no mouse to capture, no key names on screen.
@@ -67,6 +69,7 @@ export class Input {
     window.addEventListener('pointerdown', (e) => {
       if (!finger(e)) return;
       this.fingerAt = performance.now();
+      this.fingerOn = e.target;
       this.pad.useTouch();
       this.onKeyboardMouse?.();
     }, true);

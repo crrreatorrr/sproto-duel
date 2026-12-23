@@ -38,7 +38,8 @@ export class TouchControls {
   private radius: number = TOUCH.stick.radius;
   private placedFor = '';
   private placedSplit = false;
-  private drawn = '';
+  /** What paint drew last, so a frame in which nothing moved writes nothing. */
+  private readonly drawn = { x: Number.NaN, y: 0, dx: 0, dy: 0, sprint: false, changes: -1 };
   private readonly lit = new Set<HTMLElement>();
 
   constructor(
@@ -145,7 +146,7 @@ export class TouchControls {
     this.placedSplit = this.split;
     if (key === this.placedFor) return;
     this.placedFor = key;
-    const k = buttonScale(s, this.scale);
+    const k = buttonScale(s, this.scale, this.leftHanded);
     this.radius = TOUCH.stick.radius * Math.min(1.25, Math.max(0.9, k));
     const spots = arrange(s, k);
     for (const [id, spot] of Object.entries(spots) as [TouchCast, { right: number; up: number; size: number }][]) {
@@ -157,7 +158,7 @@ export class TouchControls {
     this.stickEl.style.setProperty('--r', `${this.radius.toFixed(1)}px`);
     this.stickEl.style.setProperty('--rest-x', `${rest.x.toFixed(1)}px`);
     this.stickEl.style.setProperty('--rest-y', `${rest.y.toFixed(1)}px`);
-    this.drawn = '';
+    this.drawn.x = Number.NaN;
     // Another screen: every finger is somewhere else now (TouchState lets go of them).
     this.input.touch.setLayout(this.measure());
   }
@@ -180,18 +181,25 @@ export class TouchControls {
     return { width, height, stick: stickZone(area, this.leftHanded), radius: this.radius, buttons };
   }
 
-  /** Draw the stick and light the held buttons; nothing is written when nothing changed. */
+  /** Draw the stick and light the held buttons. */
   private paint(): void {
     const touch = this.input.touch;
     const s = touch.stick;
-    const state = s ? [s.x, s.y, s.dx, s.dy, touch.sprint].join() : 'rest';
-    if (state !== this.drawn) {
-      this.drawn = state;
+    const was = this.drawn;
+    const x = s ? s.x : -1, y = s ? s.y : -1, dx = s ? s.dx : 0, dy = s ? s.dy : 0;
+    if (x !== was.x || y !== was.y || dx !== was.dx || dy !== was.dy || touch.sprint !== was.sprint) {
+      was.x = x;
+      was.y = y;
+      was.dx = dx;
+      was.dy = dy;
+      was.sprint = touch.sprint;
       this.stickEl.classList.toggle('held', s !== null);
       this.stickEl.classList.toggle('sprint', touch.sprint);
-      this.stickEl.style.transform = s ? `translate3d(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px, 0)` : 'translate3d(var(--rest-x), var(--rest-y), 0)';
-      this.knob.style.transform = s ? `translate3d(${s.dx.toFixed(1)}px, ${s.dy.toFixed(1)}px, 0)` : '';
+      this.stickEl.style.transform = s ? `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)` : 'translate3d(var(--rest-x), var(--rest-y), 0)';
+      this.knob.style.transform = s ? `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` : '';
     }
+    if (touch.changes === was.changes) return;
+    was.changes = touch.changes;
     for (const t of this.targets()) {
       const held = this.on && touch.isDown(t.id);
       if (held === this.lit.has(t.el)) continue;

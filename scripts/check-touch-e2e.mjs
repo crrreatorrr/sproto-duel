@@ -8,7 +8,9 @@
  *   Blast with a fourth; every button; cancel, blur, a turned phone and a pause let go of
  *   everything; pause and resume by tap; a hidden page pauses;
  * - practice: Skip step through every lesson;
- * - versus: player 1 on the left half by touch, player 2 on a (fake) controller;
+ * - versus: player 1 on the left half by touch, player 2 on a (fake) controller; left-handed too;
+ * - mouse: a device with a mouse the browser will not hand over: a tap on the notice's buttons is
+ *   that button's, a tap beside them starts the fight by touch;
  * - cinematic: a tap speeds a boss's transformation up;
  * - layout: at four screen sizes, plain and with every boss spell, no two buttons overlap, none is
  *   under 44 px, and none covers the health bars, the crosshair or the lesson card.
@@ -18,8 +20,8 @@
  *   TOUCH_PORT=4195                                # the Vite dev server's port
  *   TOUCH_SHOTS=/some/folder                       # keep screenshots there
  *
- * It fails with the first thing that did not happen. Screenshots otherwise go to a temporary folder
- * that is deleted at the end.
+ * It says what did not happen, step by step. Screenshots otherwise go to a temporary folder that is
+ * deleted at the end.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -37,12 +39,30 @@ const UPRIGHT = { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 
 const SIZES = [PHONE, { width: 667, height: 375 }, { width: 1024, height: 768 }, UPRIGHT];
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Everything is slow under SwiftShader on a busy machine: wait for things, never for a time. */
-const PATIENCE = 300_000;
+const PATIENCE = 120_000;
 
 let page, cdp;
 
 function check(ok, what) {
   if (!ok) throw new Error(what);
+}
+
+/** What went wrong in the scenario that runs. */
+let problems = [];
+
+/** One part of a scenario. If it fails, the fingers lift and the next part still runs: a slow run says all it found. */
+async function step(what, fn) {
+  try {
+    await fn();
+  } catch (e) {
+    problems.push(`${what}: ${e.message}`);
+    await shot(`failed-${what.replace(/\W+/g, '-')}`).catch(() => {});
+    await hand.clear().catch(() => {});
+    await page.evaluate(() => {
+      window.__touch.hide(false);
+      if (window.__duel.app.state === 'paused') window.__duel.app.resume();
+    });
+  }
 }
 
 /** Wait until `fn` (in the page) is true; `what` says what did not happen. */
@@ -63,14 +83,14 @@ async function frames(n = 2) {
 
 const shot = (name) => page.screenshot({ path: path.join(shots, `${name}.png`) });
 
-/** The fingers on the glass. CDP takes the whole set each time and works out what changed. */
+/** The fingers on the glass. For a landing or a move CDP takes the whole set and works out what changed. */
 const hand = {
   down: new Map(),
   points() {
     return [...this.down].map(([id, p]) => ({ id, x: p.x, y: p.y, radiusX: 8, radiusY: 8 }));
   },
-  async send(type) {
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : this.points() });
+  async send(type, points = this.points()) {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   },
   async press(id, p) {
     this.down.set(id, p);
@@ -84,14 +104,18 @@ const hand = {
       await this.send('touchMove');
     }
   },
-  /** One finger lifts, the others stay. */
+  /** One finger lifts, the others stay: the end names it (a move that leaves it out lifts nothing). */
   async lift(id) {
+    const p = this.down.get(id);
+    if (!p) return;
     this.down.delete(id);
-    await this.send(this.down.size ? 'touchMove' : 'touchEnd');
+    await this.send('touchEnd', [{ id, x: p.x, y: p.y }]);
   },
   async clear(type = 'touchEnd') {
+    if (!this.down.size) return;
     this.down.clear();
-    await this.send(type);
+    // No points: all of them.
+    await this.send(type, []);
   },
   async tap(p) {
     await this.press(90, p);
@@ -172,87 +196,117 @@ const scenarios = {
     check((await state()).device === 'touch', 'A phone does not start on touch');
     await start('quick', 'start');
     await fighting();
-    let s = await state();
-    check(s.app === 'playing' && s.simulating, 'The duel waits for something a finger cannot do');
     await shot('duel');
 
-    const before = s;
-    await grip(PHONE);
-    await hand.press(3, { x: 520, y: 110 });
-    await hand.slide(3, { x: 440, y: 90 });
-    await until('Dragging does not turn the camera while moving and firing', (yaw) => Math.abs(window.__duel.game.rig.yaw - yaw) > 0.2, before.yaw);
-    await until('The wizard does not sprint or move', (p) => {
-      const { player } = window.__duel.game;
-      return player.intent.sprint && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) > 0.5;
-    }, before.pos);
-    await until('Holding Bolt fires nothing', () => window.__touch.casts.bolt > 1);
-    await shot('duel-three-fingers');
-    s = await state();
-    check(s.fingers === 3, `Three fingers are down and the game counts ${s.fingers}`);
-    // A fourth finger taps Blast: one press, one cast, and the other three go on.
-    await hand.tap(await middle('.slot-blast'));
-    await until('Blast with a fourth finger does not cast', () => window.__touch.casts.blast > 0);
-    s = await state();
-    check(s.presses.blast - before.presses.blast === 1, `One tap on Blast made ${s.presses.blast - before.presses.blast} presses`);
-    check(s.fingers === 3 && s.bolt && s.move > 0.9, 'The tap on Blast disturbed the other fingers');
-    // The finger on Bolt aims.
-    const bolt = hand.down.get(2);
-    const yaw = s.yaw;
-    await hand.slide(2, { x: bolt.x - 60, y: bolt.y });
-    await until('Dragging the finger on Bolt does not aim', (y) => Math.abs(window.__duel.game.rig.yaw - y) > 0.15, yaw);
-    check((await state()).bolt, 'Bolt stops when its finger slides off the button');
-    // One finger lifts: only its job ends.
-    await hand.lift(1);
-    await until('The stick does not let go when its finger lifts', () => window.__duel.game.player.intent.move.length() === 0);
-    check((await state()).bolt, 'Lifting the stick finger stopped Bolt');
+    await step('four fingers', async () => {
+      const before = await state();
+      check(before.app === 'playing' && before.simulating, 'The duel waits for something a finger cannot do');
+      await grip(PHONE);
+      await hand.press(3, { x: 520, y: 110 });
+      await hand.slide(3, { x: 440, y: 90 });
+      await until('Dragging does not turn the camera while moving and firing', (yaw) => Math.abs(window.__duel.game.rig.yaw - yaw) > 0.2, before.yaw);
+      await until('The wizard does not sprint or move', (p) => {
+        const { player } = window.__duel.game;
+        return player.intent.sprint && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) > 0.5;
+      }, before.pos);
+      await until('Holding Bolt fires nothing', () => window.__touch.casts.bolt > 1);
+      await shot('duel-three-fingers');
+      let s = await state();
+      check(s.fingers === 3, `Three fingers are down and the game counts ${s.fingers}`);
+      // A fourth finger taps Blast: one press, one cast, and the other three go on.
+      await hand.tap(await middle('.slot-blast'));
+      await until('Blast with a fourth finger does not cast', () => window.__touch.casts.blast > 0);
+      await frames(1);
+      s = await state();
+      check(s.presses.blast - before.presses.blast === 1, `One tap on Blast made ${s.presses.blast - before.presses.blast} presses`);
+      check(s.fingers === 3 && s.bolt && s.move > 0.9, `The tap on Blast disturbed the other fingers (${s.fingers} down, move ${s.move.toFixed(2)}, Bolt ${s.bolt ? 'held' : 'let go'})`);
+      // The finger on Bolt aims.
+      const bolt = hand.down.get(2);
+      await hand.slide(2, { x: bolt.x - 60, y: bolt.y });
+      await until('Dragging the finger on Bolt does not aim', (y) => Math.abs(window.__duel.game.rig.yaw - y) > 0.15, s.yaw);
+      check((await state()).bolt, 'Bolt stops when its finger slides off the button');
+      // One finger lifts: only its job ends.
+      await hand.lift(1);
+      await until('The stick does not let go when its finger lifts', () => window.__duel.game.player.intent.move.length() === 0);
+      s = await state();
+      check(s.bolt && s.fingers === 2, `Lifting the stick finger did more than that (${s.fingers} down, Bolt ${s.bolt ? 'held' : 'let go'})`);
+      await hand.clear();
+      await letGo('Every finger lifted');
+    });
 
-    await grip(PHONE);
-    await hand.clear('touchCancel');
-    await letGo('The browser cancelled the touches');
-    await grip(PHONE);
-    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-    await letGo('The window lost the focus');
-    await hand.clear();
-
-    for (const [id, sel] of Object.entries({ shield: '.slot-shield', stun: '.slot-stun', ultimate: '.slot-ultimate', jump: '.tslot-jump', dodge: '.tslot-dodge' })) {
-      const n = (await state()).presses[id];
-      await hand.tap(await middle(sel));
-      await until(`Tapping ${id} does nothing`, ([k, m]) => window.__duel.game.player.intent.presses[k] === m + 1, [id, n]);
-    }
-
-    await grip(PHONE);
-    await resize(UPRIGHT);
-    await letGo('The phone was turned');
-    await hand.clear();
-    await grip(UPRIGHT);
-    await shot('duel-upright');
-    await hand.clear();
+    await step('the edge of the screen', async () => {
+      // A thumb that lands close to the edge has no room for a whole push.
+      await hand.press(1, { x: 20, y: 280 });
+      await hand.slide(1, { x: 2, y: 280 });
+      await until('Pushing out to the edge of the screen does not sprint', () => {
+        const i = window.__duel.game.player.intent;
+        return i.sprint && i.move.length() > 0.95;
+      });
+      await hand.clear();
+      await letGo('The thumb at the edge lifted');
+    });
+    await step('cancel', async () => {
+      await grip(PHONE);
+      await hand.clear('touchCancel');
+      await letGo('The browser cancelled the touches');
+    });
+    await step('blur', async () => {
+      await grip(PHONE);
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await letGo('The window lost the focus');
+      await hand.clear();
+    });
+    await step('every button', async () => {
+      await page.evaluate(() => window.__touch.learn(true));
+      await frames();
+      const ids = { shield: '.slot-shield', stun: '.slot-stun', ultimate: '.slot-ultimate', jump: '.tslot-jump', dodge: '.tslot-dodge' };
+      for (const id of ['carpet', 'pump', 'vape', 'lockon', 'breath']) ids[id] = `.rslot-${id}`;
+      for (const [id, sel] of Object.entries(ids)) {
+        const n = (await state()).presses[id];
+        await hand.tap(await middle(sel));
+        await until(`Tapping ${id} does nothing`, ([k, m]) => window.__duel.game.player.intent.presses[k] === m + 1, [id, n]);
+      }
+      await page.evaluate(() => window.__touch.learn(false));
+    });
+    await step('a turned phone', async () => {
+      await grip(PHONE);
+      await resize(UPRIGHT);
+      await letGo('The phone was turned');
+      await hand.clear();
+      await grip(UPRIGHT);
+      await shot('duel-upright');
+      await hand.clear();
+    });
     await resize(PHONE);
 
-    // Pause with fingers down, come back by tap: nothing is held and nothing casts.
-    await grip(PHONE);
-    await hand.tap(await middle('.touch-pause'));
-    await until('The pause button does not pause', () => window.__duel.app.state === 'paused' && !window.__duel.game.simulating);
-    await hand.clear();
-    await frames();
-    await shot('paused');
-    const held = await state();
-    check(held.fingers === 0 && !held.live, 'The paused fight still takes fingers');
-    await tapOn('.menu-screen.pause [data-act="resume"]', 'Resume');
-    await until('A tap on Resume does not go on with the fight', () => window.__duel.app.state === 'playing' && window.__duel.game.simulating);
-    await letGo('The fight went on after a pause');
-    s = await state();
-    check(JSON.stringify(s.presses) === JSON.stringify(held.presses), 'Resuming cast something nobody pressed');
-    await grip(PHONE);
-    await hand.clear();
-
-    await page.evaluate(() => window.__touch.hide(true));
-    await until('A hidden page does not pause a solo duel', () => window.__duel.app.state === 'paused');
-    await page.evaluate(() => window.__touch.hide(false));
-    // Out through the menu, by tap.
-    await tapOn('.menu-screen.pause [data-act="quit"]', 'Leave duel');
-    await tapOn('.menu-screen [data-act="leave"]', 'The way out');
-    await until('Leaving by tap does not reach the main menu', () => !!document.querySelector('.menu-screen.main'));
+    await step('pause and resume', async () => {
+      // With fingers down, and back by tap: nothing is held and nothing casts.
+      await grip(PHONE);
+      await hand.tap(await middle('.touch-pause'));
+      await until('The pause button does not pause', () => window.__duel.app.state === 'paused' && !window.__duel.game.simulating);
+      await hand.clear();
+      await frames();
+      await shot('paused');
+      const held = await state();
+      check(held.fingers === 0 && !held.live, 'The paused fight still takes fingers');
+      await tapOn('.menu-screen.pause [data-act="resume"]', 'Resume');
+      await until('A tap on Resume does not go on with the fight', () => window.__duel.app.state === 'playing' && window.__duel.game.simulating);
+      await letGo('The fight went on after a pause');
+      check(JSON.stringify((await state()).presses) === JSON.stringify(held.presses), 'Resuming cast something nobody pressed');
+      await grip(PHONE);
+      await hand.clear();
+    });
+    await step('a hidden page', async () => {
+      await page.evaluate(() => window.__touch.hide(true));
+      await until('A hidden page does not pause a solo duel', () => window.__duel.app.state === 'paused');
+      await page.evaluate(() => window.__touch.hide(false));
+    });
+    await step('leaving by tap', async () => {
+      if ((await state()).app === 'playing') await hand.tap(await middle('.touch-pause'));
+      await tapOn('.menu-screen.pause [data-act="quit"]', 'Leave duel');
+      await tapOn('.menu-screen [data-act="leave"]', 'The way out');
+      await until('Leaving by tap does not reach the main menu', () => !!document.querySelector('.menu-screen.main'));
+    });
   },
 
   async practice() {
@@ -286,7 +340,8 @@ const scenarios = {
     await fighting();
     await frames();
     const w = PHONE.width / 2;
-    for (const b of await buttons()) check(b.x + b.w <= w, `${b.id} is on player 2's half`);
+    // Pause, in the corner, is for both.
+    for (const b of await buttons()) check(b.id === 'pause' || b.x + b.w <= w, `${b.id} is on player 2's half`);
     await grip({ width: w, height: PHONE.height });
     await hand.press(3, { x: 600, y: 150 });
     const yaw = (await state()).yaw;
@@ -294,16 +349,75 @@ const scenarios = {
     await until('Player 1 cannot turn the camera', (y) => Math.abs(window.__duel.game.rig.yaw - y) > 0.2, yaw);
     check(await page.evaluate(() => window.__duel.game.enemy.intent.move.length() === 0 && !window.__duel.game.enemy.intent.holdBolt), 'Player 1\'s fingers drive player 2');
     await shot('versus');
+    await hand.clear();
+    // Left-handed, player 1's buttons start from the notch and reach further toward the crosshair.
+    await step('left-handed', async () => {
+      await page.evaluate(() => window.__duel.app.menus.updateSettings({ touchLeftHanded: true }));
+      await frames();
+      await shot('versus-left');
+      await overlaps('versus-left', 8);
+    });
+    await page.evaluate(() => window.__duel.app.menus.updateSettings({ touchLeftHanded: false }));
     await leave();
     await page.evaluate(() => window.__touch.unplugPad());
   },
 
+  async mouse() {
+    /** Start a duel with the mouse, on a browser that refuses to hand it over. */
+    const refused = async () => {
+      const at = async (sel) => {
+        await until(`${sel} is not on the screen`, (q) => !!document.querySelector(q)?.getClientRects().length, sel);
+        const p = await middle(sel);
+        // The mouse events a browser sends right after a tap are not a mouse: be later than those.
+        await page.waitForTimeout(1200);
+        await page.mouse.click(p.x, p.y);
+      };
+      await at('.menu-screen.main [data-mode="quick"]');
+      await at('.menu-screen.main [data-act="start"]');
+      await until('No "Mouse not captured" notice', () => /Mouse not captured/.test(document.querySelector('.menu-screen.story')?.textContent ?? ''));
+      const s = await state();
+      check(s.device === 'kbm' && !s.simulating, `The duel does not wait for the mouse (${s.device})`);
+    };
+    // Two refusals in a row are what the notice waits for: count the first as given.
+    await page.evaluate(() => {
+      const { app, game } = window.__duel;
+      game.renderer.canvas.requestPointerLock = () => {
+        app.lockRefusals.refused(performance.now() + 60_000);
+        setTimeout(() => document.dispatchEvent(new Event('pointerlockerror')), 0);
+      };
+    });
+    try {
+      await step('Main menu by tap', async () => {
+        await refused();
+        await shot('mouse-refused');
+        await hand.tap(await middle('.menu-screen.story [data-act="skip"]'));
+        await until('A tap on Main menu does not go there', () => !!document.querySelector('.menu-screen.main') && window.__duel.app.state !== 'playing', null, 20_000);
+      });
+      await leave();
+      await step('Try again by tap', async () => {
+        await refused();
+        await hand.tap(await middle('.menu-screen.story [data-choice="retry"]'));
+        await until('A tap on Try again does not start the fight', () => window.__duel.game.simulating && !document.querySelector('.menu-screen.story'), null, 20_000);
+        await fighting();
+      });
+      await leave();
+      await step('a tap beside the buttons', async () => {
+        await refused();
+        await hand.tap({ x: 20, y: 200 });
+        await until('A tap does not start the fight', () => window.__duel.game.simulating && !document.querySelector('.menu-screen.story'), null, 20_000);
+        await fighting();
+      });
+    } finally {
+      await page.evaluate(() => { delete window.__duel.game.renderer.canvas.requestPointerLock; });
+    }
+    await leave();
+  },
+
   async cinematic() {
     await start('gauntlet', 'gauntlet');
-    // Boss intro, story: the primary button until the fight is on.
+    // The story and the boss's card come first: Skip where there is one, else the main button.
     for (let i = 0; i < 12 && !(await page.evaluate(() => window.__duel.app.state === 'playing')); i++) {
-      const at = await middle('.menu-screen [data-act="begin"], .menu-screen .primary, .menu-screen .rune-launch');
-      if (at) await hand.tap(at);
+      await tapOn((await middle('.menu-screen [data-act="skip"]')) ? '.menu-screen [data-act="skip"]' : '.menu-screen [data-act="begin"], .menu-screen .primary', 'The way on to the fight');
       await frames(3);
     }
     await fighting();
@@ -343,7 +457,7 @@ const scenarios = {
           await resize(s);
           const name = `${mode}-${s.width}x${s.height}${left ? '-left' : ''}`;
           await shot(`layout-${name}`);
-          await overlaps(name, spells ? 13 : 8);
+          await step(name, () => overlaps(name, spells ? 13 : 8));
         }
       }
       await page.evaluate(() => window.__duel.app.menus.updateSettings({ touchLeftHanded: false }));
@@ -358,11 +472,11 @@ const buttons = () => page.evaluate(() => window.__duel.app.touchControls.measur
 
 async function overlaps(name, count) {
   const all = await buttons();
-  check(all.length === count + (name.startsWith('practice') ? 1 : 0), `${name}: ${all.length} buttons (${all.map((b) => b.id).join(', ')})`);
+  check(all.length === count + (name.startsWith('practice') ? 1 : 0), `${all.length} buttons (${all.map((b) => b.id).join(', ')})`);
   const size = page.viewportSize();
   for (const b of all) {
-    check(Math.min(b.w, b.h) >= 43.5, `${name}: ${b.id} is only ${b.w.toFixed(0)} x ${b.h.toFixed(0)} px`);
-    check(b.x >= 0 && b.y >= 0 && b.x + b.w <= size.width && b.y + b.h <= size.height, `${name}: ${b.id} is off the screen`);
+    check(Math.min(b.w, b.h) >= 43.5, `${b.id} is only ${b.w.toFixed(0)} x ${b.h.toFixed(0)} px`);
+    check(b.x >= 0 && b.y >= 0 && b.x + b.w <= size.width && b.y + b.h <= size.height, `${b.id} is off the screen`);
   }
   const hits = await page.evaluate((list) => {
     const out = [];
@@ -396,7 +510,7 @@ async function overlaps(name, count) {
     }
     return out;
   }, all);
-  check(!hits.length, `${name}: ${hits.join('; ')}`);
+  check(!hits.length, hits.join('; '));
 }
 
 /** Runs in the page: things a script needs and a player does not. */
@@ -478,7 +592,9 @@ try {
   await resize(PHONE);
   for (const name of names.length ? names : Object.keys(scenarios)) {
     try {
+      problems = [];
       await scenarios[name]();
+      check(!problems.length, `\n      ${problems.join('\n      ')}`);
       check(!errors.length, `Errors in the page: ${errors.join(' | ')}`);
       console.log(`ok    ${name}`);
     } catch (e) {

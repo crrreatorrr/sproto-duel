@@ -20,6 +20,8 @@ export const TOUCH = {
     follow: 1.9,
     /** A finger landing this close (radii) to the screen's edge still gets room to push outward. */
     edge: 0.8,
+    /** Pushed out to the screen's edge, this many radii are a full push and a sprint: there is no room for more. */
+    edgePush: 0.65,
   },
   /** A finger this far outside a button still presses it (the nearest one wins). */
   buttonSlop: 10,

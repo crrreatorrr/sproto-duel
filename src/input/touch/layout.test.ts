@@ -9,14 +9,18 @@ const screens: Record<string, Screen> = {
   tablet: { width: 1024, height: 768, safe: none },
   'upright phone': { width: 390, height: 844, safe: { top: 47, right: 0, bottom: 34, left: 0 } },
   'half a phone (Local Versus)': { width: 422, height: 390, safe: none },
+  // Left-handed, the buttons start from the notch: seen in a mirror, it is on their side.
+  'half a phone (Local Versus), notch on the buttons\' side': { width: 422, height: 390, safe: { top: 0, right: 47, bottom: 21, left: 0 } },
+  'half a bigger phone (Local Versus), notch on the buttons\' side': { width: 466, height: 430, safe: { top: 0, right: 59, bottom: 21, left: 0 } },
 };
 /** The boss spells are not in Local Versus. */
 const SPLIT = 'half a phone (Local Versus)';
+const split = (name: string) => name.includes('Local Versus');
 const REWARDS = ['carpet', 'pump', 'vape', 'lockon', 'breath'];
 
 describe.each(Object.entries(screens))('touch layout on a %s', (name, s) => {
   for (const setting of [0.8, 1, 1.3]) {
-    const spots = Object.entries(arrange(s, buttonScale(s, setting))).filter(([id]) => name !== SPLIT || !REWARDS.includes(id));
+    const spots = Object.entries(arrange(s, buttonScale(s, setting))).filter(([id]) => !split(name) || !REWARDS.includes(id));
 
     it(`size ${setting}: no two buttons overlap and none is under ${TOUCH.minTarget} px`, () => {
       for (const [a, p] of spots) {
@@ -42,7 +46,9 @@ describe.each(Object.entries(screens))('touch layout on a %s', (name, s) => {
 
   it('at the default size the spells, jump and roll are 56 px or more', () => {
     const spots = arrange(s, buttonScale(s, 1));
-    for (const id of ['bolt', 'blast', 'shield', 'stun', 'ultimate', 'jump', 'dodge'] as const) expect(spots[id].size, id).toBeGreaterThanOrEqual(56);
+    // Half a screen with the notch on the buttons' side has no room for that: clear of the crosshair comes first.
+    const least = name.includes('notch') ? 50 : 56;
+    for (const id of ['bolt', 'blast', 'shield', 'stun', 'ultimate', 'jump', 'dodge'] as const) expect(spots[id].size, id).toBeGreaterThanOrEqual(least);
   });
 
   it('the stick rests inside its own part of the screen, mirrored for the left hand', () => {
@@ -56,6 +62,13 @@ describe.each(Object.entries(screens))('touch layout on a %s', (name, s) => {
     expect(stickZone(s, false).left).toBe(0);
     expect(stickZone(s, true).right).toBe(s.width);
   });
+});
+
+it('left-handed buttons are sized for the notch on their own side', () => {
+  const notched = { ...screens[SPLIT], safe: { top: 0, right: 0, bottom: 21, left: 47 } };
+  const mirrored = { ...notched, safe: { ...notched.safe, left: 0, right: 47 } };
+  expect(buttonScale(notched, 1, true)).toBe(buttonScale(mirrored, 1));
+  expect(buttonScale(screens.phone, 1, true)).toBe(buttonScale(screens.phone, 1));
 });
 
 it('upright means taller than wide, or a half screen', () => {

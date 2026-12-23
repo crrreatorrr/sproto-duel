@@ -564,6 +564,8 @@ export class App {
       relabel();
       this.syncTouch();
       if (device === 'touch') g.input.releaseLock();
+      // A tap on one of the waiting screen's buttons (Main menu) is that button's.
+      if (device === 'touch' && this.lockHelpOpen && (g.input.fingerOn as Element | null)?.closest?.('button')) return;
       // Picked up a pad, or tapped, while the game waits for the mouse to be captured: just play.
       if (device !== 'kbm' && !this.feedbackOpen && this.state === 'playing' && (!g.simulating || this.mode === 'online') && !g.qaMode && (!this.menus.visible || this.menus.awaitingClick || this.lockHelpOpen)) {
         this.menus.hide();
@@ -608,6 +610,8 @@ export class App {
     g.ui.classList.toggle('touch-ui', touch);
     const live = touch && this.state === 'playing' && !this.menus.visible && !this.feedbackOpen;
     this.touchControls.split = g.split;
+    // Every frame comes here: the page is only measured when the controls come up.
+    if (live === this.touchControls.active) return;
     this.touchControls.setActive(live);
     if (live && window.innerHeight > window.innerWidth && window.innerWidth < 600) this.tellToTurn();
   }
@@ -1518,6 +1522,12 @@ export class App {
   /** The browser keeps refusing the mouse (or cannot give it): say so, with a way out. */
   private showLockHelp(): void {
     const can = this.game.input.canLock;
+    // Tapped: fingers need no mouse, so the fight goes on without it.
+    const again = () => {
+      if (this.game.input.pad.device !== 'touch') return this.game.input.requestLock();
+      this.menus.hide();
+      this.game.simulating = true;
+    };
     this.menus.showStory({
       kicker: this.mode === 'online' ? 'The duel goes on' : 'Waiting to start',
       title: 'Mouse not captured',
@@ -1530,8 +1540,8 @@ export class App {
       choices: [{ id: 'retry', label: 'Try again' }],
       skipLabel: 'Main menu',
     }, {
-      done: () => this.game.input.requestLock(),
-      choice: () => this.game.input.requestLock(),
+      done: again,
+      choice: again,
       skip: () => this.toMenu(),
     });
     // Trying again cannot help a browser without the API.
@@ -2049,6 +2059,8 @@ export class App {
     if (this.onlineMenuOpen() && performance.now() - this.onlineCountAt >= 10_000) void this.refreshCounts();
     this.tickOnlineScreens();
     this.touchFrame();
+    // Auto graphics: a fight that keeps running too slowly drops a level (menus, pauses and cinematics don't count).
+    g.renderer.watchFrameRate(dt, this.state === 'playing' && g.simulating && !this.menus.visible && g.cinematicScale === 1 && !g.qaMode);
     // A frozen fight's results wait for the feedback window to close, and for a local pause menu
     // (Esc, a lost mouse, a pad unplugged during the KO beat) to be resumed: the KO delay is kept.
     // Online fights run on, so their results come up even with the duel menu open.

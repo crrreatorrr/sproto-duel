@@ -45,7 +45,8 @@ export interface TouchLayout {
 }
 
 type Finger =
-  | { role: 'stick' }
+  /** `x`/`y`: where it landed. */
+  | { role: 'stick'; x: number; y: number }
   | { role: 'look'; x: number; y: number }
   /** `free`: it has moved past the slop and turns the camera now. `fresh`: its press has not been read yet. */
   | { role: 'button'; id: TouchAction; x: number; y: number; free: boolean; fresh: boolean };
@@ -90,7 +91,10 @@ export class TouchState {
   private readonly pressed = new Set<TouchAction>();
   private lookX = 0;
   private lookY = 0;
+  private readonly look = { x: 0, y: 0 };
   private landed = false;
+  /** Goes up whenever a finger lands or lifts: what is held can only have changed then. */
+  changes = 0;
 
   /**
    * The screen as it is now. A screen of another size (the phone turned, the button size changed)
@@ -106,6 +110,7 @@ export class TouchState {
   down(id: number, x: number, y: number): void {
     // An id used again without its up: the old finger is gone.
     this.up(id);
+    this.changes++;
     const l = this.layout;
     const hit = buttonAt(l.buttons, x, y);
     if (hit?.id !== 'pause') this.landed = true;
@@ -120,8 +125,8 @@ export class TouchState {
       const cx = Math.max(room, Math.min(l.width - room, x));
       const cy = Math.max(room, Math.min(l.height - room, y));
       this.stick = { x: cx, y: cy, dx: 0, dy: 0 };
-      this.fingers.set(id, { role: 'stick' });
-      this.steer(x, y);
+      this.fingers.set(id, { role: 'stick', x, y });
+      this.steer(x, y, 0);
       return;
     }
     this.fingers.set(id, { role: 'look', x, y });
@@ -130,7 +135,7 @@ export class TouchState {
   drag(id: number, x: number, y: number): void {
     const f = this.fingers.get(id);
     if (!f) return;
-    if (f.role === 'stick') return this.steer(x, y);
+    if (f.role === 'stick') return this.steer(x, y, Math.hypot(x - f.x, y - f.y));
     if (f.role === 'button') {
       if (PRESS_ONLY.has(f.id)) return;
       if (!f.free) {
@@ -153,6 +158,7 @@ export class TouchState {
     const f = this.fingers.get(id);
     if (!f) return;
     this.fingers.delete(id);
+    this.changes++;
     if (f.role === 'stick') this.centerStick();
   }
 
@@ -171,6 +177,7 @@ export class TouchState {
   /** Let go of everything: no movement, no fire, no press left over. Fingers still down count again once they lift and land. */
   releaseAll(): void {
     this.fingers.clear();
+    this.changes++;
     this.pressed.clear();
     this.centerStick();
     this.lookX = this.lookY = 0;
@@ -197,9 +204,11 @@ export class TouchState {
     return this.fingers.size;
   }
 
-  /** Pixels dragged since the last call. */
-  consumeLook(): { x: number; y: number } {
-    const d = { x: this.lookX, y: this.lookY };
+  /** Pixels dragged since the last call (the same object every time: read it at once). */
+  consumeLook(): { readonly x: number; readonly y: number } {
+    const d = this.look;
+    d.x = this.lookX;
+    d.y = this.lookY;
     this.lookX = this.lookY = 0;
     return d;
   }
@@ -218,8 +227,8 @@ export class TouchState {
     this.sprint = false;
   }
 
-  /** The stick finger is at (x, y). */
-  private steer(x: number, y: number): void {
+  /** The stick finger is at (x, y), `moved` px from where it landed. */
+  private steer(x: number, y: number, moved: number): void {
     const s = this.stick!;
     const l = this.layout;
     const R = l.radius;
@@ -235,11 +244,12 @@ export class TouchState {
     }
     s.dx = dx;
     s.dy = dy;
-    const n = Math.min(1, Math.max(0, (d / R - S.deadzone) / (1 - S.deadzone)));
+    // Near the screen's edge there may be no room for a whole push: the edge counts as one. Only when
+    // the finger went there, though: a hand that holds the phone also touches its edges.
+    const atEdge = d >= R * S.edgePush && moved > R * S.deadzone && (x < 6 || y < 6 || x > l.width - 6 || y > l.height - 6);
+    const n = atEdge ? 1 : Math.min(1, Math.max(0, (d / R - S.deadzone) / (1 - S.deadzone)));
     this.move.x = d > 0 ? (dx / d) * n : 0;
     this.move.y = d > 0 ? (dy / d) * n : 0;
-    // Near the screen's edge there may be no room to push past the stick's own: the edge counts.
-    const atEdge = d >= R && (x < 6 || y < 6 || x > l.width - 6 || y > l.height - 6);
     this.sprint = atEdge || d > R * (this.sprint ? S.sprintOff : S.sprintOn);
   }
 }
