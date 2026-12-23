@@ -128,8 +128,8 @@ page loses focus or is hidden, the screen turns, or a menu opens. A solo fight p
 Landscape is roomier, but portrait works too.
 
 **Graphics** (Settings, Display) is Auto, Low, Medium or High. High is the desktop look. Auto picks
-High on a desktop and a lighter level on a phone, and steps down once if fights run slowly
-([src/render/quality.ts](src/render/quality.ts)).
+High on a desktop and a lighter level on a phone, and drops a level when a fight keeps running
+slowly, until the next visit ([src/render/quality.ts](src/render/quality.ts)).
 
 ### Controller
 

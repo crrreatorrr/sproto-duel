@@ -7,18 +7,102 @@
   .crash-panel summary { padding: 10px 0; }
 
   /* Sliders: a thumb a finger can hold. The row still scrolls the list when dragged up or down. */
-  #ui .menus.menus .rune-slider input { height: 40px; touch-action: pan-y; }
+  #ui .menus.menus .setting { min-height: 44px; }
+  #ui .menus.menus .setting input[type='range'] { height: 40px; touch-action: pan-y; }
   #ui .menus.menus .rune-slider input::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; }
   #ui .menus.menus .rune-slider input::-moz-range-thumb { width: 22px; height: 22px; }
+  #ui .menus.menus .setting.toggle input { width: 24px; height: 24px; }
 
   /* Smaller text fields make iOS zoom the whole page in when they open. */
   #ui .menus.menus .room-code { min-height: 44px; font-size: 18px; }
 
-  #ui .menus.menus .sys-btn { min-width: 44px; align-items: center; }
-  #ui .menus.menus :is(.sys-btn small, .fight-facts dt, .boss-stages small) { font-size: 12px; }
+  /* Small print. */
+  #ui .menus.menus :is(.sys-btn small, .fight-facts dt, .boss-stages small, .boss-reward small, .reward-list em, .story-act small) { font-size: 12px; }
   .click-resume { font-size: clamp(24px, 6cqw, 36px); text-align: center; }
+  .menus .char-pick.locked { opacity: 0.75; }
+  #ui .boss-reward .reward-text { flex-wrap: wrap; row-gap: 0; }
+  #ui .boss-reward i { white-space: normal; }
+  .toast { width: max-content; max-width: calc(100% - 32px - var(--safe-l) - var(--safe-r)); text-align: center; }
+
+  /* A phone is nearly all panel: every screen dims the arena, or its text runs over the lava. */
+  #ui .menu-screen:not(.spell-screen, .main, .click) { background: rgba(7, 5, 16, 0.84); }
+  #ui .menu-screen:not(.spell-screen, .main) { --pl: 16px; --pr: 16px; }
+  #ui .menu-screen:not(.spell-screen) .menu-panel { max-width: 100%; }
+  #ui .menu-panel.practice-done { padding: 0; border: 0; background: none; }
+
+  /* The top bar takes its own row on every screen, clear of the title below it. */
+  .menu-screen:not(.main):has(> .sys-bar) { grid-template-rows: auto 1fr; row-gap: 8px; }
+  .menu-screen:not(.main) > .sys-bar { position: static; grid-row: 1; justify-self: stretch; max-width: none; padding-inline: 12px; }
+  .menu-screen:not(.main):has(> .sys-bar) > :not(.sys-bar) { grid-row: 2; }
+  #ui .menus.menus .sys-btn { min-width: 44px; align-items: center; }
+
+  /* The buttons that leave a screen stay at the bottom of the window, over what scrolls under them. */
+  .menu-screen { scroll-padding: calc(8px + var(--safe-t)) 0 calc(116px + var(--safe-b)); }
+  .menu-screen:not(.spell-screen) :is(.menu-actions:not(.story-asides), .rematch-bar) {
+    position: sticky; z-index: 2;
+    bottom: calc(-1 * (var(--pb) + var(--safe-b)));
+    /* Out to the screen's edges, so nothing that scrolls by shows next to the buttons. */
+    justify-self: stretch; width: auto; margin: 0 -16px calc(-1 * (var(--pb) + var(--safe-b)));
+    padding: 12px 16px calc(12px + var(--safe-b));
+    background: none;
+  }
+  .menu-screen.scrolls:not(.spell-screen) :is(.menu-actions:not(.story-asides), .rematch-bar) {
+    background: linear-gradient(to top, rgb(12, 9, 26) calc(100% - 12px), rgba(12, 9, 26, 0));
+  }
+  /* The panel is not a scroller of its own: one finger, one list. */
+  .menu-panel.loadout-panel, .menu-panel.controls-panel { max-height: none; overflow: visible; }
+  .menu-panel.controls-panel { grid-template-rows: none; }
+  .bind-list { overflow: visible; }
+  /* One column: the second half's buttons belong to the whole card, or they could not reach up. */
+  @container menus (max-width: 760px) {
+    .menu-panel:is(.duo, .boss-results) :is(.boss-card-col, .results-col) { display: contents; }
+  }
+
+  /* A long title or name wraps or shrinks: it must not push the panel past the screen's edge. */
+  .menu-panel:is(.results, .complete):not(.boss-results) { grid-template-columns: minmax(0, 1fr); }
+  @container menus (max-width: 600px) {
+    #ui .menus.menus .result-title { font-size: 11.5cqw; line-height: 1.1; }
+  }
+
+  /* Settings: the tabs stay while a tab's list scrolls. */
+  .rune-tabs { position: sticky; top: -12px; z-index: 1; background: #1f1930; }
+
+  /* The on-screen keyboard is up (keyboard.ts): what is left goes to the field and its button. */
+  .menus.typing .sys-bar { display: none; }
 
   /* A phone has no keys: the bindings screen keeps the controller column. */
   .pad-only .bind-row { grid-template-columns: minmax(0, 1fr) minmax(104px, auto); }
   .pad-only .bind-row > :is(:nth-child(2), :nth-child(3)) { display: none; }
+
+  /* A phone on its side: little height, some width. */
+  @container menus (max-height: 480px) {
+    .menu-screen:not(.spell-screen) :is(.menu-actions:not(.story-asides)) { grid-auto-flow: column; grid-auto-columns: 1fr; }
+    #ui .menus.menus .menu-screen { --pt: 8px; --pb: 8px; }
+    .rematch-bar { grid-template-columns: auto 1fr minmax(220px, 1fr); }
+    .rematch-bar .row { grid-column: auto; }
+
+    /* The rival, its description and Start on one line. */
+    .spell-setup { flex-wrap: nowrap; }
+    .spell-setup p { flex: 1 1 90px; min-width: 0; font-size: 14px; line-height: 1.2; }
+
+    .boss-card-body { flex-direction: row; align-items: flex-start; }
+    .boss-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #ui .boss-stages li { padding: 4px 6px; column-gap: 7px; }
+    #ui .reveal-icon { width: 64px; height: 64px; }
+    #ui .menus.menus .result-title { font-size: 44px; line-height: 1.1; }
+    .complete-roll { gap: 8px; }
+    .complete-roll li { width: 96px; }
+    .loadout-panel { width: min(700px, 100%); }
+
+    /* Sheets: a one-line heading, so the list below shows more than two rows. */
+    #ui .menus.menus .spell-screen .rune-sheet { padding-block: 8px; }
+    .sheet-heading .rune-context, .sheet-heading .spell-seal { display: none; }
+    #ui .menus.menus .sheet-heading { padding: 0 0 4px; }
+    #ui .menus.menus .sheet-heading > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+    #ui .menus.menus .sheet-heading h2 { margin: 0; font-size: 28px; }
+    #ui .menus.menus .sheet-heading p { margin: 0; font-size: 16px; }
+    #ui .menus.menus .sheet-foot { padding-top: 2px; }
+    .sheet-foot:empty { display: none; }
+    .rune-tabs { top: -5px; }
+  }
 }

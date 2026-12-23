@@ -48,12 +48,13 @@ afterEach(() => {
 
 describe('new settings', () => {
   it('bad saved values fall back, good ones stay', () => {
-    const d = sanitizeSettings({});
-    expect(d).toMatchObject({ graphics: 'auto', touchSensitivity: 1, touchScale: 1, touchLeftHanded: false });
-    expect(sanitizeSettings({ graphics: 'ultra', touchSensitivity: 'fast', touchScale: null, touchLeftHanded: 'yes' })).toMatchObject({
+    const defaults = loadSettings();
+    const sanitize = (saved: unknown) => sanitizeSettings(saved, defaults);
+    expect(defaults).toMatchObject({ graphics: 'auto', touchSensitivity: 1, touchScale: 1, touchLeftHanded: false });
+    expect(sanitize({ graphics: 'ultra', touchSensitivity: 'fast', touchScale: null, touchLeftHanded: 'yes' })).toMatchObject({
       graphics: 'auto', touchSensitivity: 1, touchScale: 1, touchLeftHanded: false,
     });
-    expect(sanitizeSettings({ graphics: 'low', touchSensitivity: 1.5, touchScale: 1.2, touchLeftHanded: true })).toMatchObject({
+    expect(sanitize({ graphics: 'low', touchSensitivity: 1.5, touchScale: 1.2, touchLeftHanded: true })).toMatchObject({
       graphics: 'low', touchSensitivity: 1.5, touchScale: 1.2, touchLeftHanded: true,
     });
   });

@@ -566,6 +566,8 @@ export class Menus {
   private revealLive = false;
   /** The latest results, kept up to date while Controls is open over them, so Back shows the present. */
   private results: { data: ResultData; rematch: { view: RematchView; h: { yes(): void; no(): void } } | null } | null = null;
+  /** Watches whether the open screen is taller than the window (watchOverflow). */
+  private overflow: ResizeObserver | null = null;
   /** Press-to-bind in progress on the controller screen. */
   private capture: { kind: 'key' | 'pad'; action: string; slot: number; btn: HTMLButtonElement } | null = null;
 
@@ -817,7 +819,21 @@ export class Menus {
     // The HUD steps aside behind every menu (pause, its settings...), except the click-to-resume hint.
     this.root.parentElement?.classList.toggle('menu-open', cls !== 'click');
     this.screen = this.root.firstElementChild as HTMLElement;
+    this.watchOverflow(this.screen);
     return this.screen;
+  }
+
+  /**
+   * Marks a screen that is taller than the window (`.scrolls`). On a phone its buttons stay in view
+   * at the bottom (phoneMenus.css), and need a backing only when something scrolls under them.
+   */
+  private watchOverflow(s: HTMLElement): void {
+    this.overflow?.disconnect();
+    if (typeof ResizeObserver === 'undefined') return;
+    const mark = () => s.classList.toggle('scrolls', s.scrollHeight > s.clientHeight + 1);
+    const o = (this.overflow = new ResizeObserver(mark));
+    o.observe(s);
+    for (const child of s.children) o.observe(child);
   }
 
   /** The reveal screen is going: its shimmer fades out. */
@@ -1206,7 +1222,7 @@ export class Menus {
 
   showLoadout(): void {
     const s = this.mount(`<div class="menu-panel loadout-panel"><h2>Loadout</h2>${this.characterRackHtml()}
-      ${this.staffRackHtml(false)}<button class="primary" data-act="back">Back</button></div>
+      ${this.staffRackHtml(false)}<div class="menu-actions"><button class="primary" data-act="back">Back</button></div></div>
       <div class="title-slot" data-title-slot></div>`, 'loadout');
     this.bindCharacter(s);
     this.bindStaff(s);

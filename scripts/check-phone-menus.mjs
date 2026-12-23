@@ -9,11 +9,14 @@
  * - no text is under 12 px, cut off sideways or shortened with dots; text fields are 16 px or more
  *   (iOS zooms into smaller ones);
  * - no key names or clicks in the texts;
+ * - the room code and its button stay above the on-screen keyboard;
+ * - the feedback window's buttons and texts are big enough, and clear of the notch;
  * - the page itself never scrolls, the canvas follows a rotation, Auto graphics picks Medium, and
  *   changing the graphics level over and over leaves no textures behind.
  *
  *   npm run build:server-sim && node scripts/check-phone-menus.mjs
- *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings"
+ *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback": only that window)
+ *   PHONE_SIZE=667x375                            # only this size
  *   PHONE_PORT=4196                               # the Vite dev server's port
  *   PHONE_SHOTS=/some/folder                      # keep a screenshot of every screen there
  *
@@ -35,7 +38,8 @@ const SIZES = [
   { name: '667x375', width: 667, height: 375, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { name: '844x390', width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { name: '390x844', width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
-];
+].filter((s) => !process.env.PHONE_SIZE || s.name === process.env.PHONE_SIZE);
+if (!SIZES.length) throw new Error(`No such size: ${process.env.PHONE_SIZE}`);
 
 const vite = await createServer({
   // Its own dependency cache: another run on this folder may be rebuilding the shared one.
@@ -88,6 +92,12 @@ try {
       for (const f of found) problems.push(`${s.name} ${name}: ${f}`);
       if (await page.evaluate(() => window.__phone.toEnd())) await page.screenshot({ path: `${file}-end.png` });
     }
+    if (!only) problems.push(...(await page.evaluate(() => window.__phone.typing())).map((f) => `${s.name} ${f}`));
+    if (!only || only === 'feedback') {
+      await page.evaluate(() => window.__phone.openFeedback());
+      await page.screenshot({ path: path.join(shots, `${s.name}-feedback.png`) });
+      problems.push(...(await page.evaluate((insets) => window.__phone.auditFeedback(insets), s.insets)).map((f) => `${s.name} feedback: ${f}`));
+    }
     console.log(`${s.name}: ${names.length} screens`);
   }
 } finally {
@@ -116,8 +126,15 @@ async function install() {
   };
   const settings = (tab) => () => m.showSettings(noop, tab);
   const main = (mode) => () => { m.showMain(); press(`[data-mode="${mode}"]`); };
+  /** Open a screen with some of the App's answers replaced. */
+  const given = (over, fn) => () => {
+    const was = { ...m.h };
+    Object.assign(m.h, over);
+    try { fn(); } finally { Object.assign(m.h, was); }
+  };
   const screens = {
     'main-quick': main('quick'), 'main-gauntlet': main('gauntlet'), 'main-versus': main('versus'), 'main-online': main('online'), 'main-practice': main('practice'),
+    'main-saved': given({ gauntletStatus: () => ({ canContinue: true, next: BOSSES[1], nextIndex: 1, clears: 0 }), pendingShop: () => true, pendingBottle: () => true }, main('gauntlet')),
     loadout: () => m.showLoadout(),
     more: () => { m.showMain(); press('[data-act="more"]'); },
     'settings-audio': settings('Audio'), 'settings-controls': settings('Controls'), 'settings-display': settings('Display'), 'settings-progress': settings('Progress'),
@@ -144,10 +161,11 @@ async function install() {
     'online-search': () => m.showSearching({ elapsedS: 42, online: 12, queued: 3, note: 'Still looking. Quiet right now.', rttMs: 48 }, { cancel: noop }),
     'match-found': () => m.showMatchFound({ names: ['Archmage of the North', 'Wizard 4821'], accepted: [true, false], seat: 0, leftS: 7, totalS: 10, rttMs: 48 }, { accept: noop, decline: noop }),
     'tap-to-resume': () => m.showClickToResume(),
-    toast: () => { m.showMain(); m.toast('Controller not supported', 'This browser does not know its buttons. Try an Xbox, PlayStation or Switch Pro controller'); m.toastEl.style.opacity = 1; },
+    toast: () => { m.showMain(); m.toast('Controller not supported', 'This browser does not know its buttons. Try an Xbox, PlayStation or Switch Pro controller'); m.toastEl.classList.remove('show'); m.toastEl.style.opacity = 1; },
   };
   const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden]');
   const label = (el) => `"${(el.getAttribute('aria-label') || el.textContent || el.dataset.key || el.className).trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
+  const at = (r) => `${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)}`;
   const scrollers = () => [m.root.querySelector('.menu-screen'), ...m.root.querySelectorAll('.menu-screen *')].filter((el) => el && /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 2);
   const toTop = () => scrollers().forEach((el) => { el.scrollTop = 0; });
 
@@ -173,7 +191,6 @@ async function install() {
       const out = [];
       const safe = { left: insets.left - 1, right: innerWidth - insets.right + 1, top: insets.top - 1, bottom: innerHeight - insets.bottom + 1 };
       const inside = (r) => r.left >= safe.left && r.right <= safe.right && r.top >= safe.top && r.bottom <= safe.bottom;
-      const at = (r) => `${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)}`;
       const screen = m.root.querySelector('.menu-screen');
       const primary = [...screen.querySelectorAll('button.primary, .rune-launch, .room-code-big, .click-resume')].filter(visible);
       if (primary.length && !primary.some((b) => inside(b.getBoundingClientRect()))) out.push(`the main button ${label(primary[0])} needs scrolling (${at(primary[0].getBoundingClientRect())})`);
@@ -207,10 +224,61 @@ async function install() {
         }
       }
       const text = screen.innerText;
-      const keys = /\b(click|press enter|press esc|esc|enter|space|mouse|wasd|tab)\b/i.exec(text);
+      const keys = /\b(click\w*|mouse|keyboard|wasd|esc|f11|(press|hit) (enter|space|tab))\b/i.exec(text);
       if (keys) out.push(`says "${keys[0]}" (${text.slice(Math.max(0, keys.index - 20), keys.index + 30).replace(/\s+/g, ' ')})`);
       if (document.scrollingElement.scrollTop || document.scrollingElement.scrollHeight > innerHeight + 1) out.push('the page itself scrolls');
       toTop();
+      return out;
+    },
+    /** The on-screen keyboard over the room code (headless Chromium has none: a stand-in reports it). */
+    async typing() {
+      const { followKeyboard } = await import('/src/ui/keyboard.ts');
+      const view = Object.assign(new EventTarget(), { height: innerHeight, offsetTop: 0, scale: 1 });
+      followKeyboard(m.root, { visualViewport: view, document, innerHeight, scrollX: 0, scrollY: 0, scrollTo: noop });
+      screens.online();
+      const field = m.root.querySelector('.room-code');
+      field.focus();
+      const left = Math.round(innerHeight * (innerWidth > innerHeight ? 0.42 : 0.55));
+      view.height = left;
+      view.dispatchEvent(new Event('resize'));
+      const out = [];
+      for (const el of [field, field.parentElement.querySelector('button')]) {
+        const r = el.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > left) out.push(`typing a room code: ${label(el)} is behind the keyboard (${at(r)}, ${left} px left)`);
+      }
+      view.height = innerHeight;
+      view.dispatchEvent(new Event('resize'));
+      field.blur();
+      if (Math.round(m.root.getBoundingClientRect().height) !== innerHeight) out.push('the menus stay small after the keyboard went');
+      return out;
+    },
+    /** The hub's feedback window, for a player who is signed in (a stand-in hub: nothing is sent). */
+    async openFeedback() {
+      const { installGameFeedback } = await import('/src/hub/feedback.ts');
+      m.showMain();
+      this.feedback = installGameFeedback(game, app, { sdk: { feedbackAccess: async () => ({ ok: true }) } });
+      this.feedback.open();
+      for (let i = 0; i < 600 && !this.feedback.isOpen(); i++) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    },
+    auditFeedback(insets) {
+      const root = [...document.querySelectorAll('*')].find((el) => el.shadowRoot?.querySelector('.panel'))?.shadowRoot;
+      if (!root) return ['the window did not open'];
+      const out = [];
+      const send = root.querySelector('.btn.primary').getBoundingClientRect();
+      if (send.bottom > innerHeight - insets.bottom) out.push(`Send needs scrolling (${at(send)})`);
+      for (const el of [...root.querySelectorAll('.panel button, .panel textarea')].filter(visible)) {
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        if (r.height < 39.5) out.push(`${label(el)} is ${Math.round(r.height)} px high`);
+        if (r.left < insets.left || r.right > innerWidth - insets.right || r.top < insets.top || r.bottom > innerHeight - insets.bottom) out.push(`${label(el)} is outside the safe area (${at(r)})`);
+        if (el.tagName === 'TEXTAREA' && parseFloat(getComputedStyle(el).fontSize) < 16) out.push('the note field is under 16 px');
+      }
+      for (const el of root.querySelectorAll('.panel *')) {
+        const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if (text && visible(el) && parseFloat(getComputedStyle(el).fontSize) < 11.95) out.push(`text ${label(el)} is ${getComputedStyle(el).fontSize}`);
+      }
+      this.feedback.dispose();
       return out;
     },
     /** Auto on a phone, and every level in turn with the arena drawn: nothing piles up. */
