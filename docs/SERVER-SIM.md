@@ -139,20 +139,34 @@ One `replay` call blocks its VM for seconds on goja, and for much longer on a lo
 match loop should spread the work over its ticks instead:
 
 ```js
-// Module level, in the VM: match id -> run.
-var runs = {};
-
-// The match ended and its log is complete:
-runs[matchId] = DuelSim.startReplay(logObjectOrJson);
-
-// Every loop until it is done:
-var s = DuelSim.stepReplay(runs[matchId], 60);
-if (s.done) {
-  delete runs[matchId];
-  // s.result is exactly what DuelSim.replay(log) returns: check it as above.
-} // else: s.tick of s.ticks simulated so far
+// After the bundle, at the top level of the module.
+var DuelChecks = (function () {
+  var runs = {}; // match id -> run
+  return {
+    // Moves a match's replay on by at most maxTicks. null until it is done, then the result.
+    step: function (matchId, log, maxTicks) {
+      var run = runs[matchId] || (runs[matchId] = DuelSim.startReplay(log));
+      var s = DuelSim.stepReplay(run, maxTicks);
+      if (!s.done) return null; // s.tick of s.ticks simulated so far
+      delete runs[matchId];
+      return s.result;
+    }
+  };
+})();
 ```
 
+```js
+// In matchLoop, every loop from when the log is complete:
+var r = DuelChecks.step(matchId, logObjectOrJson, 60);
+if (r) { /* r is exactly what DuelSim.replay(log) returns: check it as above */ }
+```
+
+- **Keep `runs` inside the function.** Once a module is loaded, Nakama freezes every top-level object
+  (`freezeGlobalObject`, on unless `js_read_only_globals` is off). With `var runs = {}` at the top level
+  no run could be stored: every honest win would come back as `not a replay run`, or in strict code
+  the match callback would throw. The freeze is one level deep and does not reach what a function
+  holds. A top-level `const` in a TypeScript module does not help: built to ES5 it is a `var`.
+  `npm run test:goja` freezes the globals the same way and runs the block above as it is written here.
 - **Same answer.** `replay` is this code driven to its end in one call. Whatever the slice sizes,
   and even if they change from call to call, the result is the same, errors included.
 - **`maxTicks` is a hard limit** on the sim ticks one call runs. Decoding the input streams spends
@@ -166,12 +180,13 @@ if (s.done) {
 - **The log may change or go away** once `startReplay` returns: the run keeps its own copy.
 - Runs share nothing, so any number of them can be stepped in turn in one VM.
 - **A run cannot live in Nakama's match state.** The runtime copies that state out to Go and back
-  around every callback, and a run is live sim objects, not data. Keep it in a VM-side map keyed by
-  match id, as above. A copy of a run is refused (`not a replay run`).
-- **If the VM is lost** (a restart, or the match moving to another VM), the map is empty: call
-  `startReplay` again with the stored log. A replay reads nothing but its log, so starting over
-  from tick 0 is always safe and only costs the time. The same goes for a step the runtime cut off
-  half way: that run answers `replay was interrupted` from then on and never a result. Treat that
+  around every callback, and a run is live sim objects, not data. Keep it in a VM-side map, as above.
+  A copy of a run is refused (`not a replay run`).
+- **Step it from a match, not from an RPC.** A match has a VM of its own from start to end. An RPC
+  borrows any VM of a pool, so the next call may not find the run.
+- **If the VM is lost** (a restart), the map is empty and `DuelChecks.step` starts again from the
+  stored log. A replay reads nothing but its log, so starting over from tick 0 is always safe and only
+  costs the time. The same goes for a step the runtime cut off half way: that run answers `replay was interrupted` from then on and never a result. Treat that
   one error as "start again", not as a bad log, with half the budget and only a few times: a log
   whose slices always take too long would otherwise start over forever.
 
@@ -390,8 +405,10 @@ Slices are checked against the same frozen results, from source (`replaySlices.t
 bundle (`bundleSlices.test.ts`): steps of 7, 60 and a huge number of ticks, sizes that change from
 call to call, and single ticks on the short goldens. To keep the suite quick, a long golden gets one
 of these in each file; `REPLAY_SLICES=all npx vitest run Slices` runs them all. On goja,
-`go run . -slice 60` in `tools/goja-replay` does the same and prints what the start and the longest
-slice cost; `-base old.js` times another bundle next to this one, and `-profile` writes a profile.
+`npm run test:goja` also replays every golden of up to 10,500 ticks in slices of 60, directly and by
+the hub's recipe, with the globals frozen as Nakama does it. `go run . -slice 60` in
+`tools/goja-replay` slices the long ones too and prints what the start and the longest slice cost;
+`-base old.js` times another bundle next to this one, and `-profile` writes a profile.
 
 `src/sim-core/fuzz.test.ts` replays 24 random well-formed logs twice, which must hash the same,
 and 200 random byte streams, which must be rejected without throwing.

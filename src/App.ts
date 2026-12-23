@@ -480,10 +480,8 @@ export class App {
     document.addEventListener('pointerlockchange', () => {
       if (g.input.locked) {
         this.lockRefusals.granted();
-        if (this.state === 'playing') {
-          this.menus.hide();
-          g.simulating = true;
-        } else if (this.graphics.lost) g.input.releaseLock(); // asked for just before the pause
+        if (this.state === 'playing') this.playOn();
+        else if (this.graphics.lost) g.input.releaseLock(); // asked for just before the pause
         return;
       }
       this.lockRefusals.released(performance.now());
@@ -563,15 +561,19 @@ export class App {
     pad.onDeviceChange((device) => {
       relabel();
       this.syncTouch();
-      if (device === 'touch') g.input.releaseLock();
-      // A tap on one of the waiting screen's buttons (Main menu) is that button's.
-      if (device === 'touch' && this.lockHelpOpen && (g.input.fingerOn as Element | null)?.closest?.('button')) return;
-      // Picked up a pad, or tapped, while the game waits for the mouse to be captured: just play.
-      if (device !== 'kbm' && !this.feedbackOpen && this.state === 'playing' && (!g.simulating || this.mode === 'online') && !g.qaMode && (!this.menus.visible || this.menus.awaitingClick || this.lockHelpOpen)) {
-        this.menus.hide();
-        g.simulating = true;
+      if (device === 'kbm') return this.holdForMouse();
+      if (device === 'touch') {
+        g.input.releaseLock();
+        // That screen has buttons: onFinger knows a tap on them from one beside them.
+        if (this.lockHelpOpen) return;
       }
+      // Picked up a pad, or tapped, while the game waits for the mouse to be captured: just play.
+      if (!this.feedbackOpen && this.state === 'playing' && (!g.simulating || this.mode === 'online') && !g.qaMode && (!this.menus.visible || this.menus.awaitingClick || this.lockHelpOpen)) this.playOn();
     });
+    // Every finger, not only the one that made touch the device: that one may have slid off a button.
+    g.input.onFinger = (on) => {
+      if (this.lockHelpOpen && !this.feedbackOpen && !g.qaMode && !(on as Element | null)?.closest?.('button')) this.playOn();
+    };
     pad.onConnectionChange((connected) => {
       relabel();
       // The pad in use was unplugged (or ran out of battery) mid-duel.
@@ -1514,6 +1516,31 @@ export class App {
     if (this.graphics.lost && this.mode !== 'online') this.pause();
   }
 
+  /**
+   * Back to the mouse in a fight that runs without it (a stray touch let go of it, the fight was
+   * started by a tap, a controller was put down): it does not aim until it is captured, so say so.
+   * A click takes it, and a tap or the controller goes on without it. An online fight cannot wait.
+   */
+  private holdForMouse(): void {
+    const g = this.game;
+    // Once the fight is decided there is nothing left to aim at: its results are on the way.
+    if (this.state !== 'playing' || !this.requireLock || g.input.locked || this.menus.visible || this.feedbackOpen || g.qaMode || this.resultsTimer > 0) return;
+    if (this.mode !== 'online') {
+      if (!g.simulating) return;
+      g.simulating = false;
+      this.audio.setPaused(true);
+    }
+    if (g.input.canLock) this.menus.showClickToResume();
+    else this.showLockHelp();
+  }
+
+  /** The fight goes on: what waited for the mouse has it, or does without. */
+  private playOn(): void {
+    this.menus.hide();
+    this.game.simulating = true;
+    this.audio.setPaused(false);
+  }
+
   /** The "mouse not captured" screen is up. Stories open between fights only, so this is the one. */
   private get lockHelpOpen(): boolean {
     return this.state === 'playing' && this.menus.current === 'story';
@@ -1525,8 +1552,7 @@ export class App {
     // Tapped: fingers need no mouse, so the fight goes on without it.
     const again = () => {
       if (this.game.input.pad.device !== 'touch') return this.game.input.requestLock();
-      this.menus.hide();
-      this.game.simulating = true;
+      this.playOn();
     };
     this.menus.showStory({
       kicker: this.mode === 'online' ? 'The duel goes on' : 'Waiting to start',

@@ -10,7 +10,8 @@
  * - practice: Skip step through every lesson;
  * - versus: player 1 on the left half by touch, player 2 on a (fake) controller; left-handed too;
  * - mouse: a device with a mouse the browser will not hand over: a tap on the notice's buttons is
- *   that button's, a tap beside them starts the fight by touch;
+ *   that button's, a tap beside them starts the fight by touch, also after a finger that slid off a
+ *   button; and going back to the mouse mid-fight stops it with "Click to resume";
  * - menus: Settings by finger (a slider dragged, a switch, the graphics level, a scroll), and in a duel
  *   How to play, the feedback window (a stand-in hub: nothing is sent), Restart, Rematch and Main Menu;
  * - cinematic: a tap speeds a boss's transformation up;
@@ -497,6 +498,28 @@ const scenarios = {
         await refused();
         await hand.tap({ x: 20, y: 200 });
         await until('A tap does not start the fight', () => window.__duel.game.simulating && !document.querySelector('.menu-screen.story'), null, 20_000);
+        await fighting();
+      });
+      await leave();
+      await step('a tap after a finger that slid off a button', async () => {
+        await refused();
+        await hand.press(5, await middle('.menu-screen.story [data-act="skip"]'));
+        await hand.slide(5, { x: 20, y: 200 });
+        await hand.lift(5);
+        await frames();
+        check(await page.evaluate(() => !!document.querySelector('.menu-screen.story')) && !(await state()).simulating, 'A finger that slid off a button counts as a tap');
+        await hand.tap({ x: 20, y: 200 });
+        await until('The next tap does not start the fight', () => window.__duel.game.simulating && !document.querySelector('.menu-screen.story'), null, 20_000);
+        await fighting();
+      });
+      await step('back to the mouse mid-fight', async () => {
+        await page.waitForTimeout(1200);
+        await page.mouse.move(300, 200);
+        await page.mouse.move(360, 210);
+        await until('The fight runs on without the mouse', () => !window.__duel.game.simulating && document.querySelector('.menu-screen.click')?.textContent === 'Click to resume', null, 20_000);
+        await shot('mouse-back');
+        await hand.tap({ x: 420, y: 200 });
+        await until('A tap does not go on with the fight', () => window.__duel.game.simulating && !document.querySelector('.menu-screen'), null, 20_000);
         await fighting();
       });
     } finally {

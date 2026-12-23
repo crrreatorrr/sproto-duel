@@ -69,6 +69,18 @@ describe('Input: touch', () => {
     return t;
   }
 
+  it('tells what every finger landed on, once touch is the device', () => {
+    const input = new Input(document.createElement('div'));
+    const button = document.body.appendChild(document.createElement('button'));
+    const seen: unknown[] = [];
+    input.onFinger = (on) => seen.push([on, input.pad.device]);
+    for (const [on, pointerType] of [[button, 'touch'], [document.body, 'touch'], [document.body, 'mouse']] as const) {
+      on.dispatchEvent(new PointerEvent('pointerdown', { pointerType, bubbles: true }));
+    }
+    button.remove();
+    expect(seen).toEqual([[button, 'touch'], [document.body, 'touch']]);
+  });
+
   it('a finger makes touch the device; the mouse, a key or a pad take over again', () => {
     const input = new Input(document.createElement('div'));
     const used = vi.fn();

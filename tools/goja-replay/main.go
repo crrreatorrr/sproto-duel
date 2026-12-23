@@ -3,10 +3,15 @@
 //
 //	go run . -bundle ../../dist/duel-sim.server.js -goldens ../../tests/golden
 //
-// More flags, for measuring:
+// Once the bundle is loaded the VM's globals are frozen, as Nakama does it.
+//
+// More flags:
 //
 //	-slice 120      also replay with startReplay and stepReplay, 120 ticks a step: the result must be
 //	                the same, and the cost of the start and of the longest step is printed
+//	-slice-max n    only slice goldens of at most n ticks (the long boss fights take a while)
+//	-recipe doc.md  with -slice: also run the hub's recipe from docs/SERVER-SIM.md on them, as written
+//	                there (the first JavaScript block under "Replaying in slices")
 //	-base old.js    also time another bundle, turn about with -bundle
 //	-only quick-    only the goldens whose name contains this
 //	-profile f.pb   write a profile of the JavaScript (read it with `go tool pprof -top f.pb`)
@@ -70,7 +75,22 @@ type sim struct {
 	version string
 }
 
-func load(file string) *sim {
+// freezeGlobals is what Nakama runs in every VM once the module is loaded, unless its
+// js_read_only_globals is off (freezeGlobalObject in its server/runtime_javascript.go). Every
+// top-level object is frozen, one level deep: what a closure holds is not reached.
+const freezeGlobals = `
+for (const k of Reflect.ownKeys(globalThis)) {
+    const v = globalThis[k];
+    if (v) {
+        Object.freeze(v);
+        v.prototype && Object.freeze(v.prototype);
+        v.__proto__ && Object.freeze(v.__proto__);
+    }
+}
+`
+
+// load runs a bundle, and more code after it, as one Nakama module.
+func load(file, more string) *sim {
 	src, err := os.ReadFile(file)
 	must(err)
 	s := &sim{vm: goja.New()}
@@ -78,6 +98,13 @@ func load(file string) *sim {
 	_, err = s.vm.RunScript(filepath.Base(file), string(src))
 	must(err)
 	fmt.Printf("loaded %s in %v\n", file, time.Since(start).Round(time.Millisecond))
+	_, err = s.vm.RunScript("recipe", more)
+	must(err)
+	_, err = s.vm.RunString(freezeGlobals)
+	must(err)
+	if !s.value("Object.isFrozen(DuelSim)").ToBoolean() {
+		fail("the globals are not frozen")
+	}
 	s.version = s.vm.Get("DUEL_SIM_VERSION").String()
 	return s
 }
@@ -129,6 +156,36 @@ func (s *sim) sliced(log goja.Value, ticks int) (result string, steps int, start
 	}
 }
 
+// recipeIn is the hub's recipe in the docs: the first JavaScript block under "Replaying in slices".
+func recipeIn(file string) string {
+	b, err := os.ReadFile(file)
+	must(err)
+	_, text, _ := strings.Cut(string(b), "### Replaying in slices")
+	_, text, found := strings.Cut(text, "```js\n")
+	text, _, ended := strings.Cut(text, "```")
+	if !found || !ended {
+		fail("no recipe in " + file)
+	}
+	return text
+}
+
+// byRecipe checks a match with the hub's recipe, one call a match loop, as a hub would.
+func (s *sim) byRecipe(match string, log goja.Value, ticks int) string {
+	step, ok := goja.AssertFunction(s.vm.Get("DuelChecks").ToObject(s.vm).Get("step"))
+	if !ok {
+		fail("the recipe has no DuelChecks.step")
+	}
+	for {
+		v, err := step(goja.Undefined(), s.vm.ToValue(match), log, s.vm.ToValue(ticks))
+		if err != nil {
+			return fmt.Sprintf("threw: %v", err)
+		}
+		if !goja.IsNull(v) {
+			return text(v)
+		}
+	}
+}
+
 // checkCutOff interrupts a step in the middle, as a host's time limit would: the run must end there
 // with an error, never with a result.
 func (s *sim) checkCutOff(log goja.Value) {
@@ -160,15 +217,21 @@ func main() {
 	dir := flag.String("goldens", "tests/golden", "golden log directory")
 	runs := flag.Int("runs", 3, "timed runs per golden (best is reported)")
 	slice := flag.Int("slice", 0, "also replay in steps of this many ticks, and compare")
+	sliceMax := flag.Int("slice-max", 0, "only slice goldens of at most this many ticks (0: all)")
+	recipe := flag.String("recipe", "", "docs/SERVER-SIM.md: with -slice, also run the hub's recipe in it")
 	basePath := flag.String("base", "", "another bundle to time next to this one")
 	only := flag.String("only", "", "only goldens whose name contains this")
 	profile := flag.String("profile", "", "write a profile of the JavaScript to this file")
 	flag.Parse()
 
-	s := load(*bundle)
+	more := ""
+	if *recipe != "" {
+		more = recipeIn(*recipe)
+	}
+	s := load(*bundle, more)
 	var base *sim
 	if *basePath != "" {
-		base = load(*basePath)
+		base = load(*basePath, "")
 	}
 
 	// Garbage never throws.
@@ -197,7 +260,7 @@ func main() {
 	files, err := filepath.Glob(filepath.Join(*dir, "*.json"))
 	must(err)
 	sort.Strings(files)
-	count, failed := 0, 0
+	count, failed, sliced := 0, 0, 0
 	var worst, longest, total, baseTotal cost
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
@@ -212,6 +275,10 @@ func main() {
 		var result string
 		steps := 0
 		bad := []string{}
+		slicing := *slice > 0 && (*sliceMax <= 0 || toF(g.Expect["ticks"]) <= float64(*sliceMax))
+		if slicing {
+			sliced++
+		}
 		for i := 0; i < *runs; i++ {
 			if base != nil {
 				log, replay := base.logOf(g), base.fn("replay")
@@ -221,9 +288,14 @@ func main() {
 			var res *goja.Object
 			took = took.best(timed(func() { res = replay(log) }))
 			result = text(res)
-			if *slice > 0 {
-				if count == 1 && i == 0 {
+			if slicing {
+				if sliced == 1 && i == 0 {
 					s.checkCutOff(s.logOf(g))
+				}
+				if *recipe != "" && i == 0 {
+					if got := s.byRecipe(g.Name, s.logOf(g), *slice); got != result {
+						bad = append(bad, "by the recipe: "+got)
+					}
 				}
 				got, n, st, lo := s.sliced(s.logOf(g), *slice)
 				if got != result {
@@ -250,7 +322,7 @@ func main() {
 		if base != nil {
 			fmt.Printf("  base %v", baseTook)
 		}
-		if *slice > 0 {
+		if slicing {
 			fmt.Printf("  start %v  %4d slices, longest %v", start, steps, step)
 		}
 		fmt.Println("", strings.Join(bad, "; "))
@@ -264,9 +336,9 @@ func main() {
 		fmt.Printf("base: all %v (version %s)\n", baseTotal, base.version)
 	}
 	if *slice > 0 {
-		fmt.Printf("longest slice of %d ticks: %v\n", *slice, longest)
+		fmt.Printf("%d goldens also in slices of %d ticks, longest %v\n", sliced, *slice, longest)
 	}
-	if failed > 0 || count == 0 {
+	if failed > 0 || count == 0 || (*slice > 0 && sliced == 0) {
 		os.Exit(1)
 	}
 }
