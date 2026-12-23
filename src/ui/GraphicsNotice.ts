@@ -37,7 +37,7 @@ export class GraphicsNotice {
     const box = (this.box = doc.createElement('div'));
     box.className = 'graphics-notice';
     box.setAttribute('role', 'alert');
-    box.style.cssText = 'position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:60;max-width:min(440px,calc(100% - 24px));padding:12px 16px;'
+    box.style.cssText = 'position:absolute;left:50%;top:calc(16px + var(--safe-t, 0px));transform:translateX(-50%);width:max-content;z-index:60;max-width:min(440px,calc(100% - 24px - var(--safe-l, 0px) - var(--safe-r, 0px)));padding:12px 16px;'
       + 'border-radius:10px;border:1px solid var(--edge,#5b4b8a);background:rgba(14,10,28,.95);color:#f2eefc;font:15px/1.4 system-ui,sans-serif;text-align:center;pointer-events:auto';
     const text = doc.createElement('p');
     text.style.margin = '0';
@@ -49,6 +49,7 @@ export class GraphicsNotice {
     this.timer = setTimeout(() => {
       const b = doc.createElement('button');
       b.type = 'button';
+      b.className = 'notice-button';
       b.textContent = 'Reload the page';
       b.style.cssText = 'margin-top:10px;padding:6px 14px;border-radius:7px;border:1px solid #8f6bff;background:none;color:inherit;font:inherit;cursor:pointer;pointer-events:auto';
       b.addEventListener('click', () => this.h.reload());

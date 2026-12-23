@@ -105,6 +105,36 @@ jumps, Shift runs, Esc pauses and backs out of menus. Space used to roll and F /
 moved to C, the key right under the movement fingers, and F still jumps. The spells keep their keys
 (and 1-5); the boss spells stay off the number row because 9 twice is the god-mode cheat.
 
+### Touch
+
+On a phone or tablet the game shows its own controls. Several fingers work at once: move, aim, fire
+and cast another spell together.
+
+| Touch | Action |
+|---|---|
+| Left thumb, anywhere on the left side | Move. The stick appears where the thumb lands; push past its edge to sprint |
+| Drag on the right side | Camera |
+| Hold the big Bolt button | **Bolt**. Drag the same finger to aim while firing |
+| Blast, Shield, Stun, Ultimate buttons | The spells, with their cooldowns on the buttons |
+| Jump, Roll buttons | Jump, dodge roll |
+| Boss spell buttons | Shown once learned |
+| Pause, at the top | Pause |
+| Skip step (Practice) | Skips the lesson |
+
+Settings has the look sensitivity, the button size and a left-handed layout. Touch only fills in the
+same intents a keyboard or a pad does ([src/input/touch](src/input/touch)), so the sim, replays and
+online play never know the difference. A finger is let go when the browser cancels it, and all of
+them when the page loses focus or is hidden, the screen turns, or a menu opens. A solo fight pauses
+when the page is hidden. On a touch laptop, going back to the mouse mid-fight shows "Click to resume":
+a solo fight waits for the click, an online one runs on.
+Landscape is roomier, but portrait works too.
+
+**Graphics** (Settings, Display) is Auto, Low, Medium or High. High is the desktop look. Auto picks
+High on a computer (a device whose main pointer is a mouse or trackpad, touch laptops included) and
+stays there: only you can pick less. On a phone it picks a lighter level, drops another one for the
+rest of the visit when a fight keeps running slowly, and goes back if that made it no faster
+([src/render/quality.ts](src/render/quality.ts)).
+
 ### Controller
 
 Any pad the browser reports in the "standard" mapping works (Xbox, PlayStation, Switch Pro), wired or

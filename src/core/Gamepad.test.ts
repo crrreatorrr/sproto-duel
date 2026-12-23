@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONFIG } from '../config';
-import { applyLatch, GamepadInput, latchHeld, PAD_BUTTONS, padsHolding, shapeStick, unsupportedPads, type PadButton } from './Gamepad';
+import { applyLatch, GamepadInput, latchHeld, PAD_BUTTONS, padsHolding, rewardLabels, shapeStick, spellLabels, unsupportedPads, type PadButton } from './Gamepad';
 
 const G = CONFIG.gamepad;
 
@@ -287,6 +287,28 @@ describe('menus shared with keyboard + mouse (SD-34)', () => {
     frame();
     expect(gp.justActivated).toBe(false);
     expect(changes).toEqual([]);
+  });
+});
+
+describe('touch beside a pad', () => {
+  it('has no key names: its buttons are on the screen', () => {
+    expect(spellLabels('touch', 'xbox')).toEqual(['', '', '', '', '']);
+    expect(rewardLabels('touch', 'xbox')).toEqual(['', '', '', '', '']);
+  });
+
+  it('an unplugged pad gives play back to the device used before it', () => {
+    for (const before of ['touch', 'kbm'] as const) {
+      const { gp, frame } = rig();
+      gp.setDevice(before);
+      const p = (slots[0] = new FakePad());
+      frame();
+      p.set('a', 1);
+      frame();
+      expect(gp.device).toBe('gamepad');
+      slots[0] = null;
+      frame();
+      expect(gp.device).toBe(before);
+    }
   });
 });
 

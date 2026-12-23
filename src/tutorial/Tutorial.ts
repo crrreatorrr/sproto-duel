@@ -7,7 +7,7 @@
  */
 import { CONFIG } from '../config';
 import type { Game } from '../core/Game';
-import { padGlyph } from '../core/Gamepad';
+import { padGlyph, type InputDevice } from '../core/Gamepad';
 import type { IntentSource } from '../input/IntentSource';
 import { ONE, type SimWorld } from '../sim-core';
 import { moveKeys } from '../ui/moveKeys';
@@ -23,13 +23,17 @@ const q = (v: number) => v / ONE;
 const keyLabel = (code: string) => code.replace(/^Key|^Digit/, '').replace(/(Left|Right)$/, '');
 
 /** The lesson texts' key names on the device in use. */
-export function lessonKeys(device: 'kbm' | 'gamepad', style: Parameters<typeof padGlyph>[1]): LessonKeys {
+export function lessonKeys(device: InputDevice, style: Parameters<typeof padGlyph>[1]): LessonKeys {
+  const rollGauge = 'the ROLL bar';
+  if (device === 'touch') {
+    return { bolt: 'the big Bolt button', blast: 'The Blast button', dodge: 'The Roll button', shield: 'the Shield button', move: 'Drag the stick', rollGauge: 'its button fills up again' };
+  }
   if (device === 'gamepad') {
     const b = CONFIG.gamepad.bindings;
-    return { bolt: padGlyph(b.bolt[0], style), blast: padGlyph(b.blast[0], style), dodge: padGlyph(b.dodge[0], style), shield: padGlyph(b.shield[0], style), move: 'Left stick' };
+    return { bolt: padGlyph(b.bolt[0], style), blast: padGlyph(b.blast[0], style), dodge: padGlyph(b.dodge[0], style), shield: padGlyph(b.shield[0], style), move: 'Left stick', rollGauge };
   }
   const K = CONFIG.controls;
-  return { bolt: 'left click', blast: 'Right click', dodge: keyLabel(K.dodge[0]), shield: keyLabel(K.shield[0]), move: moveKeys(false) };
+  return { bolt: 'left click', blast: 'Right click', dodge: keyLabel(K.dodge[0]), shield: keyLabel(K.shield[0]), move: moveKeys(false), rollGauge };
 }
 
 export class Tutorial {
@@ -46,6 +50,8 @@ export class Tutorial {
   private fireTimer = DUMMY_FIRE_EVERY;
   private readonly root: HTMLDivElement;
   private readonly els: Record<'step' | 'title' | 'text' | 'bar' | 'status' | 'hint', HTMLElement>;
+  /** Touch: the button that skips the step (ui/touch.css shows it, TouchControls presses it). */
+  readonly skipButton: HTMLElement;
   private readonly shown: Record<string, string> = {};
   private flash = 0;
 
@@ -59,10 +65,12 @@ export class Tutorial {
       <p class="lesson-text"></p>
       <div class="lesson-bar"><i></i></div>
       <div class="lesson-status"></div>
-      <div class="lesson-hint"></div>`;
+      <div class="lesson-hint"></div>
+      <div class="lesson-skip" role="button">Skip step</div>`;
     parent.appendChild(this.root);
     const el = (c: string) => this.root.querySelector(c) as HTMLElement;
     this.els = { step: el('.lesson-step'), title: el('.lesson-title'), text: el('.lesson-text'), bar: el('.lesson-bar i'), status: el('.lesson-status'), hint: el('.lesson-hint') };
+    this.skipButton = el('.lesson-skip');
   }
 
   /** Start the lessons on the match the game just began (Game.sim). */
@@ -110,7 +118,7 @@ export class Tutorial {
     this.root.classList.add('hidden');
   }
 
-  /** Skip the current lesson (Enter). */
+  /** Skip the current lesson (Enter, or the Skip step button by touch). */
   skip(): void {
     const w = this.world;
     if (!this.active || !w || !this.run || this.game.actionsLocked) return;
@@ -200,11 +208,11 @@ export class Tutorial {
     const lesson = run?.lesson;
     if (!run || !lesson) return;
     const pad = this.game.input.pad;
-    const text = lesson.text(lessonKeys(pad.device === 'gamepad' ? 'gamepad' : 'kbm', pad.style));
+    const text = lesson.text(lessonKeys(pad.device, pad.style));
     this.set('step', `Practice · ${run.index + 1} / ${run.count}`);
     this.set('title', lesson.title);
     this.set('text', text.charAt(0).toUpperCase() + text.slice(1));
-    this.set('hint', pad.device === 'gamepad' ? 'Pause to leave Practice' : 'Enter: skip this step · Esc: pause');
+    this.set('hint', pad.device === 'kbm' ? 'Enter: skip this step · Esc: pause' : pad.device === 'gamepad' ? 'Pause to leave Practice' : '');
     this.set('bar', lesson.progress(run.facts).toFixed(3));
     this.set('status', lesson.status ? lesson.status(run.facts) : '');
     this.root.classList.toggle('flash', this.flash > 0);

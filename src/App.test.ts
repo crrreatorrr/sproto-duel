@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { Game } from './core/Game';
 import { GamepadInput, PAD_BUTTONS } from './core/Gamepad';
 import { LockRefusals } from './input/LockRefusals';
+import { TouchState } from './input/touch/TouchState';
+import { SlowWatch } from './render/quality';
 
 /** App's own methods on a stand-in with just the fields they read (building a real App needs WebGL). */
 type Fake = Record<string, unknown>;
@@ -40,14 +43,19 @@ function fakeApp(over: Fake = {}) {
   const app: Fake = {
     state: 'playing', mode: 'versus', feedbackOpen: false, lockWanted: true, lockRefusals: new LockRefusals(),
     p2Pad: new GamepadInput(),
-    game: { qaMode: false, simulating: false, onFrame: () => {}, renderer: { canvas }, input: { pad: new GamepadInput(), locked: false, canLock: true, requestLock: vi.fn(), onKeyboardMouse: null } },
+    game: { qaMode: false, simulating: false, onFrame: () => {}, renderer: { canvas }, input: { pad: new GamepadInput(), touch: new TouchState(), locked: false, canLock: true, requestLock: vi.fn(), releaseLock: vi.fn(), onKeyboardMouse: null } },
     menus: { visible: false, awaitingClick: false, current: null, root: document.createElement('div'), toast: (t: string) => toasts.push(t), showClickToResume: vi.fn(), showStory: vi.fn(), hide: vi.fn() },
     tutorial: { skip: vi.fn() }, godCheat: { press: () => false },
-    pause: vi.fn(), relabel: () => {}, bindGamepad: () => {}, tellUnsupportedPad: vi.fn(),
+    pause: vi.fn(), relabel: () => {}, bindGamepad: () => {}, bindTouch: () => {}, syncTouch: vi.fn(), tellUnsupportedPad: vi.fn(),
     showLockHelp(this: Fake) { call('showLockHelp', this); },
+    playOn(this: Fake) { call('playOn', this); }, holdForMouse(this: Fake) { call('holdForMouse', this); },
+    resultsTimer: 0, audio: { setPaused: vi.fn() },
     ...over,
   };
-  return { app, toasts, game: app.game as Fake & { input: Fake & { pad: GamepadInput; onKeyboardMouse: (() => void) | null } }, menus: app.menus as Record<string, ReturnType<typeof vi.fn>> };
+  for (const name of ['requireLock', 'lockHelpOpen']) {
+    if (!(name in over)) Object.defineProperty(app, name, { get: () => Object.getOwnPropertyDescriptor(App.prototype, name)!.get!.call(app) });
+  }
+  return { app, toasts, game: app.game as Fake & { input: Fake & { pad: GamepadInput; onKeyboardMouse: (() => void) | null; onFinger: ((on: EventTarget | null) => void) | null } }, menus: app.menus as Record<string, ReturnType<typeof vi.fn>> };
 }
 
 describe('Local Versus: player 2\'s controller', () => {
@@ -123,6 +131,170 @@ describe('mouse capture refused (SD-22)', () => {
   });
 });
 
+describe('play by touch', () => {
+  const touching = (over: Fake = {}) => {
+    const f = fakeApp({ mode: 'quick', ...over });
+    f.game.input.pad.useTouch();
+    return f;
+  };
+  const lost = () => document.dispatchEvent(new Event('pointerlockchange'));
+
+  it('never asks for the mouse, never explains it, and does not pause without it', () => {
+    const { app, game, menus } = touching();
+    call('bindInput', app);
+    (game.renderer as { canvas: HTMLCanvasElement }).canvas.dispatchEvent(new MouseEvent('click'));
+    expect(game.input.requestLock).not.toHaveBeenCalled();
+    lost();
+    expect(app.pause).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) document.dispatchEvent(new Event('pointerlockerror'));
+    expect(menus.showClickToResume).not.toHaveBeenCalled();
+    expect(menus.showStory).not.toHaveBeenCalled();
+    expect(Object.getOwnPropertyDescriptor(App.prototype, 'requireLock')!.get!.call(app)).toBe(false);
+    // With the mouse, all of that is as it was.
+    game.input.pad.useKeyboardMouse();
+    lost();
+    expect(app.pause).toHaveBeenCalledTimes(1);
+    expect(Object.getOwnPropertyDescriptor(App.prototype, 'requireLock')!.get!.call(app)).toBe(true);
+  });
+
+  it('a tap starts a fight that waits for a click, and lets go of a captured mouse', () => {
+    const { app, game, menus } = fakeApp({ mode: 'quick' });
+    call('bindGamepad', app);
+    Object.assign(menus, { visible: true, awaitingClick: true });
+    game.input.pad.useTouch();
+    expect(menus.hide).toHaveBeenCalledTimes(1);
+    expect(game.simulating).toBe(true);
+    expect(game.input.releaseLock).toHaveBeenCalled();
+    expect(app.syncTouch).toHaveBeenCalled();
+  });
+
+  describe('back to the mouse during a fight that runs without it', () => {
+    /** A fight played by touch (or a pad); then the mouse moves. */
+    const back = (over: Fake = {}, from: 'touch' | 'gamepad' = 'touch', canLock = true, menuUp = false) => {
+      const f = fakeApp({ mode: 'quick', ...over });
+      f.menus.visible = menuUp as never;
+      f.game.input.pad.setDevice(from);
+      call('bindGamepad', f.app);
+      call('bindInput', f.app);
+      f.game.simulating = true;
+      f.game.input.canLock = canLock;
+      f.game.input.pad.useKeyboardMouse();
+      return { ...f, sound: (f.app.audio as { setPaused: ReturnType<typeof vi.fn> }).setPaused };
+    };
+
+    it('a solo fight stops and says "Click to resume"; the captured mouse goes on', () => {
+      const { game, menus, sound } = back();
+      expect([game.simulating, menus.showClickToResume.mock.calls.length]).toEqual([false, 1]);
+      expect(sound).toHaveBeenLastCalledWith(true);
+      game.input.locked = true;
+      document.dispatchEvent(new Event('pointerlockchange'));
+      expect([game.simulating, menus.hide.mock.calls.length]).toEqual([true, 1]);
+      expect(sound).toHaveBeenLastCalledWith(false);
+    });
+
+    it('a finger or the controller goes on without the mouse', () => {
+      for (const device of ['touch', 'gamepad'] as const) {
+        const { game, menus, sound } = back({}, device);
+        Object.assign(menus, { visible: true, awaitingClick: true });
+        expect(game.simulating).toBe(false);
+        game.input.pad.setDevice(device);
+        expect([game.simulating, menus.hide.mock.calls.length]).toEqual([true, 1]);
+        expect(sound).toHaveBeenLastCalledWith(false);
+      }
+    });
+
+    it('an online fight says so too, and runs on', () => {
+      const { game, menus, sound } = back({ mode: 'online' });
+      expect([game.simulating, menus.showClickToResume.mock.calls.length]).toEqual([true, 1]);
+      expect(sound).not.toHaveBeenCalled();
+    });
+
+    it('a browser that cannot hand the mouse over explains it', () => {
+      const { game, menus } = back({}, 'touch', false);
+      expect([game.simulating, menus.showStory.mock.calls.length, menus.showClickToResume.mock.calls.length]).toEqual([false, 1, 0]);
+    });
+
+    it('nothing stops when the mouse is not needed, under a menu, or once the fight is decided', () => {
+      for (const over of [{ lockWanted: false }, { state: 'paused' }, { resultsTimer: 1 }, { feedbackOpen: true }, {}]) {
+        const { game, menus } = back(over, 'touch', true, !Object.keys(over).length);
+        expect([game.simulating, menus.showClickToResume.mock.calls.length], JSON.stringify(over)).toEqual([true, 0]);
+      }
+    });
+  });
+
+  it('"Mouse not captured": every tap beside its buttons starts the fight, also after one that slid off a button', () => {
+    const { app, game, menus } = fakeApp({ mode: 'quick' });
+    call('bindGamepad', app);
+    Object.assign(menus, { visible: true, current: 'story' });
+    const button = document.createElement('button');
+    const label = button.appendChild(document.createElement('span'));
+    const tap = (on: EventTarget) => {
+      game.input.pad.useTouch();
+      game.input.onFinger!(on);
+      return game.simulating;
+    };
+    expect(tap(label)).toBe(false);
+    expect(tap(button)).toBe(false);
+    expect(tap(document.body)).toBe(true);
+    expect(menus.hide).toHaveBeenCalledTimes(1);
+    // Anywhere else a finger on the page is not this.
+    Object.assign(menus, { visible: true, current: 'pause' });
+    game.simulating = false;
+    expect(tap(document.body)).toBe(false);
+  });
+
+  it('a hidden page pauses a solo fight, not an online one, and not on the other devices', () => {
+    const hide = () => {
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      state.mockRestore();
+    };
+    const { app, game } = touching();
+    call('bindTouch', app);
+    hide();
+    expect(app.pause).toHaveBeenCalledTimes(1);
+    app.mode = 'online';
+    hide();
+    app.mode = 'quick';
+    app.state = 'menu';
+    hide();
+    app.state = 'playing';
+    game.input.pad.useKeyboardMouse();
+    hide();
+    expect(app.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('Pause and Skip step are buttons; a cinematic takes the fingers off', () => {
+    const f = touching({ mode: 'practice', touchControls: { frame: vi.fn() }, wasFrozen: false });
+    const { app, game } = f;
+    const touch = game.input.touch as TouchState;
+    (game as Fake).cinematicScale = 1;
+    const btn = (id: 'pause' | 'skip' | 'bolt', x: number) => ({ id, x, y: 20, halfW: 20, halfH: 20, round: 0 });
+    touch.setLayout({ width: 800, height: 400, stick: { left: 0, top: 0, right: 0, bottom: 0 }, radius: 50, buttons: [btn('pause', 100), btn('skip', 300), btn('bolt', 500)] });
+    const tap = (x: number) => {
+      touch.down(1, x, 20);
+      call('touchFrame', app);
+      touch.up(1);
+      touch.endFrame();
+    };
+    const skip = (app.tutorial as { skip: ReturnType<typeof vi.fn> }).skip;
+    tap(300);
+    expect([skip.mock.calls.length, (app.pause as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 0]);
+    tap(100);
+    expect([skip.mock.calls.length, (app.pause as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual([1, 1]);
+    touch.down(2, 500, 20);
+    call('touchFrame', app);
+    expect(touch.isDown('bolt')).toBe(true);
+    (game as Fake).cinematicScale = 0.5;
+    call('touchFrame', app);
+    expect(touch.isDown('bolt')).toBe(false);
+    // A tap during it is not taken back: it speeds the cinematic up.
+    touch.down(2, 700, 300);
+    call('touchFrame', app);
+    expect(touch.tapped).toBe(true);
+  });
+});
+
 describe('Forget learned spells (SD-40)', () => {
   it('a running fight keeps its spells on the HUD too, and the message says so', () => {
     const forget = (state: string, rewardSpells: boolean) => {
@@ -167,5 +339,27 @@ describe('online rematch offer', () => {
     };
     expect(offer('results')).toBe(1);
     expect(offer('menu')).toBe(0);
+  });
+});
+
+describe('Auto graphics', () => {
+  it('a very slow phone keeps the lower level that helped: the watcher sees real frame times', () => {
+    const { app, game } = fakeApp({
+      mode: 'quick', graphics: { lost: false }, hud: { update: () => {}, setPing: () => {} }, director: { tick: () => {} },
+      audio: { frame: () => {} }, onlineMenuOpen: () => false, tickOnlineScreens: () => {}, touchFrame: () => {}, resultsTimer: 0,
+    });
+    // 4 frames a second, then 7 once it draws less. Both are "0.1 s a frame" to the rest of the game.
+    let fps = 4;
+    const watch = new SlowWatch(), said: string[] = [];
+    Object.assign(game, { simulating: true, cinematicScale: 1, lastTime: 0, advance: (dt: number) => (call('frame', app, dt), true) });
+    (game.renderer as Fake).watchFrameRate = (dt: number, fighting: boolean) => {
+      const v = fighting && watch.frame(dt, fps === 4);
+      if (!v) return;
+      said.push(v);
+      fps = 7;
+    };
+    const animate = (Game.prototype as unknown as { animate: (now: number) => boolean }).animate;
+    for (let now = 0, i = 0; i < 1000; i++) animate.call(game as unknown as Game, (now += 1000 / fps));
+    expect(said).toEqual(['slow']);
   });
 });

@@ -4,7 +4,8 @@ import type { Game } from './Game';
 
 const G = CONFIG.gamepad;
 
-export type InputDevice = 'kbm' | 'gamepad';
+/** 'touch' has no key names: its buttons are on the screen (src/input/touch). */
+export type InputDevice = 'kbm' | 'gamepad' | 'touch';
 /** Which face-button glyphs to show. Mapping is positional either way ("a" = bottom face button). */
 export type PadStyle = 'xbox' | 'playstation' | 'nintendo';
 export type PadButton =
@@ -54,6 +55,7 @@ function keyLabel(code: string): string {
 
 /** Labels for the five HUD spell slots (bolt, blast, shield, stun, ultimate) on the given device. */
 export function spellLabels(device: InputDevice, style: PadStyle): string[] {
+  if (device === 'touch') return ['', '', '', '', ''];
   if (device === 'gamepad') {
     const b = G.bindings;
     return [b.bolt, b.blast, b.shield, b.stun, b.ultimate].map((x) => padGlyph(x[0], style));
@@ -66,6 +68,7 @@ export function spellLabels(device: InputDevice, style: PadStyle): string[] {
 /** Labels for the five reward-spell slots (carpet, pump, vape, lock-on, breath) on the given device. */
 export function rewardLabels(device: InputDevice, style: PadStyle): string[] {
   const ids = ['carpet', 'pump', 'vape', 'lockon', 'breath'] as const;
+  if (device === 'touch') return ids.map(() => '');
   // D-pad directions as bare arrows: the reward slots are small.
   if (device === 'gamepad') return ids.map((id) => padGlyph(G.bindings[id][0], style).replace(/^D-pad /, ''));
   return ids.map((id) => keyLabel(CONFIG.controls[id][0]));
@@ -119,10 +122,13 @@ interface Rumble {
  * Gamepad state for one rendered frame. `update()` polls `navigator.getGamepads()` at most once
  * per frame (Input.endFrame marks the state stale), so gameplay and menus read the same edges and
  * a press is consumed by whichever reads it that frame. Tracks the active device (last used:
- * keyboard + mouse or gamepad) and connect/disconnect by polling, which also covers injected pads.
+ * keyboard + mouse, gamepad or touch) and connect/disconnect by polling, which also covers injected
+ * pads.
  */
 export class GamepadInput {
   device: InputDevice = 'kbm';
+  /** The last device used that is not a pad: what play goes back to when the pad in use is unplugged. */
+  fallback: Exclude<InputDevice, 'gamepad'> = 'kbm';
   /** A standard-mapping pad is connected (it may not be the active device). */
   connected = false;
   id = '';
@@ -135,7 +141,7 @@ export class GamepadInput {
   rt = 0;
   /** Seconds since the previous poll (0 on the first one). */
   dt = 0;
-  /** True on the frame the pad (or the menus' use of it) took over from keyboard + mouse (menus swallow that press). */
+  /** True on the frame the pad (or the menus' use of it) took over from another device (menus swallow that press). */
   justActivated = false;
   /**
    * The menus this pad drives are being used with keyboard + mouse (shareMenus), until its next
@@ -184,7 +190,7 @@ export class GamepadInput {
     return this.menusOnKbm ? 'kbm' : this.device;
   }
 
-  /** Keyboard or mouse was used by another player: give the menus their cursor, keep `device`. */
+  /** Keyboard, mouse or touch was used by another player: give the menus their cursor, keep `device`. */
   shareMenus(): void {
     this.menusOnKbm = true;
   }
@@ -193,12 +199,18 @@ export class GamepadInput {
     this.menusOnKbm = false;
     if (device === this.device) return;
     this.device = device;
+    if (device !== 'gamepad') this.fallback = device;
     for (const fn of this.deviceListeners) fn(device);
   }
 
   /** Called by Input on real keyboard / mouse use. */
   useKeyboardMouse(): void {
     this.setDevice('kbm');
+  }
+
+  /** Called by Input when a finger goes down. */
+  useTouch(): void {
+    this.setDevice('touch');
   }
 
   /** Mark the state stale; the next `update()` reads the hardware. Called by Input.endFrame. */
@@ -223,7 +235,7 @@ export class GamepadInput {
         this.connected = false;
         // Listeners still see `device === 'gamepad'` if the lost pad was in use.
         for (const fn of this.connectionListeners) fn(false, this.id);
-        this.setDevice('kbm');
+        this.setDevice(this.fallback);
       }
       return;
     }

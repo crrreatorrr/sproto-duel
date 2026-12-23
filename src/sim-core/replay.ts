@@ -1,9 +1,10 @@
 /**
- * Re-run a match from its input log (the hub's `DuelSim.replay`), and record one (the game).
- * `replay` is pure and never throws: anything wrong comes back as `ok: false` with an `error`.
+ * Re-run a match from its input log (the hub's `DuelSim.replay`, or `startReplay` and `stepReplay` to
+ * spread it over many short calls), and record one (the game). Replaying is pure and never throws:
+ * anything wrong comes back as `ok: false` with an `error`.
  */
 import { Hasher } from './hash';
-import { LOG_SCHEMA, SeatReader, SeatWriter, fromBase64, type DuelLog } from './log';
+import { Base64Decoder, LOG_SCHEMA, SeatReader, SeatWriter, type DuelLog } from './log';
 import { isRulesId } from './rules';
 import { staffStats } from './staffs';
 import { simVersion } from './version';
@@ -113,45 +114,137 @@ export function setupFromLog(log: DuelLog): SimSetup | string {
   return setup;
 }
 
-/** Re-run `log`. Never throws. */
-export function replay(log: DuelLog, opts?: ReplayOptions): ReplayResult {
-  let world: SimWorld | null = null;
-  try {
+/** What one `stepReplay` call says: still going (`tick` of `ticks` simulated so far), or the result. */
+export type ReplayStep = { done: false; tick: number; ticks: number } | { done: true; result: ReplayResult };
+
+/** Groups of 4 base64 characters decoded for one tick of budget (on goja, less work than a tick). */
+const QUADS_PER_TICK = 32;
+
+/**
+ * A step budget as a whole number of ticks. Anything that is not a finite number of at least 1
+ * (0, negative, NaN, Infinity, missing...) counts as 1: every call moves on, so a loop always ends,
+ * and a broken budget never runs a whole fight in one call.
+ */
+function budgetOf(maxTicks: unknown): number {
+  return typeof maxTicks === 'number' && isFinite(maxTicks) && maxTicks >= 1 ? Math.floor(maxTicks) : 1;
+}
+
+/**
+ * A replay in progress: `startReplay` makes one, `stepReplay` moves it on. It holds the live sim, so
+ * it stays in the JS VM that made it. It copies what it needs from the log, which may change or go
+ * away between steps.
+ */
+export class ReplayRun {
+  private world: SimWorld | null = null;
+  private seats: number[] = [];
+  /** Per input seat: its stream being decoded, then its reader. */
+  private streams: Base64Decoder[] = [];
+  private readers: SeatReader[] = [];
+  private readonly frames: (SimInput | null)[] = [null, null, null];
+  private tick = 0;
+  private ticks = 0;
+  private forfeit: { tick: number; seat: number } | null = null;
+  private toggles: { tick: number; on: boolean }[] = [];
+  private nextToggle = 0;
+  /** What is wrong with the forfeit or the toggles: reported once the streams have decoded. */
+  private extrasError = '';
+  private claimed: DuelLog['claimed'];
+  /** Set when the replay ends, and kept: later steps return it again. */
+  private result: ReplayResult | null = null;
+  /** A part is running. Still set when the next one starts: the host stopped the VM in the middle of a tick. */
+  private busy = false;
+
+  constructor(log: DuelLog, opts?: ReplayOptions) {
+    this.guard(() => this.begin(log, opts));
+  }
+
+  /** Simulate at most `maxTicks` more ticks. */
+  step(maxTicks: number): ReplayStep {
+    if (!this.result) this.guard(() => this.advance(budgetOf(maxTicks)));
+    return this.result ? { done: true, result: this.result } : { done: false, tick: this.tick, ticks: this.ticks };
+  }
+
+  /** Run one part of the replay: a result (or a crash) ends it and lets go of the sim. */
+  private guard(part: () => ReplayResult | null): void {
+    try {
+      if (this.busy) this.result = fail('replay was interrupted', null);
+      else {
+        this.busy = true;
+        this.result = part();
+        this.busy = false;
+      }
+    } catch (e) {
+      this.result = fail('replay crashed: ' + String(e && (e as Error).message ? (e as Error).message : e), this.world);
+    }
+    if (this.result) {
+      this.world = null;
+      this.streams = [];
+      this.readers = [];
+    }
+  }
+
+  /** Check the header, build the world and copy the rest of the log. */
+  private begin(log: DuelLog, opts?: ReplayOptions): ReplayResult | null {
     if (!log || typeof log !== 'object') return fail('log is not an object', null);
     if (!(opts && opts.anyVersion) && log.simVersion !== simVersion()) return fail('simVersion mismatch', null);
     const setup = setupFromLog(log);
     if (typeof setup === 'string') return fail(setup, null);
     if (!isInt(log.ticks) || log.ticks < 1 || log.ticks > MAX_TICKS) return fail('bad ticks', null);
-    world = new SimWorld(setup);
+    this.ticks = log.ticks;
+    const world = (this.world = new SimWorld(setup));
     world.events.enabled = false;
-    const seats = world.inputSeats();
+    const seats = (this.seats = world.inputSeats());
     if (!isArray(log.inputs) || log.inputs.length !== seats.length) return fail('inputs must list ' + seats.length + ' seat streams', world);
-    const readers: SeatReader[] = [];
-    for (let i = 0; i < seats.length; i++) {
-      const bytes = fromBase64(log.inputs[i]);
-      if (!bytes) return fail('bad base64 in seat ' + i, world);
-      readers.push(new SeatReader(bytes));
+    for (let i = 0; i < seats.length; i++) this.streams.push(new Base64Decoder(log.inputs[i]));
+    this.extrasError = this.copyExtras(log);
+    const c = log.claimed;
+    if (c && typeof c === 'object') {
+      this.claimed = { winnerSeat: c.winnerSeat, wins: isArray(c.wins) ? [c.wins[0], c.wins[1]] : undefined, rounds: c.rounds, ticks: c.ticks, bossId: c.bossId };
     }
+    return null;
+  }
+
+  /** Copy and check the forfeit and the god-mode toggles; returns what is wrong with them, or ''. */
+  private copyExtras(log: DuelLog): string {
     const ff = log.forfeit;
-    if (ff !== undefined && ff !== null && (!isInt(ff.tick) || ff.tick < 0 || ff.tick > log.ticks || (ff.seat !== 0 && ff.seat !== 1))) return fail('bad forfeit', world);
-    // Only people leave: a CPU rival or boss "forfeiting" would be a free win.
-    if (ff && seats.indexOf(ff.seat) < 0) return fail('a CPU seat cannot forfeit', world);
-    const gt = log.godToggles;
-    if (gt !== undefined && gt !== null) {
-      if (!isArray(gt) || gt.length > MAX_GOD_TOGGLES) return fail('bad godToggles', world);
-      for (let i = 0; i < gt.length; i++) {
-        const g = gt[i];
-        if (!g || typeof g !== 'object' || !isInt(g.tick) || g.tick < 0 || g.tick >= log.ticks || typeof g.on !== 'boolean' || (i > 0 && g.tick < gt[i - 1].tick)) return fail('bad godToggles', world);
-      }
+    if (ff !== undefined && ff !== null) {
+      this.forfeit = { tick: ff.tick, seat: ff.seat };
+      if (!isInt(ff.tick) || ff.tick < 0 || ff.tick > this.ticks || (ff.seat !== 0 && ff.seat !== 1)) return 'bad forfeit';
+      // Only people leave: a CPU rival or boss "forfeiting" would be a free win.
+      if (this.seats.indexOf(ff.seat) < 0) return 'a CPU seat cannot forfeit';
     }
-    let gi = 0;
-    const frames: (SimInput | null)[] = [null, null, null];
-    for (let t = 0; t < log.ticks; t++) {
-      while (gt && gi < gt.length && gt[gi].tick === t) world.setGodMode(gt[gi++].on);
+    const gt = log.godToggles;
+    if (gt === undefined || gt === null) return '';
+    if (!isArray(gt) || gt.length > MAX_GOD_TOGGLES) return 'bad godToggles';
+    for (let i = 0; i < gt.length; i++) {
+      const g = gt[i];
+      if (!g || typeof g !== 'object' || !isInt(g.tick) || g.tick < 0 || g.tick >= this.ticks || typeof g.on !== 'boolean' || (i > 0 && g.tick < gt[i - 1].tick)) return 'bad godToggles';
+      this.toggles.push({ tick: g.tick, on: g.on });
+    }
+    return '';
+  }
+
+  /** Spend up to `budget` ticks: first on decoding what is left of the streams, then on the fight. */
+  private advance(budget: number): ReplayResult | null {
+    const world = this.world!, seats = this.seats, readers = this.readers, frames = this.frames, ff = this.forfeit;
+    let left = budget;
+    while (readers.length < seats.length) {
+      if (left <= 0) return null;
+      const d = this.streams[readers.length];
+      left -= Math.ceil(d.decode(left * QUADS_PER_TICK) / QUADS_PER_TICK);
+      if (d.bad) return fail('bad base64 in seat ' + readers.length, world);
+      if (!d.done) return null;
+      readers.push(new SeatReader(d.out));
+      if (readers.length === seats.length && this.extrasError) return fail(this.extrasError, world);
+    }
+    while (this.tick < this.ticks) {
+      const t = this.tick;
+      while (this.nextToggle < this.toggles.length && this.toggles[this.nextToggle].tick === t) world.setGodMode(this.toggles[this.nextToggle++].on);
       if (ff && ff.tick === t) {
         world.forfeit(ff.seat);
         break;
       }
+      if (left-- <= 0) return null;
       if (world.over) return fail('log continues after the match ended', world);
       for (let i = 0; i < seats.length; i++) {
         const f = readers[i].next();
@@ -159,6 +252,7 @@ export function replay(log: DuelLog, opts?: ReplayOptions): ReplayResult {
         frames[seats[i]] = f;
       }
       world.step(frames);
+      this.tick++;
       for (let i = 0; i < seats.length; i++) {
         const w = world.wizards[seats[i]];
         const f = frames[seats[i]]!;
@@ -166,21 +260,51 @@ export function replay(log: DuelLog, opts?: ReplayOptions): ReplayResult {
         if ((!f.noFacing && !w.facingRead) || (!f.noAim && !w.aimRead)) return fail('seat ' + seats[i] + ': unused facing or aim at tick ' + t, world);
       }
     }
-    if (ff && ff.tick === log.ticks && !world.over) world.forfeit(ff.seat);
-    for (let i = 0; i < readers.length; i++) if (readers[i].leftover) return fail('seat ' + seats[i] + ': input continues past the last tick', world);
+    return this.finish(world);
+  }
+
+  /** Every logged tick has run: the last checks, and the claimed result against the real one. */
+  private finish(world: SimWorld): ReplayResult {
+    const ff = this.forfeit;
+    if (ff && ff.tick === this.ticks && !world.over) world.forfeit(ff.seat);
+    for (let i = 0; i < this.readers.length; i++) if (this.readers[i].leftover) return fail('seat ' + this.seats[i] + ': input continues past the last tick', world);
     if (!world.over) return fail('match did not finish', world);
     const r = summarize(world);
-    const c = log.claimed;
-    if (c && typeof c === 'object') {
+    const c = this.claimed;
+    if (c) {
       if (c.winnerSeat !== undefined && c.winnerSeat !== r.winnerSeat) return withError(r, 'claimed winnerSeat differs');
-      if (isArray(c.wins) && (c.wins[0] !== r.wins[0] || c.wins[1] !== r.wins[1])) return withError(r, 'claimed wins differ');
+      if (c.wins && (c.wins[0] !== r.wins[0] || c.wins[1] !== r.wins[1])) return withError(r, 'claimed wins differ');
       if (c.rounds !== undefined && c.rounds !== r.rounds) return withError(r, 'claimed rounds differ');
       if (c.ticks !== undefined && c.ticks !== r.ticks) return withError(r, 'claimed ticks differ');
       if (c.bossId !== undefined && c.bossId !== null && c.bossId !== r.bossId) return withError(r, 'claimed bossId differs');
     }
     return r;
-  } catch (e) {
-    return fail('replay crashed: ' + String(e && (e as Error).message ? (e as Error).message : e), world);
+  }
+}
+
+/**
+ * Start re-running `log` in slices: `stepReplay` does the work. This only checks the header, copies
+ * what it needs and builds the world, whatever the log's length. Never throws.
+ */
+export function startReplay(log: DuelLog, opts?: ReplayOptions): ReplayRun {
+  return new ReplayRun(log, opts);
+}
+
+/**
+ * Simulate at most `maxTicks` more ticks of `run` (budgetOf says what a bad budget does). The slice
+ * sizes never change the result, and stepping a finished run returns its result again. Never throws.
+ */
+export function stepReplay(run: ReplayRun, maxTicks: number): ReplayStep {
+  if (!(run instanceof ReplayRun)) return { done: true, result: fail('not a replay run', null) };
+  return run.step(maxTicks);
+}
+
+/** Re-run `log` in one go: the same run, stepped to its end. Never throws. */
+export function replay(log: DuelLog, opts?: ReplayOptions): ReplayResult {
+  const run = startReplay(log, opts);
+  for (;;) {
+    const s = run.step(MAX_TICKS);
+    if (s.done) return s.result;
   }
 }
 

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../config';
+import { lessonKeys } from './Tutorial';
 import { LESSONS, LessonRun, MET_ON_ENTRY_SHOW, type LessonKeys } from './lessons';
 
 const W = CONFIG.wizard;
-const KEYS: LessonKeys = { bolt: 'left click', blast: 'Right click', dodge: 'C', shield: 'Q', move: 'W A S D' };
+const KEYS: LessonKeys = { bolt: 'left click', blast: 'Right click', dodge: 'C', shield: 'Q', move: 'W A S D', rollGauge: 'the ROLL bar' };
 const DT = 1 / 60;
 
 describe('Practice lessons', () => {
@@ -104,5 +105,19 @@ describe('Practice lessons', () => {
     expect(run.done).toBe(true);
     run.skip(100);
     expect(run.index).toBe(LESSONS.length);
+  });
+});
+
+describe('Practice by touch', () => {
+  it('names the buttons on the screen, never a key, a click or a trigger', () => {
+    const keys = lessonKeys('touch', 'xbox');
+    for (const l of LESSONS) {
+      const text = l.text(keys);
+      expect(text, l.id).not.toMatch(/click|LMB|RMB|\bROLL bar\b|W A S D/);
+      // A label that opens a sentence has its capital (Tutorial capitalizes the first letter).
+      expect(text, l.id).not.toMatch(/[.!?] [a-z]/);
+    }
+    expect(LESSONS[0].text(keys)).toContain('hold the big Bolt button');
+    expect(LESSONS[4].text(keys)).toContain('The Roll button rolls');
   });
 });

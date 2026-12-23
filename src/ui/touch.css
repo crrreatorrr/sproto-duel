@@ -1,0 +1,134 @@
+/*
+ * Play by touch: #ui has `touch-ui` while touch is the device in use (App.syncTouch), and without it
+ * nothing here applies. The HUD's own spell slots become round buttons in an arc round Bolt; their
+ * places and sizes (--tb-<id>-x / -y / -s, from the corner) are computed in src/input/touch/layout.ts,
+ * and the fingers are read by src/input/touch/TouchControls.ts, so no button here takes the pointer.
+ */
+.touch-layer, .touch-pause, .tslot, .lesson-skip { display: none; }
+
+/* ---------------------------------------------------------------- the layer and the move stick */
+.touch-ui .touch-layer {
+  display: block; position: absolute; inset: 0; opacity: 0; transition: opacity 0.2s;
+  /* The notch, for TouchControls to read (the browser resolves env() here). */
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.touch-ui .touch-layer.on { opacity: 1; pointer-events: auto; }
+.touch-ui.cinematic .touch-stick { visibility: hidden; }
+.touch-stick {
+  position: absolute; left: calc(-1 * var(--r)); top: calc(-1 * var(--r)); width: calc(2 * var(--r)); height: calc(2 * var(--r)); border-radius: 50%;
+  background: rgba(12, 8, 26, 0.24); box-shadow: inset 0 0 0 2px rgba(207, 233, 255, 0.28); opacity: 0.6;
+  transform: translate3d(var(--rest-x), var(--rest-y), 0);
+}
+.touch-stick.held { opacity: 1; background: rgba(12, 8, 26, 0.34); box-shadow: inset 0 0 0 2px rgba(207, 233, 255, 0.55); }
+.touch-stick i {
+  position: absolute; left: 50%; top: 50%; width: calc(0.86 * var(--r)); height: calc(0.86 * var(--r)); margin: calc(-0.43 * var(--r)) 0 0 calc(-0.43 * var(--r)); border-radius: 50%;
+  background: rgba(207, 233, 255, 0.42); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.touch-stick b {
+  position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); opacity: 0;
+  font: 700 12px/1 var(--hud); letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); text-shadow: 0 1px 4px #000;
+}
+.touch-stick.sprint { box-shadow: inset 0 0 0 3px var(--gold), 0 0 18px rgba(255, 210, 122, 0.55); }
+.touch-stick.sprint i { background: rgba(255, 210, 122, 0.8); }
+.touch-stick.sprint b { opacity: 1; }
+
+/* ---------------------------------------------------------------- the buttons */
+.touch-ui .hud-bottom, .touch-ui .hud.split .hud-bottom { left: 0; right: 0; top: 0; bottom: 0; transform: none; display: block; }
+.touch-ui .hud.split .hud-bottom { right: 50%; }
+.touch-ui .hud-bottom .slots, .touch-ui .hud-bottom .reward-slots { display: contents; }
+.touch-ui .hud .dodge-bar { display: none; }
+.touch-ui .hud-bottom .slot {
+  --x: 0px; --y: 0px; --s: 60px;
+  position: absolute; right: calc(var(--safe-r) + var(--x) - var(--s) / 2); bottom: calc(var(--safe-b) + var(--y) - var(--s) / 2);
+  width: var(--s); height: var(--s); border-radius: 50%; background: rgba(12, 8, 26, 0.56);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent), 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+.touch-ui.touch-left .hud-bottom .slot { right: auto; left: calc(var(--safe-l) + var(--x) - var(--s) / 2); }
+/* In a split screen the right edge of the buttons is the divider, not the notch. */
+.touch-ui:not(.touch-left) .hud.split .hud-bottom .slot { right: calc(var(--x) - var(--s) / 2); }
+.touch-ui .hud-bottom .slot-bolt { --x: var(--tb-bolt-x); --y: var(--tb-bolt-y); --s: var(--tb-bolt-s); }
+.touch-ui .hud-bottom .slot-blast { --x: var(--tb-blast-x); --y: var(--tb-blast-y); --s: var(--tb-blast-s); }
+.touch-ui .hud-bottom .slot-shield { --x: var(--tb-shield-x); --y: var(--tb-shield-y); --s: var(--tb-shield-s); }
+.touch-ui .hud-bottom .slot-stun { --x: var(--tb-stun-x); --y: var(--tb-stun-y); --s: var(--tb-stun-s); }
+.touch-ui .hud-bottom .slot-ultimate { --x: var(--tb-ultimate-x); --y: var(--tb-ultimate-y); --s: var(--tb-ultimate-s); }
+.touch-ui .hud-bottom .tslot-jump { --x: var(--tb-jump-x); --y: var(--tb-jump-y); --s: var(--tb-jump-s); }
+.touch-ui .hud-bottom .tslot-dodge { --x: var(--tb-dodge-x); --y: var(--tb-dodge-y); --s: var(--tb-dodge-s); }
+.touch-ui .hud-bottom .rslot-carpet { --x: var(--tb-carpet-x); --y: var(--tb-carpet-y); --s: var(--tb-carpet-s); }
+.touch-ui .hud-bottom .rslot-pump { --x: var(--tb-pump-x); --y: var(--tb-pump-y); --s: var(--tb-pump-s); }
+.touch-ui .hud-bottom .rslot-vape { --x: var(--tb-vape-x); --y: var(--tb-vape-y); --s: var(--tb-vape-s); }
+.touch-ui .hud-bottom .rslot-lockon { --x: var(--tb-lockon-x); --y: var(--tb-lockon-y); --s: var(--tb-lockon-s); }
+.touch-ui .hud-bottom .rslot-breath { --x: var(--tb-breath-x); --y: var(--tb-breath-y); --s: var(--tb-breath-s); }
+.touch-ui .hud-bottom .tslot { display: block; color: #d8d0ff; }
+.touch-ui .hud-bottom .rslot.unlearned { display: none; }
+.touch-ui .hud.split .hud-bottom .rslot { display: none; }
+
+.touch-ui .hud-bottom .slot kbd { display: none; }
+.touch-ui .hud-bottom .slot-icon { inset: 20% 24% 30%; }
+.touch-ui .hud-bottom .slot-bolt .slot-icon { inset: 17% 24% 27%; }
+.touch-ui .hud-bottom .rslot .slot-icon { inset: 12%; }
+.touch-ui .hud-bottom .slot-label { bottom: 15%; font-size: 9px; letter-spacing: 0.02em; color: #efe9ff; text-shadow: 0 1px 3px #000; }
+.touch-ui .hud-bottom .slot-bolt .slot-label { bottom: 14%; font-size: 11px; letter-spacing: 0.06em; }
+.touch-ui .hud-bottom .slot-sweep { border-radius: 50%; }
+.touch-ui .hud-bottom .slot-ring { inset: 0; }
+.touch-ui .hud-bottom .slot-ring rect { rx: 18.5px; ry: 18.5px; }
+.touch-ui .hud-bottom .slot.active { transform: none; }
+.touch-ui .hud-bottom .slot-ultimate.ready { animation-name: ult-ready-touch; box-shadow: inset 0 0 0 3px var(--gold), 0 0 22px rgba(255, 210, 122, 0.8); }
+@keyframes ult-ready-touch { to { box-shadow: inset 0 0 0 3px #fff3c8, 0 0 30px rgba(255, 210, 122, 1); } }
+.touch-ui .hud-bottom .tslot.denied { color: #ff8a80; animation: roll-denied 0.2s 2; }
+.touch-ui .hud-bottom .slot[data-held] { background: color-mix(in srgb, currentColor 34%, rgba(12, 8, 26, 0.7)); box-shadow: inset 0 0 0 3px currentColor, 0 0 16px currentColor; }
+
+/* ---------------------------------------------------------------- pause, and the rest of the HUD round it */
+.touch-ui .touch-pause {
+  display: grid; place-items: center; position: absolute; top: calc(8px + var(--safe-t)); right: calc(8px + var(--safe-r)); width: 44px; height: 44px; border-radius: 12px;
+  color: #efe9ff; background: rgba(12, 8, 26, 0.62); box-shadow: inset 0 0 0 1px var(--edge);
+}
+.touch-ui .touch-pause svg { width: 24px; height: 24px; }
+.touch-ui .touch-pause[data-held] { background: rgba(120, 100, 200, 0.6); }
+.touch-ui .hud-top { top: calc(8px + var(--safe-t)); left: calc(10px + var(--safe-l)); right: calc(60px + var(--safe-r)); gap: 8px; }
+.touch-ui .ping-chip { top: calc(56px + var(--safe-t)); right: calc(8px + var(--safe-r)); }
+/* The stick is where the badge was. */
+.touch-ui .god-badge { left: 50%; bottom: calc(8px + var(--safe-b)); transform: translateX(-50%); font-size: 11px; }
+.touch-ui .quip { bottom: calc(14px + var(--safe-b)); max-width: 34vw; }
+.touch-ui .quip span { font-size: 14px; }
+/* Half a phone's width per plate: the boss's powers show once they are unlocked, cut with dots if they must be. */
+.touch-ui .plate-powers .pw { min-width: 0; font-size: 10px; letter-spacing: 0.02em; }
+.touch-ui .plate-powers .pw b { display: block; overflow: hidden; text-overflow: ellipsis; }
+.touch-ui .plate-powers .pw.locked { display: none; }
+.touch-ui .round-label { font-size: 11px; letter-spacing: 0.1em; text-align: center; }
+.touch-ui .hud-center { max-width: 210px; }
+
+/* ---------------------------------------------------------------- Practice: a small card between the health bars, off the crosshair */
+.touch-ui { --top-w: calc(100vw - var(--safe-l) - var(--safe-r) - 70px); --card-w: min(420px, calc(var(--top-w) * 0.56)); }
+.touch-ui.practice .hud-top { grid-template-columns: minmax(0, 1fr) var(--card-w) minmax(0, 1fr); }
+.touch-ui .lesson {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; text-align: left;
+  top: calc(8px + var(--safe-t)); left: calc(10px + var(--safe-l) + var(--top-w) / 2); width: var(--card-w); padding: 6px 8px 6px 12px;
+}
+.touch-ui .lesson.hidden { display: none; }
+.touch-ui .lesson > * { grid-column: 1; }
+.touch-ui .lesson-step { font-size: 10px; letter-spacing: 0.14em; }
+.touch-ui .lesson-title { display: none; }
+.touch-ui .lesson-text { font-size: 13px; line-height: 1.3; }
+.touch-ui .lesson-bar { margin: 5px 0 3px; }
+.touch-ui .lesson-status { min-height: 0; font-size: 12px; }
+.touch-ui .lesson-hint { display: none; }
+.touch-ui .lesson .lesson-skip {
+  display: grid; place-items: center; grid-column: 2; grid-row: 1 / span 6; min-width: 58px; min-height: 48px; padding: 0 8px; border-radius: 10px;
+  font: 700 13px/1.1 var(--hud); text-align: center; color: var(--ink); background: rgba(60, 46, 110, 0.75); box-shadow: inset 0 0 0 1px var(--edge);
+}
+.touch-ui .lesson .lesson-skip[data-held] { background: rgba(120, 100, 200, 0.8); }
+
+/* ---------------------------------------------------------------- upright phones */
+@media (max-aspect-ratio: 1/1) {
+  .touch-ui .hud-top { left: calc(6px + var(--safe-l)); right: calc(56px + var(--safe-r)); }
+  /* The plates are too narrow for the caption; the Ultimate button fills up too. */
+  .touch-ui .bar.ult { width: 100%; }
+  .touch-ui .bar.ult span { display: none; }
+  .touch-ui.practice .hud-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .touch-ui.practice .hud-center { display: none; }
+  /* Under the health bars, whose names take a line of their own here. */
+  .touch-ui .lesson { top: calc(108px + var(--safe-t)); left: 50%; width: calc(100vw - 20px); }
+  .touch-ui .quip { bottom: auto; top: 24%; max-width: 86vw; }
+  .touch-ui .god-badge { top: calc(100px + var(--safe-t)); bottom: auto; }
+}

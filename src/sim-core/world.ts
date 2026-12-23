@@ -4,7 +4,7 @@
  * 60 Hz tick from one input frame per seat. Nothing here reads a clock, the DOM or Math.random.
  */
 import { CONFIG, type Difficulty } from '../config';
-import { SimArena, isArenaId, type ArenaId, type Body } from './arena';
+import { SimArena, isArenaId, type ArenaId, type Body, type Hazard } from './arena';
 import { SimEvents } from './events';
 import { DT, HALF, ONE, fx, len2, max, mul, muldiv, sec, vt } from './fixed';
 import { Hasher } from './hash';
@@ -107,6 +107,8 @@ const CK_INTRO = INTRO + sec(CK.banner);
 export const PLAYER_MUZZLES: MuzzleSet = muzzleSet([[0.076, 0.916, 0.203]], 1.9);
 /** The rival's placeholder staff (src/wizard/muzzles.ts PLACEHOLDER_MUZZLES.wizard, metres). */
 export const RIVAL_MUZZLES: MuzzleSet = muzzleSet([[0.44, 1.8, 0.34]], 1);
+
+const NO_HAZARDS: readonly Hazard[] = [];
 
 export class SimWorld {
   readonly setup: SimSetup;
@@ -554,7 +556,7 @@ export class SimWorld {
       if (!w.active || !w.alive) continue;
       const r = len2(w.pos.x, w.pos.z);
       const ring = r + WIZ_R > radius;
-      const lava = !ring && w.pos.y <= LAVA_FEET && this.arena.hazardAt(w.pos.x, w.pos.z, 0, []) !== null;
+      const lava = !ring && w.pos.y <= LAVA_FEET && this.arena.hazardAt(w.pos.x, w.pos.z, 0, NO_HAZARDS) !== null;
       if (w.fireproof && ring) {
         const rr = r || ONE;
         const ix = -muldiv(w.pos.x, ONE, rr), iz = -muldiv(w.pos.z, ONE, rr);

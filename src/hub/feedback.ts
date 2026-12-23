@@ -108,7 +108,18 @@ export function installGameFeedback(game: Game, app: App, hub: HubLink): Feedbac
         accentText: '#1a1206',
         border: 'rgba(190, 170, 255, 0.22)',
         radius: '8px',
-        css: '.root { font-size: 16px; font-weight: 600; } .title { letter-spacing: 0.08em; text-transform: uppercase; color: #ffd27a; }',
+        css: `.root { font-size: 16px; font-weight: 600; } .title { letter-spacing: 0.08em; text-transform: uppercase; color: #ffd27a; }
+/* Touch screens: buttons a finger can hit, readable small text, and clear of the notch. */
+@media (pointer: coarse) {
+  button { min-height: 44px; }
+  .sub, .mini, .shotbar, .msg { font-size: 12px; }
+  .chip kbd, .hint { display: none; } /* keys only */
+  .actions { margin-left: auto; }
+  .panel { touch-action: pan-y; overscroll-behavior: contain; } /* scrolls, never zooms */
+  /* Close and Send stay in view while the rest scrolls. */
+  .foot { position: sticky; bottom: -12px; z-index: 1; margin: 12px -16px -12px; padding: 8px 16px 12px; background: rgb(14, 10, 28); }
+  .backdrop { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+}`,
       },
     });
   } catch (err) {

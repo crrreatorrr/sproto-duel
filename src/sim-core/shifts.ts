@@ -60,6 +60,12 @@ const K_0_1 = fx(0.1);
 /** Shown heal popups: at least 1 HP, about once a second. */
 const SHOW_TU = sec(1);
 
+/** Is the wizard's centre over the feature? (squares compared: the same answer as len2, with no root) */
+function over(f: SimShiftFeature, w: SimWizard): boolean {
+  const dx = w.pos.x - f.x, dz = w.pos.z - f.z;
+  return dx * dx + dz * dz < f.r * f.r;
+}
+
 export class SimShifts {
   readonly features: SimShiftFeature[] = [];
   /** Kept-out floor (pools and vents, as Arena.shiftHazards): AI avoidance, pickup exclusion. */
@@ -161,7 +167,7 @@ export class SimShifts {
     if (w.pos.y > POOL_FEET || w.fireproof) return null;
     for (let i = 0; i < this.features.length; i++) {
       const f = this.features[i];
-      if (f.kind === 'pool' && f.age >= GROW && len2(w.pos.x - f.x, w.pos.z - f.z) < f.r) return f;
+      if (f.kind === 'pool' && f.age >= GROW && over(f, w)) return f;
     }
     return null;
   }
@@ -170,7 +176,7 @@ export class SimShifts {
     if (w.pos.y > SPRING_FEET) return null;
     for (let i = 0; i < this.features.length; i++) {
       const f = this.features[i];
-      if (f.kind === 'spring' && f.age >= GROW && len2(w.pos.x - f.x, w.pos.z - f.z) < f.r) return f;
+      if (f.kind === 'spring' && f.age >= GROW && over(f, w)) return f;
     }
     return null;
   }
@@ -195,7 +201,7 @@ export class SimShifts {
     const ws = this.world.wizards;
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i];
-      if (!w.alive || this.poolAt(w) !== f) continue;
+      if (!w.alive || !over(f, w) || this.poolAt(w) !== f) continue;
       if (P.slow !== undefined) w.groundSlow = min(w.groundSlow, fx(P.slow));
       if (P.dps <= 0) continue;
       let t = (this.burnTimer[i] >= 0 ? this.burnTimer[i] : FIRE_TICK) + dt;

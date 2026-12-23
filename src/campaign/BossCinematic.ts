@@ -815,6 +815,8 @@ export class BossCinematic {
     const hp = s.w.maxHealth > 0 ? s.w.health / s.w.maxHealth : 0;
     this.cardFill.style.transform = `scaleX(${sat(hp).toFixed(4)})`;
     this.skipHint.style.opacity = s.speed === 1 && t > K.skipAfter ? (bar * 0.7).toFixed(3) : '0';
+    const hint = g.input.pad.device === 'touch' ? 'Tap · faster' : 'Space · A · faster';
+    if (this.skipHint.textContent !== hint) this.skipHint.textContent = hint;
   }
 
   /** The old form bursts into light; the new one is about to grow out of it. */
@@ -1121,7 +1123,7 @@ export class BossCinematic {
 
   private skipPressed(): boolean {
     const inp = this.game.input;
-    return inp.wasPressed(K.skipKeys.filter((k) => !CONFIG.controls.pause.includes(k))) || inp.wasMousePressed(0) || inp.pad.wasPressed(['a']);
+    return inp.wasPressed(K.skipKeys.filter((k) => !CONFIG.controls.pause.includes(k))) || inp.wasMousePressed(0) || inp.pad.wasPressed(['a']) || inp.touch.tapped;
   }
 
   /** Glow shells over every opaque mesh of the boss's current look (not the shield, ring or aura). */

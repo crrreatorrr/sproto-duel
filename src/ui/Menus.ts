@@ -19,6 +19,10 @@ import { ARENA_NAMES, BOSSES, bossDisplayName, type BossDef, type BossFighter } 
 import { bossPortraitHtml, bossStyleVars } from '../campaign/portrait';
 import { ticketChipLabel, ticketChipText } from './ticketChip';
 import type { MenuCue } from '../audio/uiSounds';
+import { GRAPHICS_LABEL, GRAPHICS_SETTINGS, QUALITY, graphicsLabel, resolveLevel, type GraphicsSetting } from '../render/quality';
+import { touchOnly } from '../input/touchOnly';
+import { followKeyboard } from './keyboard';
+import './phoneMenus.css';
 
 /**
  * Room code alphabet and length for typing a code with a controller (MenuNav's pad text entry).
@@ -48,6 +52,8 @@ export interface Settings {
    * converted on load (√v keeps each saved level as loud as it was).
    */
   volumeCurve: number;
+  /** How much the renderer draws (render/quality.ts); 'auto' picks a level for this device. */
+  graphics: GraphicsSetting;
   bloom: boolean;
   shadows: boolean;
   /** Controller: multiplier on CONFIG.gamepad.sensitivity. */
@@ -56,6 +62,12 @@ export interface Settings {
   /** Controller aim assist strength (0 = off, 1 = default). */
   aimAssist: number;
   rumble: boolean;
+  /** Touch: multiplier on the look drag's speed. */
+  touchSensitivity: number;
+  /** Touch: size of the on-screen buttons (1 = default). */
+  touchScale: number;
+  /** Touch: the move thumb on the right, the buttons on the left. */
+  touchLeftHanded: boolean;
   /** Quick Duel's rival: Apprentice ('easy'), Adept ('normal') or Archmage ('hard'). */
   quickDifficulty: Difficulty;
 }
@@ -69,7 +81,7 @@ const DIFFICULTY_BLURB: Record<Difficulty, string> = {
 
 const STORAGE_KEY = 'arcane-duel-settings';
 
-type NumericSetting = 'sensitivity' | 'master' | 'music' | 'sfx' | 'ambience' | 'ui' | 'padSensitivity' | 'aimAssist';
+type NumericSetting = 'sensitivity' | 'master' | 'music' | 'sfx' | 'ambience' | 'ui' | 'padSensitivity' | 'aimAssist' | 'touchSensitivity' | 'touchScale';
 
 /** The volume sliders (Settings → Audio). */
 const VOLUME_KEYS = ['master', 'music', 'sfx', 'ambience', 'ui'] as const;
@@ -92,11 +104,13 @@ const SLIDERS: Record<NumericSetting, { min: number; max: number; step: number }
   sensitivity: { min: 0.3, max: 2.5, step: 0.05 },
   padSensitivity: { min: 0.3, max: 2.5, step: 0.05 },
   aimAssist: { min: 0, max: 1.5, step: 0.05 },
+  touchSensitivity: { min: 0.3, max: 2.5, step: 0.05 },
+  touchScale: { min: 0.8, max: 1.3, step: 0.05 },
 };
 
 /**
  * Checks a saved settings object field by field against the defaults: a number must be finite
- * (clamped to its slider), a toggle a boolean, the rival one of the three. Anything else, and any
+ * (clamped to its slider), a toggle a boolean, the rival and the graphics choice one of the listed. Anything else, and any
  * key the game doesn't know, falls back to the default. A wrong-typed `sensitivity` used to reach
  * the camera as NaN (QA DUEL-006: black screen, no movement).
  */
@@ -109,6 +123,8 @@ export function sanitizeSettings(saved: unknown, defaults: Settings): Settings {
     const value = src[key];
     if (key === 'quickDifficulty') {
       if (DIFFICULTY_ORDER.includes(value as Difficulty)) out.quickDifficulty = value as Difficulty;
+    } else if (key === 'graphics') {
+      if (GRAPHICS_SETTINGS.includes(value as GraphicsSetting)) out.graphics = value as GraphicsSetting;
     } else if (typeof defaults[key] === 'boolean') {
       if (typeof value === 'boolean') set[key] = value;
     } else if (typeof value === 'number' && Number.isFinite(value)) {
@@ -150,12 +166,16 @@ function defaultSettings(): Settings {
     ui: 1,
     mute: false,
     volumeCurve: VOLUME_CURVE,
+    graphics: 'auto',
     bloom: CONFIG.render.bloom,
     shadows: CONFIG.render.shadows,
     padSensitivity: 1,
     padInvertY: false,
     aimAssist: CONFIG.gamepad.aimAssist.strength,
     rumble: CONFIG.gamepad.rumble.enabled,
+    touchSensitivity: 1,
+    touchScale: 1,
+    touchLeftHanded: false,
     quickDifficulty: 'easy',
   };
 }
@@ -278,6 +298,8 @@ const NUMERALS = ['I', 'II', 'III'];
 /** Actions that have a controller button (the rest are on the sticks). */
 const PAD_ACTION_SET: ReadonlySet<string> = new Set<PadAction>(['sprint', 'jump', 'dodge', 'bolt', 'blast', 'shield', 'stun', 'ultimate', 'carpet', 'pump', 'vape', 'lockon', 'breath', 'pause']);
 const DEFAULT_BIND_NOTE = 'Pick a slot, then press the new key or button. One already in use swaps with it.';
+/** On a phone the screen lists the controller only: there are no keys to press. */
+const PAD_BIND_NOTE = 'For a controller: tap a slot, then press the new button. One already in use swaps with it.';
 
 /** Saved gauntlet progress, for the main menu. */
 export interface GauntletStatus {
@@ -459,6 +481,32 @@ function padControls(style: PadStyle): [string, string][] {
   ];
 }
 
+/**
+ * Touch rows for How to Play: the on-screen controls (src/input/touch) under the names their buttons
+ * show. Left-handed swaps the sides.
+ */
+export function touchControls(leftHanded: boolean): [string, string][] {
+  const [move, look] = leftHanded ? ['Right', 'left'] : ['Left', 'right'];
+  return [
+    [`${move} thumb`, 'Move. Push further to sprint (drains mana)'],
+    [`Drag the ${look} side`, 'Look and aim'],
+    ['Bolt', 'Fast, cheap, hold to fire. Drag while holding to aim'],
+    ['Blast', 'Slow orb, area damage'],
+    ['Shield', 'Blocks. Perfect timing reflects'],
+    ['Stun', 'Beam: freezes for 1s'],
+    ['Ultimate', 'Arena-wide shockwave, once it is charged'],
+    ['Jump', 'Jump'],
+    ['Roll', 'Dodge roll (brief invulnerability)'],
+    ['Boss spells', 'One button for each you have learned'],
+    ['Pause', 'The button at the top'],
+  ];
+}
+
+/** This device has a touch screen (a phone, a tablet, a laptop with one). */
+export function hasTouchScreen(): boolean {
+  return (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) || touchOnly();
+}
+
 /** The boss that teaches reward spell `id`. */
 const teacher = (id: RewardSpellId): BossDef => BOSSES.find((b) => b.reward === id)!;
 
@@ -483,7 +531,7 @@ export function buttonCue(btn: HTMLElement): MenuCue {
   if (btn.getAttribute('aria-disabled') === 'true') return 'error';
   if (btn.dataset.staff !== undefined) return btn.classList.contains('equipped') ? 'equip' : 'error';
   if (btn.dataset.category !== undefined || btn.dataset.mode !== undefined) return 'tab';
-  if (btn.dataset.difficulty !== undefined) return 'toggle';
+  if (btn.dataset.difficulty !== undefined || btn.dataset.graphics !== undefined) return 'toggle';
   if (act === 'mute') return btn.getAttribute('aria-pressed') === 'true' ? 'toggleOff' : 'toggle';
   if (sys === 'fullscreen') return 'toggle';
   if (act === 'resume' || act === 'return') return 'resume';
@@ -502,8 +550,7 @@ export class Menus {
   readonly nav: MenuNav;
   /** Glyph set for controller prompts; App keeps it in sync with the connected pad. */
   padStyle: PadStyle = 'xbox';
-  /** The active input device (the reveal screen names the key or the pad button first). */
-  padDevice: InputDevice = 'kbm';
+  private device: InputDevice = touchOnly() ? 'touch' : 'kbm';
   private readonly toastEl: HTMLElement;
   private settings: Settings;
   private selection: GameMode = 'quick';
@@ -519,6 +566,8 @@ export class Menus {
   private revealLive = false;
   /** The latest results, kept up to date while Controls is open over them, so Back shows the present. */
   private results: { data: ResultData; rematch: { view: RematchView; h: { yes(): void; no(): void } } | null } | null = null;
+  /** Watches whether the open screen is taller than the window (watchOverflow). */
+  private overflow: ResizeObserver | null = null;
   /** Press-to-bind in progress on the controller screen. */
   private capture: { kind: 'key' | 'pad'; action: string; slot: number; btn: HTMLButtonElement } | null = null;
 
@@ -527,6 +576,8 @@ export class Menus {
     this.root = document.createElement('div');
     this.root.className = 'menus';
     parent.appendChild(this.root);
+    this.paintDevice();
+    followKeyboard(this.root);
     this.nav = new MenuNav(this.root, () => this.h.uiSound('hover'));
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'toast';
@@ -534,6 +585,8 @@ export class Menus {
     parent.appendChild(this.toastEl);
     // UI sounds for every button.
     this.root.addEventListener('pointerover', (e) => {
+      // A finger does not hover: its tap would sound twice.
+      if (e.pointerType === 'touch') return;
       const btn = (e.target as HTMLElement).closest('button');
       if (btn && !btn.contains(e.relatedTarget as Node)) this.h.uiSound('hover');
     });
@@ -596,6 +649,37 @@ export class Menus {
     const from = i < 0 ? 0 : i;
     buttons[(from + dir + buttons.length) % buttons.length].focus();
     this.h.uiSound('scroll');
+  }
+
+  /** The active input device: the texts name its keys or buttons, or neither on touch. */
+  get padDevice(): InputDevice {
+    return this.device;
+  }
+
+  /** App keeps it in sync with the device in use; the screen that is open follows. */
+  set padDevice(device: InputDevice) {
+    this.device = device;
+    this.paintDevice();
+  }
+
+  private get touch(): boolean {
+    return this.device === 'touch';
+  }
+
+  private paintDevice(): void {
+    this.root.classList.toggle('touch', this.touch);
+    this.root.querySelectorAll<HTMLElement>('[data-key-hint]').forEach((el) => { el.hidden = this.touch; });
+    const resume = this.root.querySelector('.click-resume');
+    if (resume) resume.textContent = this.resumeText();
+  }
+
+  private resumeText(): string {
+    return this.touch ? 'Tap to resume' : 'Click to resume';
+  }
+
+  /** The key that does what a button does, in front of its label. Not shown on touch. */
+  private keyHint(key: string): string {
+    return `<kbd data-key-hint${this.touch ? ' hidden' : ''}>${key}</kbd> `;
   }
 
   /** Horizontal staff buttons. `autofocus` marks the equipped one so a pad starts there. */
@@ -668,7 +752,7 @@ export class Menus {
     return this.screen !== null;
   }
 
-  /** The "Click to resume" overlay is up (waiting for pointer lock). */
+  /** The "Click to resume" overlay is up (waiting for pointer lock, or for a tap). */
   get awaitingClick(): boolean {
     return !!this.screen?.classList.contains('click');
   }
@@ -735,7 +819,21 @@ export class Menus {
     // The HUD steps aside behind every menu (pause, its settings...), except the click-to-resume hint.
     this.root.parentElement?.classList.toggle('menu-open', cls !== 'click');
     this.screen = this.root.firstElementChild as HTMLElement;
+    this.watchOverflow(this.screen);
     return this.screen;
+  }
+
+  /**
+   * Marks a screen that is taller than the window (`.scrolls`). On a phone its buttons stay in view
+   * at the bottom (phoneMenus.css), and need a backing only when something scrolls under them.
+   */
+  private watchOverflow(s: HTMLElement): void {
+    this.overflow?.disconnect();
+    if (typeof ResizeObserver === 'undefined') return;
+    const mark = () => s.classList.toggle('scrolls', s.scrollHeight > s.clientHeight + 1);
+    const o = (this.overflow = new ResizeObserver(mark));
+    o.observe(s);
+    for (const child of s.children) o.observe(child);
   }
 
   /** The reveal screen is going: its shimmer fades out. */
@@ -749,6 +847,14 @@ export class Menus {
   private setMute(muted: boolean): void {
     this.updateSettings({ mute: muted });
     this.h.setMuted?.(muted);
+  }
+
+  /** What a mouse reads by hovering (the `title`), a finger reads by tapping: as a toast. */
+  private tapTitles(s: HTMLElement, sel: string): void {
+    this.on(s, sel, (e) => {
+      const title = (e.currentTarget as HTMLElement).title;
+      if (this.touch && title) this.toast(title);
+    });
   }
 
   private on(el: ParentNode, sel: string, fn: (e: Event) => void): void {
@@ -786,7 +892,7 @@ export class Menus {
       // The request runs inside this click (or the key that pressed it): browsers need the gesture.
       btn.addEventListener('click', () => {
         void toggleFullscreen().then((ok) => {
-          if (!ok) this.toast('Full screen unavailable', 'Click the button, or press F11');
+          if (!ok) this.toast('Full screen unavailable', this.touch ? 'Tap the button again' : 'Click the button, or press F11');
           this.paintFullscreen();
         });
       });
@@ -836,13 +942,15 @@ export class Menus {
    * `o.reopen` is Back.
    */
   showControls(o: SysOptions): void {
+    // A phone has no keys to press: its list is the controller's buttons (the style sheet drops the rest).
+    const padOnly = touchOnly();
     const keySlot = (a: KeyAction, slot: number) =>
       `<button type="button" class="bind" data-bind="key" data-action="${a}" data-slot="${slot}"${a === 'pause' && slot === 0 ? ' disabled' : ''}></button>`;
     const padSlot = (a: PadAction) => `<button type="button" class="bind pad" data-bind="pad" data-action="${a}" data-slot="0"></button>`;
     const fixed = (t: string) => `<span class="bind-fixed">${t}</span>`;
     const row = (label: string, keys: string, pad: string) => `<div class="bind-row"><span class="bind-label">${label}</span>${keys}${pad}</div>`;
     const action = (a: KeyAction, note = '') =>
-      row(`${ACTION_LABELS[a]}${note ? `<small>${note}</small>` : ''}`, `${keySlot(a, 0)}${keySlot(a, 1)}`, (PAD_ACTION_SET.has(a) ? padSlot(a as PadAction) : fixed('Left stick')));
+      row(`${ACTION_LABELS[a]}${note && !padOnly ? `<small>${note}</small>` : ''}`, `${keySlot(a, 0)}${keySlot(a, 1)}`, (PAD_ACTION_SET.has(a) ? padSlot(a as PadAction) : fixed('Left stick')));
     const head = `<div class="bind-row bind-head"><span>Action</span><span>Key</span><span>Alt key</span><span>Controller</span></div>`;
     const colA = [
       action('forward'), action('back'), action('left'), action('right'),
@@ -857,9 +965,10 @@ export class Menus {
       row('Menus', fixed('Arrows, Enter') + fixed('Esc back'), fixed(`D-pad, ${padGlyph('a', this.padStyle)} / ${padGlyph('b', this.padStyle)}`)),
     ].join('');
     const dz = this.controls.moveDeadzone;
+    const note = padOnly ? PAD_BIND_NOTE : DEFAULT_BIND_NOTE;
     const s = this.mount(`
-      <div class="menu-panel controls-panel">
-        <h2>Controls</h2>
+      <div class="menu-panel controls-panel${padOnly ? ' pad-only' : ''}">
+        <h2>${padOnly ? 'Controller' : 'Controls'}</h2>
         <p class="note bind-note" data-bind-note role="status"></p>
         <div class="bind-list">
           <div class="bind-col">${head}${colA}</div>
@@ -879,7 +988,7 @@ export class Menus {
     // Keep Fighting on a Main Menu / Hub check comes back here; Back goes to where this was opened.
     this.sysBar(s, { ...o, controls: false, reopen: () => this.showControls(o) });
     this.paintBinds();
-    this.setBindNote(DEFAULT_BIND_NOTE);
+    this.setBindNote(note);
     s.querySelectorAll<HTMLButtonElement>('[data-bind]').forEach((btn) => btn.addEventListener('click', () => this.startCapture(btn)));
     const rumble = s.querySelector<HTMLInputElement>('[data-rumble]')!;
     rumble.addEventListener('input', () => {
@@ -953,7 +1062,7 @@ export class Menus {
     const label = ACTION_LABELS[action as KeyAction];
     this.setBindNote(kind === 'key'
       ? `Press a key for ${label}. Esc or ${padGlyph('b', this.padStyle)} cancels${slot ? ', Backspace clears it' : ''}.`
-      : `Press a controller button for ${label}. ${padGlyph('b', this.padStyle)} or Esc cancels.`);
+      : `Press a controller button for ${label}. ${padGlyph('b', this.padStyle)}${touchOnly() ? ' or a tap' : ' or Esc'} cancels.`);
     this.nav.capture = (b) => this.onCapturePad(b);
   }
 
@@ -967,7 +1076,7 @@ export class Menus {
     if (!this.capture) return;
     this.endCapture();
     this.paintBinds();
-    this.setBindNote('Cancelled. ' + DEFAULT_BIND_NOTE);
+    this.setBindNote('Cancelled. ' + (touchOnly() ? PAD_BIND_NOTE : DEFAULT_BIND_NOTE));
   }
 
   private onCaptureKey(e: KeyboardEvent): void {
@@ -1113,7 +1222,7 @@ export class Menus {
 
   showLoadout(): void {
     const s = this.mount(`<div class="menu-panel loadout-panel"><h2>Loadout</h2>${this.characterRackHtml()}
-      ${this.staffRackHtml(false)}<button class="primary" data-act="back">Back</button></div>
+      ${this.staffRackHtml(false)}<div class="menu-actions"><button class="primary" data-act="back">Back</button></div></div>
       <div class="title-slot" data-title-slot></div>`, 'loadout');
     this.bindCharacter(s);
     this.bindStaff(s);
@@ -1134,6 +1243,7 @@ export class Menus {
       <button class="primary" data-act="back">Back</button></div>`, 'more');
     this.sysBar(s, { main: !fromMain, hub: true, reopen }, !fight ? '<div class="ticket-chip" data-ticket-chip role="status"><span>Tickets</span><b></b></div>' : '');
     this.paintTicketChip(s);
+    this.tapTitles(s, '[data-ticket-chip]');
     this.on(s, '[data-act="howto"]', () => this.showHowTo(reopen));
     this.on(s, '[data-act="exchange"]', () => this.showExchange(reopen));
     this.on(s, '[data-act="feedback"]', () => this.h.feedback?.());
@@ -1228,7 +1338,7 @@ export class Menus {
     p2.querySelector('.join-dev')!.textContent = view.p2 ?? waiting;
     s.querySelector<HTMLButtonElement>('[data-act="start"]')!.disabled = view.p2 === null;
     s.querySelector('.join-hint')!.textContent = view.p2 === null
-      ? 'Player 2 plays with a controller. Player 1 keeps keyboard + mouse (and Controller 1, when there are two). B goes back.'
+      ? `Player 2 plays with a controller. Player 1 keeps ${this.touch ? 'the touch controls' : 'keyboard + mouse'} (and Controller 1, when there are two). B goes back.`
       : 'Press A again (or Fight) to start, B to unjoin Player 2. Start pauses from either side.';
   }
 
@@ -1299,13 +1409,20 @@ export class Menus {
   }
 
   showHowTo(back: () => void): void {
+    const section = (title: string, rows: [string, string][]) =>
+      `<div><h3>${title}</h3><div class="controls">${rows.map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div></div>`;
+    const sections = [section('Keyboard &amp; Mouse', keyboardControls()), section('Controller', padControls(this.padStyle))];
+    if (hasTouchScreen()) {
+      const touch = section('Touch', touchControls(this.settings.touchLeftHanded));
+      // A phone: its own controls first, and no keyboard list.
+      if (touchOnly()) sections.splice(0, 1, touch);
+      else if (this.touch) sections.unshift(touch);
+      else sections.push(touch);
+    }
     const s = this.mount(`
       <div class="menu-panel howto">
         <h2>How to Play</h2>
-        <div class="control-cols">
-          <div><h3>Keyboard &amp; Mouse</h3><div class="controls">${keyboardControls().map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div></div>
-          <div><h3>Controller</h3><div class="controls">${padControls(this.padStyle).map(([k, v]) => `<kbd>${k}</kbd><span>${v}</span>`).join('')}</div></div>
-        </div>
+        <div class="control-cols">${sections.join('')}</div>
 
         <ul class="tips">
           <li>Spells that collide mid-air clash. The bigger spell survives, weakened.</li>
@@ -1335,7 +1452,7 @@ export class Menus {
       const status = learned.has(id) ? '<em class="learned">Learned</em>' : `<em>Beat ${bossDisplayName(b)}</em>`;
       return `<li class="${learned.has(id) ? 'learned' : 'locked'}" style="--accent:${info.color}">
         <span class="reward-icon">${rewardIcon(id)}</span>
-        <span class="reward-text"><b>${info.name}</b><kbd>${rewardKeys(id, this.padStyle)}</kbd>${status}<small>${info.short}</small></span></li>`;
+        <span class="reward-text"><b>${info.name}</b>${this.touch ? '' : `<kbd>${rewardKeys(id, this.padStyle)}</kbd>`}${status}<small>${info.short}</small></span></li>`;
     }).join('');
   }
 
@@ -1343,6 +1460,7 @@ export class Menus {
     const st = this.settings;
     const percent = (key: string) => (VOLUME_KEYS as readonly string[]).includes(key);
     const format = (key: string, value: number) => percent(key) ? `${Math.round(value * 100)}%` : `${Number(value.toFixed(2))}×`;
+    const note = (text: string) => `<small>${text}</small>`;
     const slider = (key: NumericSetting, label: string) => {
       const { min, max, step } = SLIDERS[key];
       return `
@@ -1353,14 +1471,22 @@ export class Menus {
     const toggle = (key: keyof Settings, label: string) => `<label class="setting toggle"><span>${label}</span>
       <input type="checkbox" data-key="${key}" ${st[key] ? 'checked' : ''}><i></i></label>`;
     const known = this.h.savedSpells().size;
+    // A phone has no mouse: its Controls tab is the touch controls, then a controller's.
+    const touchScreen = hasTouchScreen(), phone = touchOnly();
+    const mouse = phone ? '' : slider('sensitivity', 'Mouse sensitivity') + toggle('invertY', 'Invert mouse Y');
+    const pad = slider('padSensitivity', 'Controller sensitivity') + toggle('padInvertY', 'Invert controller Y');
+    const touch = !touchScreen ? '' : `<h3 class="rune-context">Touch</h3>${slider('touchSensitivity', 'Look sensitivity')}${slider('touchScale', 'Button size')}`
+      + toggle('touchLeftHanded', `Left-handed${note('Move with the right thumb, cast with the left')}`);
+    const graphics = `<div class="setting graphics-setting"><span id="graphics-label">Graphics</span>
+      <div class="rune-pick" role="radiogroup" aria-labelledby="graphics-label">${GRAPHICS_SETTINGS.map((g) =>
+        `<button type="button" role="radio" data-graphics="${g}">${g === 'auto' ? graphicsLabel(g) : GRAPHICS_LABEL[g]}</button>`).join('')}</div></div>`;
     const categories = {
       Audio: toggle('mute', 'Mute all sound') + slider('master', 'Master volume') + slider('music', 'Music') + slider('sfx', 'Effects')
         + slider('ambience', 'Ambience') + slider('ui', 'Interface'),
-      Controls: slider('sensitivity', 'Mouse sensitivity') + toggle('invertY', 'Invert mouse Y')
-        + slider('padSensitivity', 'Controller sensitivity') + toggle('padInvertY', 'Invert controller Y')
-        + slider('aimAssist', 'Aim assist') + toggle('rumble', 'Vibration')
-        + '<button class="sheet-action" data-sys="controls">Key &amp; button bindings</button>',
-      Display: toggle('bloom', 'Bloom') + toggle('shadows', 'Shadows') + (fullscreenSupported()
+      Controls: touch + (touchScreen ? `<h3 class="rune-context">${phone ? 'Controller' : 'Mouse and controller'}</h3>` : '') + mouse + pad
+        + slider('aimAssist', touchScreen ? `Aim assist${note('Touch and controller')}` : 'Aim assist') + toggle('rumble', touchScreen ? `Vibration${note('Controller')}` : 'Vibration')
+        + `<button class="sheet-action" data-sys="controls">${phone ? 'Controller buttons' : 'Key &amp; button bindings'}</button>`,
+      Display: graphics + toggle('bloom', 'Bloom<small data-off-note></small>') + toggle('shadows', 'Shadows<small data-off-note></small>') + (fullscreenSupported()
         ? `<button class="sheet-action" data-sys="fullscreen" aria-pressed="${isFullscreen()}"><span>Full screen: <span data-fs-state>${isFullscreen() ? 'On' : 'Off'}</span></span></button>` : ''),
       Progress: `<div class="setting forget-setting"><span>Boss spells<small>${known} of ${REWARD_SPELLS.length} learned</small></span>
         <button class="ghost small" data-act="forget" ${known ? '' : 'disabled'}>Forget learned spells</button></div>
@@ -1372,7 +1498,7 @@ export class Menus {
     const fight = this.h.inFight?.();
     const mode = fight ? this.sessionMode : this.selection;
     const where = fight ? `${MODES[mode].name} · ${fight === 'online' ? 'Live' : 'Offline'}` : MODES[mode].name;
-    const footer = `<button data-act="back"><kbd>Esc</kbd> ${fight ? 'Back to duel menu' : 'Back'}</button><button data-act="more">More</button>`;
+    const footer = `<button data-act="back">${this.keyHint('Esc')}${fight ? 'Back to duel menu' : 'Back'}</button><button data-act="more">More</button>`;
     const s = this.mount(sheet(mode, where, 'Settings', '', `<div class="rune-tabs" role="group" aria-label="Settings categories">${tabs}</div>${panes}`, footer), 'settings spell-screen');
     const reopen = () => this.showSettings(back, category);
     const chooseTab = (name: string) => {
@@ -1386,6 +1512,7 @@ export class Menus {
     this.on(s, '[data-act="back"]', back);
     const god = s.querySelector<HTMLInputElement>('input[data-god]')!;
     god.addEventListener('input', () => this.h.setGodMode(god.checked));
+    this.bindGraphics(s);
     this.on(s, '[data-act="forget"]', () => this.confirmSheet('Forget learned spells?', 'This removes all learned boss spells from your saved progress.', 'Forget spells', () => {
       this.h.forgetSpells(); reopen();
     }, () => { reopen(); this.focus('[data-act="forget"]'); }, mode));
@@ -1406,6 +1533,38 @@ export class Menus {
       });
     }
     this.focus(`[data-category="${category}"]`);
+  }
+
+  /**
+   * The Graphics choice, and what it does to the Bloom and Shadows switches: a level without one of
+   * them turns its switch off and says so. The player's own choice is kept for the other levels.
+   */
+  private bindGraphics(s: HTMLElement): void {
+    const picks = [...s.querySelectorAll<HTMLButtonElement>('[data-graphics]')];
+    const paint = () => {
+      const level = resolveLevel(this.settings.graphics);
+      for (const btn of picks) {
+        const on = btn.dataset.graphics === this.settings.graphics;
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-checked', String(on));
+      }
+      for (const key of ['bloom', 'shadows'] as const) {
+        const box = s.querySelector<HTMLInputElement>(`input[data-key="${key}"]`)!;
+        const allowed = QUALITY[level][key];
+        box.disabled = !allowed;
+        box.checked = allowed && this.settings[key];
+        const row = box.closest('label')!;
+        row.classList.toggle('unavailable', !allowed);
+        row.querySelector('[data-off-note]')!.textContent = allowed ? '' : `Off at ${GRAPHICS_LABEL[level]} graphics`;
+      }
+    };
+    for (const btn of picks) {
+      btn.addEventListener('click', () => {
+        this.updateSettings({ graphics: btn.dataset.graphics as GraphicsSetting });
+        paint();
+      });
+    }
+    paint();
   }
 
   private confirmSheet(title: string, prompt: string, action: string, confirm: () => void, cancel: () => void, mode = this.sessionMode): void {
@@ -1430,7 +1589,7 @@ export class Menus {
       <button class="sheet-action" data-act="mute" aria-pressed="${muted}"><span>Sound: <span data-mute-state>${muted ? 'Muted' : 'On'}</span></span></button>
       <button class="sheet-action" data-act="restart">${escapeHtml(restartLabel)}</button>
       <button class="sheet-action" data-act="quit" data-sys-main>Leave duel</button></div>`;
-    const footer = '<button data-act="return"><kbd>Esc</kbd> Return to duel</button><button data-act="more">More</button>';
+    const footer = `<button data-act="return">${this.keyHint('Esc')}Return to duel</button><button data-act="more">More</button>`;
     const s = this.mount(sheet(mode, `${MODES[mode].name} · Offline`, 'Paused', `<p class="pause-sub">${escapeHtml(subtitle)}</p>`, stages.map(line).join('') + actions, footer), 'pause spell-screen');
     if (!this.pauseOpen) this.h.uiSound('pause');
     this.pauseOpen = true;
@@ -1541,6 +1700,7 @@ export class Menus {
       </div>`, 'boss');
     this.sysBar(s, { hub: true, reopen: () => this.showBossIntro(info, actions) });
     this.bossIntro = { ...info };
+    this.tapTitles(s, '.boss-ladder li');
     this.h.uiSound('bossCard');
     this.on(s, '[data-act="begin"]', () => actions.begin());
     this.on(s, '[data-act="menu"]', () => actions.back());
@@ -1587,9 +1747,11 @@ export class Menus {
     const b = teacher(id);
     const key = CONFIG.controls[id][0].replace(/^Key|^Digit/, '');
     const pad = CONFIG.gamepad.bindings[id].map((x) => padGlyph(x, this.padStyle)).join(' / ');
-    const keys = this.padDevice === 'gamepad'
-      ? `<kbd class="pad">${pad}</kbd><span>or</span><kbd>${key}</kbd>`
-      : `<kbd>${key}</kbd><span>or</span><kbd class="pad">${pad}</kbd>`;
+    const keys = this.touch
+      ? '<span>It has its own button in every fight</span>'
+      : this.padDevice === 'gamepad'
+        ? `<kbd class="pad">${pad}</kbd><span>or</span><kbd>${key}</kbd>`
+        : `<kbd>${key}</kbd><span>or</span><kbd class="pad">${pad}</kbd>`;
     const s = this.mount(`
       <div class="menu-panel reveal" style="--accent:${info.color};${bossStyleVars(b)}">
         <p class="boss-fight">New spell learned</p>
@@ -1783,7 +1945,7 @@ export class Menus {
         <button class="primary" data-act="quick" data-autofocus>Quick Match<small>Play whoever is searching</small></button>
         <button data-act="create">Create Room<small>Get a code to share</small></button>
         <div class="row join-row">
-          <input class="room-code" maxlength="7" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Room code" data-pad-chars="${ROOM_CODE_CHARS}" data-pad-max="${ROOM_CODE_MAX}">
+          <input class="room-code" maxlength="7" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code" data-pad-chars="${ROOM_CODE_CHARS}" data-pad-max="${ROOM_CODE_MAX}">
           <button data-act="join">Join Room</button>
         </div>
         <button class="ghost" data-act="back" data-back>Back</button>
@@ -1963,7 +2125,7 @@ export class Menus {
     this.sessionMode = 'online';
     const s = this.mount(sheet('online', 'Online Duel · Live', 'Duel menu', '<p>The fight keeps going while this is open.</p>',
       '<button class="primary sheet-action" data-act="resume" data-autofocus>Return to duel</button><button class="sheet-action" data-act="settings">Settings</button><button class="sheet-action" data-act="forfeit">Forfeit duel</button><button class="sheet-action" data-act="quit" data-sys-main>Main menu</button>',
-      '<button data-act="return"><kbd>Esc</kbd> Return to duel</button><button data-act="more">More</button>'), 'online-pause spell-screen');
+      `<button data-act="return">${this.keyHint('Esc')}Return to duel</button><button data-act="more">More</button>`), 'online-pause spell-screen');
     const reopen = () => this.showOnlinePause(h);
     const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
     this.on(s, '[data-act="resume"], [data-act="return"]', h.resume);
@@ -1994,9 +2156,9 @@ export class Menus {
     panel.classList.toggle('defeat', !data.victory);
   }
 
-  /** Overlay shown when the game needs a click to (re)capture the mouse. */
+  /** Overlay shown when the game needs a click to (re)capture the mouse, or a tap to go on. */
   showClickToResume(): void {
-    this.mount(`<div class="click-resume">Click to resume</div>`, 'click');
+    this.mount(`<div class="click-resume">${this.resumeText()}</div>`, 'click');
   }
 }
 

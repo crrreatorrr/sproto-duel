@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { layoutSpots } from '../arena/layouts';
 import { CONFIG } from '../config';
+import { rebuildSolids } from './arena';
 import { ARENA_IDS, ARENA_LAYOUTS, ONE, SimArena, SimWorld, emptyInput, type SimInput } from './index';
 
 const W = CONFIG.wizard;
@@ -148,6 +149,30 @@ describe('arena parity', () => {
         expect(ob.kind).toBe(spots[i].shape.kind);
         expect(m(ob.maxHp)).toBe(spots[i].shape.hp);
       });
+    }
+  });
+});
+
+describe('cover bounds', () => {
+  it('sliding and broken cover keeps the solids a rebuild gives, inside its bounds', () => {
+    for (const id of ARENA_IDS) {
+      const arena = new SimArena(id);
+      const body = { index: 0, x: 0, y: 0, z: 0, r: ONE >> 1, h: 2 * ONE };
+      for (let t = 0; t < 2000; t++) {
+        // Someone wandering through the rails turns some of the sliding pieces back.
+        body.x = Math.round(Math.sin(t / 90) * 12 * ONE);
+        body.z = Math.round(Math.cos(t / 70) * 12 * ONE);
+        arena.update(100, [body]);
+        if (t === 1000) for (const ob of arena.obstacles) if (ob.index % 2) arena.damageObstacle(ob, 1000 * ONE);
+        if (t % 50) continue;
+        for (const ob of arena.obstacles) {
+          const fresh = { ...ob };
+          rebuildSolids(fresh);
+          expect(ob.solids).toEqual(fresh.solids);
+          expect(ob.br).toBe(fresh.br);
+          for (const s of ob.solids) expect(Math.max(Math.abs(s.x - ob.x), Math.abs(s.z - ob.z)) + s.br).toBeLessThanOrEqual(ob.br);
+        }
+      }
     }
   });
 });

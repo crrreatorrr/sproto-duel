@@ -29,6 +29,10 @@ This document grows with the stacked pull requests:
 // no WASM, async, Date or Math.random.
 var DUEL_SIM_VERSION = '<sha256(body)[0:16]>';
 DuelSim.replay(log) -> { ok, error?, simVersion, winnerSeat: 0|1|null, wins: [n, n], rounds, ticks, bossId?, endHash }
+
+// The same replay in short calls ("Replaying in slices" below).
+DuelSim.startReplay(log) -> run
+DuelSim.stepReplay(run, maxTicks) -> { done: false, tick, ticks } | { done: true, result }
 ```
 
 - `log`: `{ schema: 1, simVersion, seed, rules, staffs, ticks, inputs, claimed: {...} }`. `inputs`
@@ -38,7 +42,7 @@ DuelSim.replay(log) -> { ok, error?, simVersion, winnerSeat: 0|1|null, wins: [n,
   `endHash` is always present.
 - `bossId` strings: `sahil`, `obama`, `broccoli`, `agent`, `tinubu`.
 - The seed is server-issued and travels in the log (online: the `OP_START` seed).
-- Targets: a full match replays in under 50 ms; a log is sent in socket chunks whose encoded
+- Targets: a full match replays in under 50 ms (met on V8; on goja only a slice does, see Performance); a log is sent in socket chunks whose encoded
   frame is at most 4096 bytes (`src/net/wire.ts`). A duel log stays under 16 KB; a boss-fight log does not (see Sizes: allow 64 KB). The
   client and the bundle enforce no size limit themselves: `replay` bounds a log by ticks
   (`MAX_TICKS`, 45 minutes), and the hub should cap the bytes it accepts.
@@ -129,6 +133,72 @@ if (!r.ok) { /* reject: r.error says why; r.endHash is still set */ }
 - `endReason` is an extra field beyond the locked contract: the forfeit pay rules need it. So is
   `checkpoints` (boss fights: stage checkpoints the player used, 0 to 2).
 
+### Replaying in slices
+
+One `replay` call blocks its VM for seconds on goja, and for much longer on a long boss fight. A
+match loop should spread the work over its ticks instead:
+
+```js
+// After the bundle, at the top level of the module.
+var DuelChecks = (function () {
+  var runs = {}; // match id -> run
+  return {
+    // Moves a match's replay on by at most maxTicks. null until it is done, then the result.
+    step: function (matchId, log, maxTicks) {
+      var run = runs[matchId] || (runs[matchId] = DuelSim.startReplay(log));
+      var s = DuelSim.stepReplay(run, maxTicks);
+      if (!s.done) return null; // s.tick of s.ticks simulated so far
+      delete runs[matchId];
+      return s.result;
+    }
+  };
+})();
+```
+
+```js
+// In matchLoop, every loop from when the log is complete:
+var r = DuelChecks.step(matchId, logObjectOrJson, 60);
+if (r) { /* r is exactly what DuelSim.replay(log) returns: check it as above */ }
+```
+
+- **Keep `runs` inside the function.** Once a module is loaded, Nakama freezes every top-level object
+  (`freezeGlobalObject`, on unless `js_read_only_globals` is off). With `var runs = {}` at the top level
+  no run could be stored: every honest win would come back as `not a replay run`, or in strict code
+  the match callback would throw. The freeze is one level deep and does not reach what a function
+  holds. A top-level `const` in a TypeScript module does not help: built to ES5 it is a `var`.
+  `npm run test:goja` freezes the globals the same way and runs the block above as it is written here.
+- **Same answer.** `replay` is this code driven to its end in one call. Whatever the slice sizes,
+  and even if they change from call to call, the result is the same, errors included.
+- **`maxTicks` is a hard limit** on the sim ticks one call runs. Decoding the input streams spends
+  it too (128 base64 characters count as one tick), so the first call or two may return `tick: 0`.
+  A budget that is not a finite number of at least 1 (0, negative, `NaN`, `Infinity`, missing)
+  counts as 1, and a fraction is rounded down: every call makes progress, so a loop always ends,
+  and a broken budget never runs a whole fight at once.
+- **Never throws.** `startReplay` returns a run even for garbage; its first step gives the error.
+  Stepping a finished run returns its result again. Something that is not a run gives
+  `not a replay run`.
+- **The log may change or go away** once `startReplay` returns: the run keeps its own copy.
+- Runs share nothing, so any number of them can be stepped in turn in one VM.
+- **A run cannot live in Nakama's match state.** The runtime copies that state out to Go and back
+  around every callback, and a run is live sim objects, not data. Keep it in a VM-side map, as above.
+  A copy of a run is refused (`not a replay run`).
+- **Step it from a match, not from an RPC.** A match has a VM of its own from start to end. An RPC
+  borrows any VM of a pool, so the next call may not find the run.
+- **If the VM is lost** (a restart), the map is empty and `DuelChecks.step` starts again from the
+  stored log. A replay reads nothing but its log, so starting over from tick 0 is always safe and only
+  costs the time. The same goes for a step the runtime cut off half way: that run answers `replay was interrupted` from then on and never a result. Treat that
+  one error as "start again", not as a bad log, with half the budget and only a few times: a log
+  whose slices always take too long would otherwise start over forever.
+
+**Budget.** Start with 60 ticks a loop: a second of fight. On goja such a slice took 6
+to 15 ms of CPU time in a duel and 14 to 30 ms in a boss fight on average, and the longest one 50 to
+110 ms (Obama's arena, with its moving cars). That was on a busy Mac (see Performance): measure it on
+the real server, and lower the budget if a slice takes too much of a loop. `startReplay` itself took
+1 to 3 ms on the goldens. It parses the whole log when that is a string, outside any budget, so cap
+the bytes you accept first (see Sizes). Cost grows in step with the budget: 120 ticks a loop takes twice as long a slice and
+half as many loops. A fight of `n` ticks is done after about `n / budget` loops: at 10 loops a second
+and 60 ticks a loop, a 9,000-tick duel in 15 s and the longest golden (80,301 ticks) in 2.2 minutes.
+
 ## Versioning
 
 `DUEL_SIM_VERSION` is `sha256(body)[0:16]`, where *body* is every byte of the bundle after its
@@ -140,6 +210,11 @@ verifying against the new bundle. `npm run build:server-sim` regenerates it. CI 
 - the header doesn't match the body hash, or the bundle uses anything outside ES5 or the allowed
   `Math` functions (`scripts/check-server-bundle.mjs`);
 - a pull request changes the bundle without changing the version (`--base origin/main`).
+
+A new version does not have to mean a new result. Version `74916ea3f019da06` added `startReplay` and
+`stepReplay` and made the sim cheaper to run on goja. It gives the same results as
+`e6b4ed80a5dca123` before it: no golden changed, and 240 generated fights in every mode and against
+every boss (2.8 million ticks) had the same state hash on every tick.
 
 ## Determinism
 
@@ -326,6 +401,15 @@ checked in four places, and each must give the frozen `endHash` and result:
 | bundle, Chromium | `npm run test:goldens-browser` | server-sim |
 | bundle, goja | `npm run test:goja` (`tools/goja-replay`) | server-sim |
 
+Slices are checked against the same frozen results, from source (`replaySlices.test.ts`) and in the
+bundle (`bundleSlices.test.ts`): steps of 7, 60 and a huge number of ticks, sizes that change from
+call to call, and single ticks on the short goldens. To keep the suite quick, a long golden gets one
+of these in each file; `REPLAY_SLICES=all npx vitest run Slices` runs them all. On goja,
+`npm run test:goja` also replays every golden of up to 10,500 ticks in slices of 60, directly and by
+the hub's recipe, with the globals frozen as Nakama does it. `go run . -slice 60` in
+`tools/goja-replay` slices the long ones too and prints what the start and the longest slice cost;
+`-base old.js` times another bundle next to this one, and `-profile` writes a profile.
+
 `src/sim-core/fuzz.test.ts` replays 24 random well-formed logs twice, which must hash the same,
 and 200 random byte streams, which must be rejected without throwing.
 
@@ -340,16 +424,48 @@ losses run longer since the 2026-11 balance batches, up to about 77k ticks, and 
 | Chromium (V8) | 25-55 ms | | |
 | goja | 1.5-2.8 s | 1.2-1.4 s | 4-20 s |
 
-**The 50 ms target is not met on goja.** On this machine goja runs a bare `for` loop at about
+**The 50 ms target is not met on goja** by a whole replay, which is what slices are for. On this machine goja runs a bare `for` loop at about
 540 ns per iteration and a function call at about 0.85 us. A 14,000-tick match at 60 Hz therefore
 leaves a budget of about 3.5 us, roughly four calls, per tick. Two optimisation passes (no per-tick
 allocations, cheap bounding-box rejects) gave about 30%. Inlining the fixed-point helpers at build
 time gave about 5% more and was dropped. Options for the hub:
 
-1. Verify off the request path: replay at match end on a pooled JS VM, and pay when it's done.
+1. Replay in slices inside the match loop ("Replaying in slices"), and pay when it's done.
 2. Run `dist/duel-sim.server.js` in a small Node sidecar: duels in under 100 ms, boss fights in
    under half a second.
 3. Keep goja and accept multi-second verifies for long fights.
+
+### Slices and the 2026-12 speed-up
+
+Old bundle (`e6b4ed80a5dca123`, whole replays only) and new one (`74916ea3f019da06`) on goja, timed
+turn about in the same run with `tools/goja-replay -base old.js -slice 60`. Times are CPU time of the
+process, garbage collection included. They come from the owner's Mac while many other jobs were
+running, so read them as old against new, not as what a server will show.
+
+| Goldens | Ticks | Old, one call | New, one call | New, longest single call (60 ticks) |
+|---|---|---|---|---|
+| 8 Quick Duels | 60,378 | 14.5 s | 12.8 s | 29 ms |
+| 6 online | 45,497 | 7.6 s | 6.5 s | 20 ms |
+| 3 Local Versus | 28,859 | 4.5 s | 3.9 s | 24 ms |
+| 5 boss wins (god mode) | 19,191 | 8.6 s | 6.6 s | 49 ms |
+| 5 boss losses | 223,298 | 94.8 s | 70.2 s | 52 ms |
+| 2 boss fights with checkpoints | 84,519 | 47.4 s | 33.4 s | 51 ms |
+| All 29 | 461,742 | 177.3 s | 133.3 s (25% less) | 52 ms |
+
+The old profile was already flat. What it showed, and what changed, with no change to any result
+(share of the samples of seven goldens: a duel, an online match and the five boss wins; the new total
+is also smaller):
+
+| Part of the tick | Old | New | Change |
+|---|---|---|---|
+| Pushing wizards out of cover (`depenetrate`) | 12.9% | 8.6% | one test per piece of cover before its solids |
+| Aim and line-of-sight rays (`cast`) | 7.9% | 6.2% | the same test |
+| Boss arena pools and springs (`SimShifts.update`) | 6.7% | 3.6% | squares compared instead of roots taken |
+| Moving cover (`SimArena.update`) | 5.2% (Obama's cars: 16.7%) | 3.1% (6.9%) | solids shift instead of being rebuilt every tick |
+| Turning a direction into an angle (`atan2`) | 4.9% | 4.5% | fewer calls and comparisons a step |
+
+What is left is spread thin over the whole tick, so the next big win would have to be a cheaper
+engine, not cheaper code.
 
 ## Differences from the Rapier version
 

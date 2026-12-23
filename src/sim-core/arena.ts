@@ -41,6 +41,8 @@ export const WALL_RADIUS = fx(A.wallRadius);
 export const WALL_HEIGHT = fx(1.4);
 /** Rapier's character offset: wizards stop this far short of anything solid. */
 const SKIN = fx(0.02);
+/** Sliding cover turns back this far short of a wizard. */
+const RAIL_PAD = fx(0.08);
 
 /** One solid piece of an obstacle in world space. */
 export interface Solid {
@@ -108,6 +110,8 @@ export interface Obstacle {
   halfZ: number;
   mover: Mover | null;
   solids: Solid[];
+  /** No solid reaches further than this from (x, z) along either axis: one test skips the piece. */
+  br: number;
 }
 
 export interface Hazard {
@@ -265,6 +269,7 @@ function buildObstacle(index: number, kind: string, def: ObstacleDef, x: number,
     halfZ: (z1 - z0) >> 1,
     mover: null,
     solids: [],
+    br: 0,
   };
 }
 
@@ -351,12 +356,25 @@ export function rebuildSolids(ob: Obstacle): void {
     });
   }
   ob.solids = list;
+  ob.br = 0;
+  for (const s of list) ob.br = max(ob.br, max(abs(s.x - ob.x), abs(s.z - ob.z)) + s.br);
+}
+
+/** Slide a piece to (x, z). Its solids keep their shape and turn, so they only shift. */
+function slideTo(ob: Obstacle, x: number, z: number): void {
+  const dx = x - ob.x, dz = z - ob.z;
+  ob.x = x;
+  ob.z = z;
+  for (const s of ob.solids) {
+    s.x += dx;
+    s.z += dz;
+  }
 }
 
 // ------------------------------------------------------------------ primitive tests
 
-/** Could a disc of radius `r` at (x, z) touch the solid's footprint? (bounding-circle box test) */
-function near(s: Solid, x: number, z: number, r: number): boolean {
+/** Could a disc of radius `r` at (x, z) touch the footprint of a solid or a whole piece? (bounding-circle box test) */
+function near(s: { x: number; z: number; br: number }, x: number, z: number, r: number): boolean {
   const reach = s.br + r;
   return x - s.x <= reach && s.x - x <= reach && z - s.z <= reach && s.z - z <= reach;
 }
@@ -568,24 +586,25 @@ export class SimArena {
       const off = mul(t, m.half);
       const nx = m.axis === 'x' ? m.cx + off : m.cx;
       const nz = m.axis === 'x' ? m.cz : m.cz + off;
-      if (this.boxTouches(ob, nx, nz, fx(0.08), bodies)) {
+      if (this.boxTouches(ob, nx, nz, RAIL_PAD, bodies)) {
         m.dir = -m.dir as 1 | -1;
         continue;
       }
       m.t = t;
-      ob.x = nx;
-      ob.z = nz;
-      rebuildSolids(ob);
+      slideTo(ob, nx, nz);
     }
     this.driftClouds();
   }
 
   /** Would the obstacle's bounds (grown by pad) at (x, z) touch any body? */
   private boxTouches(ob: Obstacle, x: number, z: number, pad: number, bodies: readonly Body[]): boolean {
-    const c = cos(ob.yaw), s = sin(ob.yaw);
     for (const b of bodies) {
       if (b.y > ob.height) continue;
       const dx = b.x - x, dz = b.z - z;
+      // Too far off whichever way the box is turned (ONE more than covers the rounding).
+      const far = ob.halfX + ob.halfZ + 2 * (pad + b.r) + ONE;
+      if (dx > far || dx < -far || dz > far || dz < -far) continue;
+      const c = cos(ob.yaw), s = sin(ob.yaw);
       const lx = mul(dx, c) - mul(dz, s);
       const lz = mul(dx, s) + mul(dz, c);
       const ex = max(0, abs(lx) - ob.halfX - pad), ez = max(0, abs(lz) - ob.halfZ - pad);
@@ -636,6 +655,7 @@ export class SimArena {
     const x0 = min(ox, ex) - grow, x1 = max(ox, ex) + grow, z0 = min(oz, ez) - grow, z1 = max(oz, ez) + grow;
     if (q.world) {
       for (const ob of this.obstacles) {
+        if (ob.x + ob.br < x0 || ob.x - ob.br > x1 || ob.z + ob.br < z0 || ob.z - ob.br > z1) continue;
         if (q.seeThrough && ob.seeThrough) continue;
         for (const s of ob.solids) {
           if (s.x + s.br < x0 || s.x - s.br > x1 || s.z + s.br < z0 || s.z - s.br > z1) continue;
@@ -724,6 +744,9 @@ export class SimArena {
     for (let pass = 0; pass < 3; pass++) {
       let any = false;
       for (const ob of this.obstacles) {
+        // The hottest test in a replay (every wizard, every substep, every piece), so not a call to `near`.
+        const reach = ob.br + rr;
+        if (p.x - ob.x > reach || ob.x - p.x > reach || p.z - ob.z > reach || ob.z - p.z > reach) continue;
         for (const s of ob.solids) {
           if (s.y1 <= y + SKIN || s.y0 >= y + h || !near(s, p.x, p.z, rr)) continue;
           if (pushOut(p, s, rr)) any = true;
@@ -777,6 +800,7 @@ export class SimArena {
   surfaceBelow(x: number, z: number, r: number, maxY: number): number {
     let best = 0;
     for (const ob of this.obstacles) {
+      if (!near(ob, x, z, r)) continue;
       for (const s of ob.solids) {
         if (!near(s, x, z, r) || solidDistance(s, x, z) >= r) continue;
         if (s.y0 > maxY) continue;

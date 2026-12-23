@@ -75,3 +75,18 @@ describe('Game.advance under a throwing step', () => {
     expect(guard.paused).toBe(true);
   });
 });
+
+describe('Game.animate', () => {
+  it('the game never moves more than 0.1 s a frame, but knows how long the frame really took', () => {
+    const steps: number[] = [];
+    const g = { lastTime: 1000, frameTime: 0, advance: (dt: number) => (steps.push(dt), true) };
+    const animate = (now: number) => {
+      (Game.prototype as unknown as { animate: (now: number) => boolean }).animate.call(g, now);
+      return g.frameTime;
+    };
+    expect(animate(1016)).toBeCloseTo(0.016);
+    expect(animate(1416)).toBeCloseTo(0.4);
+    expect(animate(1400)).toBe(0); // a clock that went backwards
+    expect(steps).toEqual([expect.closeTo(0.016), 0.1, 0]);
+  });
+});

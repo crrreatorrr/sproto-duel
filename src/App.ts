@@ -32,7 +32,7 @@ import { assignDevices } from './input/assignDevices';
 import { applyControlPrefs, loadControlPrefs } from './input/controlPrefs';
 import { escLeavesFullscreen } from './ui/fullscreen';
 import { LockRefusals } from './input/LockRefusals';
-import { touchOnly } from './input/touchOnly';
+import { TouchControls } from './input/touch/TouchControls';
 import { joinStep, newJoinState, type JoinState } from './input/versusJoin';
 import type { DeviceBinding } from './input/IntentSource';
 import { LocalHumanSource } from './player/PlayerController';
@@ -62,6 +62,8 @@ export interface FeedbackHold {
 export type GameMode = 'quick' | 'gauntlet' | 'versus' | 'online' | 'practice';
 
 const WHITE = new THREE.Color(1, 1, 1);
+/** Set once the "Turn your phone" hint was shown on this device. */
+const TURN_HINT_KEY = 'sproto-duel-turn-hint';
 
 /** Top-level flow: menus, match, pause, pointer lock, audio and settings. */
 export class App {
@@ -146,9 +148,9 @@ export class App {
   private attractReset = 0;
   /** Pointer lock is required to play with mouse + keyboard; automation can turn it off with `?nolock`. */
   private lockWanted = !new URLSearchParams(location.search).has('nolock');
-  /** A gamepad never needs pointer lock: while it is the active device, play runs without it. */
+  /** Only the mouse needs pointer lock: while a gamepad or touch is the active device, play runs without it. */
   get requireLock(): boolean {
-    return this.lockWanted && this.game.input.pad.device !== 'gamepad';
+    return this.lockWanted && this.game.input.pad.device === 'kbm';
   }
   set requireLock(v: boolean) {
     this.lockWanted = v;
@@ -167,8 +169,12 @@ export class App {
   private readonly graphics: GraphicsNotice;
   /** Tells an ordinary refusal of the mouse from a browser that never gives it (SD-22). */
   private readonly lockRefusals = new LockRefusals();
-  /** The player has read that touch cannot play the game (once per visit). */
-  private touchTold = false;
+  /** The on-screen controls (src/input/touch): on while a fight is played by touch. */
+  private readonly touchControls: TouchControls;
+  /** The hint about turning an upright phone was considered (once per visit; TURN_HINT_KEY: once per device). */
+  private toldToTurn = false;
+  /** The fight was frozen for a cinematic on the last frame. */
+  private wasFrozen = false;
   /** When the last pause happened (ms); the Esc that released pointer lock must not also resume. */
   private pausedAt = 0;
   /**
@@ -193,7 +199,7 @@ export class App {
     // God mode is a session-only testing aid: CONFIG.debug.godMode, `?god`, Settings or F9.
     game.setGodMode(CONFIG.debug.godMode || new URLSearchParams(location.search).has('god'));
     this.syncLearned();
-    game.input.mouseNeedsLock = this.requireLock;
+    game.input.mouseNeedsLock = this.lockWanted;
     this.match = new Match(game);
     // Saved volumes and mute go in before anything can sound (the context only exists after the
     // first gesture; applySettings below repeats this with the rest of Settings).
@@ -226,16 +232,18 @@ export class App {
     this.hud.cueSound = (k) => this.audio.ui(k);
     this.director = new StoryDirector(this.hud, game, this.match, this.story);
     this.tutorial = new Tutorial(game, game.ui);
+    const buttons = [...this.hud.touchTargets, { id: 'skip' as const, el: this.tutorial.skipButton }];
+    this.touchControls = new TouchControls(game.ui, game.input, () => buttons);
     this.cinematic = new BossCinematic(game, this.hud.root);
     game.presenter = this.cinematic;
     this.menus = new Menus(game.ui, this.settings, {
-      start: () => this.needsControls(() => this.startMatch()),
-      practice: () => this.needsControls(() => this.startPractice()),
+      start: () => this.startMatch(),
+      practice: () => this.startPractice(),
       versus: () => this.showVersusJoin(),
       online: () => ({ enabled: true, why: 'Best of three · 0 Tickets' }),
-      openOnline: () => this.needsControls(() => this.openOnline()),
-      gauntlet: () => this.needsControls(() => this.newGauntlet()),
-      continueGauntlet: () => this.needsControls(() => this.continueGauntlet()),
+      openOnline: () => this.openOnline(),
+      gauntlet: () => this.newGauntlet(),
+      continueGauntlet: () => this.continueGauntlet(),
       pendingShop: () => !this.game.qaMode && this.story.data.shopWaiting && !this.story.data.paidInFull,
       openShop: () => this.openShop(),
       pendingBottle: () => !this.game.qaMode && this.story.data.items.timeSpiritPotion,
@@ -472,24 +480,23 @@ export class App {
     document.addEventListener('pointerlockchange', () => {
       if (g.input.locked) {
         this.lockRefusals.granted();
-        if (this.state === 'playing') {
-          this.menus.hide();
-          g.simulating = true;
-        } else if (this.graphics.lost) g.input.releaseLock(); // asked for just before the pause
+        if (this.state === 'playing') this.playOn();
+        else if (this.graphics.lost) g.input.releaseLock(); // asked for just before the pause
         return;
       }
       this.lockRefusals.released(performance.now());
-      if (this.state === 'playing' && this.lockWanted) {
+      // A finger took over from the mouse: the lock was let go for it, and play goes on.
+      if (this.state === 'playing' && this.lockWanted && g.input.pad.device !== 'touch') {
         this.pause();
       }
     });
     document.addEventListener('pointerlockerror', () => {
-      if (this.state !== 'playing') return;
+      if (this.state !== 'playing' || g.input.pad.device === 'touch') return;
       if (this.lockRefusals.refused(performance.now()) || !g.input.canLock) this.showLockHelp();
       else this.menus.showClickToResume();
     });
     g.renderer.canvas.addEventListener('click', () => {
-      if (this.state === 'playing' && !g.input.locked) g.input.requestLock();
+      if (this.state === 'playing' && !g.input.locked && g.input.pad.device !== 'touch') g.input.requestLock();
     });
     this.menus.root.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('.click-resume')) g.input.requestLock();
@@ -532,6 +539,7 @@ export class App {
     // touchend and click itself (never removed, so an iOS interruption resumes on the next tap), and
     // re-enters the menu music once the boot sounds decode. Gamepad presses: padFrame.
     this.bindGamepad();
+    this.bindTouch();
   }
 
   /** HUD prompts and menu glyphs for the active device and the current bindings. */
@@ -552,12 +560,20 @@ export class App {
     relabel();
     pad.onDeviceChange((device) => {
       relabel();
-      // Picked up a pad while the game waits for the mouse to be captured: just play.
-      if (device === 'gamepad' && !this.feedbackOpen && this.state === 'playing' && (!g.simulating || this.mode === 'online') && !g.qaMode && (!this.menus.visible || this.menus.awaitingClick || this.lockHelpOpen)) {
-        this.menus.hide();
-        g.simulating = true;
+      this.syncTouch();
+      if (device === 'kbm') return this.holdForMouse();
+      if (device === 'touch') {
+        g.input.releaseLock();
+        // That screen has buttons: onFinger knows a tap on them from one beside them.
+        if (this.lockHelpOpen) return;
       }
+      // Picked up a pad, or tapped, while the game waits for the mouse to be captured: just play.
+      if (!this.feedbackOpen && this.state === 'playing' && (!g.simulating || this.mode === 'online') && !g.qaMode && (!this.menus.visible || this.menus.awaitingClick || this.lockHelpOpen)) this.playOn();
     });
+    // Every finger, not only the one that made touch the device: that one may have slid off a button.
+    g.input.onFinger = (on) => {
+      if (this.lockHelpOpen && !this.feedbackOpen && !g.qaMode && !(on as Element | null)?.closest?.('button')) this.playOn();
+    };
     pad.onConnectionChange((connected) => {
       relabel();
       // The pad in use was unplugged (or ran out of battery) mid-duel.
@@ -569,13 +585,66 @@ export class App {
       this.pause();
       this.menus.toast('Controller disconnected', "Player 2's controller is not connected");
     });
-    // Player 1's mouse and keys work the menus P2's pad is driving (P2 keeps the pad in the fight).
+    // Player 1's mouse, keys and taps work the menus P2's pad is driving (P2 keeps the pad in the fight).
     g.input.onKeyboardMouse = () => this.p2Pad.shareMenus();
     window.addEventListener('gamepadconnected', (e) => {
       if (e.gamepad.mapping !== 'standard') this.tellUnsupportedPad();
     });
     bindRumble(g);
     g.onFrame((dt) => this.padFrame(dt));
+  }
+
+  /** Touch: let go of everything when the fight stops taking input, and hold a solo fight nobody can see. */
+  private bindTouch(): void {
+    const g = this.game;
+    events.on('roundEnd', () => g.input.touch.releaseAll());
+    // Another app or a locked phone: there is no pointer lock to lose, so this is what pauses.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden' || g.input.pad.device !== 'touch' || g.qaMode) return;
+      if (this.state === 'playing' && this.mode !== 'online') this.pause();
+    });
+  }
+
+  /** The on-screen controls follow the device in use, and take fingers only while a fight does. */
+  private syncTouch(): void {
+    const g = this.game;
+    const touch = g.input.pad.device === 'touch';
+    g.ui.classList.toggle('touch-ui', touch);
+    const live = touch && this.state === 'playing' && !this.menus.visible && !this.feedbackOpen;
+    this.touchControls.split = g.split;
+    // Every frame comes here: the page is only measured when the controls come up.
+    if (live === this.touchControls.active) return;
+    this.touchControls.setActive(live);
+    if (live && window.innerHeight > window.innerWidth && window.innerWidth < 600) this.tellToTurn();
+  }
+
+  /** Upright works, but sideways shows more: said once on this device, never in the way. */
+  private tellToTurn(): void {
+    if (this.toldToTurn) return;
+    this.toldToTurn = true;
+    try {
+      if (localStorage.getItem(TURN_HINT_KEY)) return;
+      localStorage.setItem(TURN_HINT_KEY, '1');
+    } catch {
+      /* no storage: once per visit */
+    }
+    if (!this.game.qaMode) this.menus.toast('Turn your phone', 'Sideways shows more of the arena');
+  }
+
+  /** Once per rendered frame, after the fight read the fingers: the buttons that are not spells. */
+  private touchFrame(): void {
+    const g = this.game;
+    const touch = g.input.touch;
+    if (this.state === 'playing' && !this.feedbackOpen) {
+      if (touch.wasPressed('pause')) this.pause();
+      else if (touch.wasPressed('skip') && this.mode === 'practice') this.tutorial.skip();
+    }
+    // A cinematic takes the controls away: a finger that was firing has to press again after it.
+    const frozen = g.cinematicScale < 1;
+    if (frozen && !this.wasFrozen) touch.releaseAll();
+    this.wasFrozen = frozen;
+    this.syncTouch();
+    this.touchControls.frame();
   }
 
   private tellUnsupportedPad(): void {
@@ -638,7 +707,7 @@ export class App {
     const devices = p2 !== null && pads.includes(p2) ? assignDevices(pads, true, p2) : null;
     const p1Pad = devices?.[0].pad ?? null;
     return {
-      p1: `Keyboard + mouse${typeof p1Pad === 'number' ? ` + Controller ${p1Pad + 1}` : ''}`,
+      p1: `${this.game.input.pad.fallback === 'touch' ? 'Touch' : 'Keyboard + mouse'}${typeof p1Pad === 'number' ? ` + Controller ${p1Pad + 1}` : ''}`,
       p2: devices ? `Controller ${p2! + 1}` : null,
       pads: pads.length,
     };
@@ -677,11 +746,12 @@ export class App {
     this.mode = 'versus';
     this.dressEnemy(null);
     // P1's pad changes hands (to P2, or to a fixed slot): forget its state without the "pad
-    // unplugged" notice, which would pause the match, and play P1 on keyboard + mouse until used.
+    // unplugged" notice, which would pause the match, and play P1 on keyboard + mouse (or touch,
+    // whichever they used last) until used.
     g.input.pad.reset();
     g.input.pad.slot = devices[0].pad;
     g.input.pad.excluded.clear();
-    if (devices[0].keyboardMouse) g.input.pad.setDevice('kbm');
+    if (devices[0].keyboardMouse) g.input.pad.setDevice(g.input.pad.fallback);
     g.playerController.kbm = devices[0].keyboardMouse;
     this.p2Pad.reset();
     this.p2Pad.slot = devices[1].pad;
@@ -1139,9 +1209,11 @@ export class App {
     const g = this.game;
     g.rig.sensitivity = CONFIG.camera.sensitivity * s.sensitivity;
     g.rig.invertY = s.invertY;
-    g.renderer.setQuality({ bloom: s.bloom, shadows: s.shadows });
+    g.renderer.setQuality({ graphics: s.graphics, bloom: s.bloom, shadows: s.shadows });
     this.audio.applySettings(s);
     g.playerController.applyPadSettings(s);
+    g.playerController.applyTouchSettings(s);
+    this.touchControls.applySettings(s);
     this.p2Source?.applyPadSettings(s);
     for (const r of g.rigs) r.sensitivity = CONFIG.camera.sensitivity * s.sensitivity;
   }
@@ -1444,6 +1516,31 @@ export class App {
     if (this.graphics.lost && this.mode !== 'online') this.pause();
   }
 
+  /**
+   * Back to the mouse in a fight that runs without it (a stray touch let go of it, the fight was
+   * started by a tap, a controller was put down): it does not aim until it is captured, so say so.
+   * A click takes it, and a tap or the controller goes on without it. An online fight cannot wait.
+   */
+  private holdForMouse(): void {
+    const g = this.game;
+    // Once the fight is decided there is nothing left to aim at: its results are on the way.
+    if (this.state !== 'playing' || !this.requireLock || g.input.locked || this.menus.visible || this.feedbackOpen || g.qaMode || this.resultsTimer > 0) return;
+    if (this.mode !== 'online') {
+      if (!g.simulating) return;
+      g.simulating = false;
+      this.audio.setPaused(true);
+    }
+    if (g.input.canLock) this.menus.showClickToResume();
+    else this.showLockHelp();
+  }
+
+  /** The fight goes on: what waited for the mouse has it, or does without. */
+  private playOn(): void {
+    this.menus.hide();
+    this.game.simulating = true;
+    this.audio.setPaused(false);
+  }
+
   /** The "mouse not captured" screen is up. Stories open between fights only, so this is the one. */
   private get lockHelpOpen(): boolean {
     return this.state === 'playing' && this.menus.current === 'story';
@@ -1452,6 +1549,11 @@ export class App {
   /** The browser keeps refusing the mouse (or cannot give it): say so, with a way out. */
   private showLockHelp(): void {
     const can = this.game.input.canLock;
+    // Tapped: fingers need no mouse, so the fight goes on without it.
+    const again = () => {
+      if (this.game.input.pad.device !== 'touch') return this.game.input.requestLock();
+      this.playOn();
+    };
     this.menus.showStory({
       kicker: this.mode === 'online' ? 'The duel goes on' : 'Waiting to start',
       title: 'Mouse not captured',
@@ -1459,34 +1561,17 @@ export class App {
         speaker: '',
         text: can
           ? 'The game aims with the mouse, and your browser is not letting it. Try again, or allow this site to hide the pointer. A controller works without it: press any button on it.'
-          : 'The game aims with the mouse, and this browser cannot hand it over. Use a desktop browser, or a controller: press any button on it.',
+          : 'The game aims with the mouse, and this browser cannot hand it over. Use a desktop browser, a controller (press any button on it) or a touch screen (tap it).',
       }],
       choices: [{ id: 'retry', label: 'Try again' }],
       skipLabel: 'Main menu',
     }, {
-      done: () => this.game.input.requestLock(),
-      choice: () => this.game.input.requestLock(),
+      done: again,
+      choice: again,
       skip: () => this.toMenu(),
     });
     // Trying again cannot help a browser without the API.
     if (!can) this.menus.root.querySelector('[data-choice="retry"]')?.remove();
-  }
-
-  /** Before a fight on a phone or tablet with no controller: say what it takes, then let them go on. */
-  private needsControls(go: () => void): void {
-    if (this.touchTold || this.game.qaMode || connectedPadIndices().length > 0 || !touchOnly()) return go();
-    this.menus.showStory({
-      kicker: 'Before you start',
-      title: 'No touch controls',
-      lines: [{ speaker: '', text: 'Sproto Duel needs a keyboard and mouse, or a controller. You can look around, but you cannot fight by touch.' }],
-      skipLabel: 'Back',
-    }, {
-      done: () => {
-        this.touchTold = true;
-        go();
-      },
-      skip: () => this.toMenu(),
-    });
   }
 
   pause(): void {
@@ -1999,6 +2084,9 @@ export class App {
     this.hud.setPing(this.onlineCtl?.active ? session?.rttMs ?? -1 : null);
     if (this.onlineMenuOpen() && performance.now() - this.onlineCountAt >= 10_000) void this.refreshCounts();
     this.tickOnlineScreens();
+    this.touchFrame();
+    // Auto graphics: a fight that keeps running too slowly drops a level (menus, pauses and cinematics don't count).
+    g.renderer.watchFrameRate(g.frameTime, this.state === 'playing' && g.simulating && !this.menus.visible && g.cinematicScale === 1 && !g.qaMode);
     // A frozen fight's results wait for the feedback window to close, and for a local pause menu
     // (Esc, a lost mouse, a pad unplugged during the KO beat) to be resumed: the KO delay is kept.
     // Online fights run on, so their results come up even with the duel menu open.

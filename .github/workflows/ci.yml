@@ -104,6 +104,7 @@ jobs:
 
       # The same golden logs replay to the same results and hashes on goja, the engine of the hub's
       # Nakama TypeScript runtime (Node replays them in npm test, src/sim-core/bundle.test.ts).
-      # Long boss fights take 10-20 s each on goja: see docs/SERVER-SIM.md "Performance".
+      # Long boss fights take 10-20 s each on goja: see docs/SERVER-SIM.md "Performance". The shorter
+      # goldens also replay in slices, and by the hub's recipe in that file, with frozen globals.
       - name: Golden replays on goja
         run: npm run test:goja

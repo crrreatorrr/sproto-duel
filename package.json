@@ -20,9 +20,11 @@
     "build:server-sim": "node scripts/build-server-sim.mjs",
     "check:server-sim": "node scripts/build-server-sim.mjs --check && node scripts/check-server-bundle.mjs",
     "gen:goldens": "node scripts/gen-goldens.mjs",
-    "test:goja": "cd tools/goja-replay && go run . -runs 1 -bundle ../../dist/duel-sim.server.js -goldens ../../tests/golden",
+    "test:goja": "cd tools/goja-replay && go run . -runs 1 -slice 60 -slice-max 10500 -recipe ../../docs/SERVER-SIM.md -bundle ../../dist/duel-sim.server.js -goldens ../../tests/golden",
     "test:smoke": "node scripts/check-game-sim-e2e.mjs quick",
-    "test:goldens-browser": "node scripts/check-goldens-browser.mjs"
+    "test:goldens-browser": "node scripts/check-goldens-browser.mjs",
+    "test:touch": "node scripts/check-touch-e2e.mjs",
+    "test:phone-menus": "node scripts/check-phone-menus.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
