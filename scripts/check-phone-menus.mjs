@@ -77,12 +77,18 @@ try {
   const names = (await page.evaluate(() => window.__phone.names())).filter((n) => n.includes(only));
   for (const s of SIZES) {
     await size(s);
-    const canvas = await page.evaluate(async () => {
-      await new Promise((r) => setTimeout(r, 300));
-      const c = window.__duel.game.renderer.canvas.getBoundingClientRect();
-      return [c.width, c.height, window.__duel.game.renderer.camera.aspect];
-    });
-    if (canvas[0] !== s.width || canvas[1] !== s.height || Math.abs(canvas[2] - s.width / s.height) > 0.01) problems.push(`${s.name}: the canvas is ${canvas.join(' x ')}`);
+    // The browser tells the game about the new size a little later, on a busy machine a lot later.
+    const canvas = await page.evaluate(async ([w, h]) => {
+      const { renderer } = window.__duel.game;
+      const now = () => {
+        const c = renderer.canvas.getBoundingClientRect();
+        return [c.width, c.height, renderer.camera.aspect];
+      };
+      const fits = ([cw, ch, aspect]) => cw === w && ch === h && Math.abs(aspect - w / h) <= 0.01;
+      for (let i = 0; i < 200 && !fits(now()); i++) await new Promise((r) => setTimeout(r, 100));
+      return fits(now()) ? null : now();
+    }, [s.width, s.height]);
+    if (canvas) problems.push(`${s.name}: the canvas is ${canvas.join(' x ')}`);
     for (const name of names) {
       await page.evaluate((n) => window.__phone.show(n), name);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

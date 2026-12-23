@@ -11,6 +11,8 @@
  * - versus: player 1 on the left half by touch, player 2 on a (fake) controller; left-handed too;
  * - mouse: a device with a mouse the browser will not hand over: a tap on the notice's buttons is
  *   that button's, a tap beside them starts the fight by touch;
+ * - menus: Settings by finger (a slider dragged, a switch, the graphics level, a scroll), and in a duel
+ *   How to play, the feedback window (a stand-in hub: nothing is sent), Restart, Rematch and Main Menu;
  * - cinematic: a tap speeds a boss's transformation up;
  * - layout: at four screen sizes, plain and with every boss spell, no two buttons overlap, none is
  *   under 44 px, and none covers the health bars, the crosshair or the lesson card.
@@ -362,6 +364,90 @@ const scenarios = {
     await page.evaluate(() => window.__touch.unplugPad());
   },
 
+  async menus() {
+    const setting = (key) => page.evaluate((k) => window.__duel.app.menus.settings[k], key);
+    const screenIs = (cls, what) => until(what, (c) => !!document.querySelector(`.menu-screen.${c}`), cls);
+    const row = (input) => `.menu-screen.settings label:has(${input})`;
+    await step('settings', async () => {
+      await tapOn('.menu-screen.main [data-act="settings"]', 'Settings');
+      await screenIs('settings', 'A tap does not open Settings');
+      const box = await page.evaluate(() => {
+        const el = document.querySelector('input[data-key="master"]');
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y + r.height / 2, w: r.width };
+      });
+      await hand.press(1, { x: box.x + box.w * 0.9, y: box.y });
+      await hand.slide(1, { x: box.x + box.w * 0.2, y: box.y });
+      await hand.lift(1);
+      const volume = await setting('master');
+      check(volume > 0.05 && volume < 0.35, `Dragging the volume to a fifth set it to ${volume}`);
+
+      await tapOn('[data-category="Controls"]', 'The Controls tab');
+      for (const on of [true, false]) {
+        await tapOn(row('[data-key="touchLeftHanded"]'), 'The left-handed switch');
+        await until('A tap does not flip the left-handed switch', (v) => window.__duel.app.menus.settings.touchLeftHanded === v, on, 20_000);
+      }
+      // A swipe scrolls the long list, and not the page.
+      const scrolled = () => page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.menu-screen, .menu-screen *')].map((e) => e.scrollTop)));
+      const before = await scrolled();
+      await hand.press(1, { x: PHONE.width / 2, y: 290 });
+      await hand.slide(1, { x: PHONE.width / 2, y: 130 }, 8);
+      await hand.lift(1);
+      await frames(4);
+      check((await scrolled()) > before, 'A swipe does not scroll the settings');
+      check(await page.evaluate(() => scrollX === 0 && scrollY === 0 && visualViewport.scale === 1), 'The page itself scrolled or zoomed');
+
+      await tapOn('[data-category="Display"]', 'The Display tab');
+      for (const level of ['medium', 'low']) {
+        await tapOn(`[data-graphics="${level}"]`, `Graphics: ${level}`);
+        await until(`A tap does not choose ${level} graphics`, (v) => window.__duel.app.menus.settings.graphics === v, level, 20_000);
+      }
+      await tapOn('.menu-screen.settings [data-act="back"]', 'Back');
+      await screenIs('main', 'Back does not leave Settings');
+    });
+    await leave();
+
+    await start('quick', 'start');
+    await fighting();
+    await step('from the pause menu', async () => {
+      await hand.tap(await middle('.touch-pause'));
+      await tapOn('.menu-screen.pause [data-act="howto"]', 'How to play');
+      await tapOn('.menu-screen.howto [data-act="back"]', 'Back from How to play');
+      await screenIs('pause', 'Back does not return to the pause menu');
+
+      await page.evaluate(() => window.__touch.feedback());
+      await tapOn('.menu-screen.pause [data-act="more"]', 'More');
+      await tapOn('.menu-screen.more [data-act="feedback"]', 'Send feedback');
+      await until('A tap does not open the feedback window', () => !!window.__touch.panel()?.querySelector('.foot button'));
+      await frames();
+      await shot('feedback');
+      const close = await page.evaluate(() => {
+        const b = [...window.__touch.panel().querySelectorAll('.foot button')].find((e) => !e.classList.contains('primary'));
+        const r = b.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2, text: b.textContent };
+      });
+      await hand.tap(close);
+      await until(`A tap on "${close.text}" does not close the feedback window`, () => !window.__touch.panel(), null, 20_000);
+      await tapOn('.menu-screen.more [data-act="back"]', 'Back from More');
+
+      await tapOn('.menu-screen.pause [data-act="restart"]', 'Restart');
+      await tapOn('.menu-screen.confirm [data-act="confirm"]', 'Restart, really');
+      await fighting();
+    });
+    await step('from the results', async () => {
+      if ((await state()).app === 'paused') await page.evaluate(() => window.__duel.app.resume());
+      await page.evaluate(() => window.__duel.app.showResults());
+      await tapOn('.menu-screen.results [data-act="rematch"]', 'Rematch');
+      await fighting();
+      await page.evaluate(() => window.__duel.app.showResults());
+      check(!(await state()).live, 'The touch controls stay up over the results');
+      await tapOn('.menu-screen.results [data-act="quit"]', 'Main Menu');
+      await screenIs('main', 'Main Menu does not go there');
+    });
+    await leave();
+  },
+
   async mouse() {
     /** Start a duel with the mouse, on a browser that refuses to hand it over. */
     const refused = async () => {
@@ -536,6 +622,13 @@ function install() {
     padButton(i, on) {
       Object.assign(t.pad.buttons[i], { pressed: on, touched: on, value: on ? 1 : 0 });
     },
+    /** Send feedback opens the real window, on a stand-in hub. */
+    async feedback() {
+      const { installGameFeedback } = await import('/src/hub/feedback.ts');
+      const handle = installGameFeedback(game, window.__duel.app, { sdk: { feedbackAccess: async () => ({ ok: true }) } });
+      window.__duel.app.onFeedback = () => handle.open();
+    },
+    panel: () => [...document.querySelectorAll('*')].find((el) => el.shadowRoot?.querySelector('.panel'))?.shadowRoot,
     unplugPad() {
       delete navigator.getGamepads;
     },
