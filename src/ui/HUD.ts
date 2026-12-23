@@ -9,6 +9,7 @@ import { spellLabels } from '../core/Gamepad';
 import { feel } from '../core/feel';
 import type { Game } from '../core/Game';
 import type { Match } from '../core/Match';
+import type { TouchTarget } from '../input/touch/TouchControls';
 import type { SpellId } from '../spells/types';
 import type { EquippedStaff } from '../staff/catalog';
 import { REWARD_SPELLS, REWARD_SPELL_INFO, type RewardSpellId } from '../spells/rewardCatalog';
@@ -74,6 +75,14 @@ const SLOTS: { spell: SpellId; label: string }[] = [
   { spell: 'stun', label: 'Stun' },
   { spell: 'ultimate', label: 'Ultimate' },
 ];
+
+const line = (path: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+/** The buttons only touch needs (ui/touch.css shows them): the other devices have keys for these and no slot. */
+const TOUCH_ICONS = {
+  jump: line('<path d="M5 12l7-7 7 7M5 19l7-7 7 7"/>'),
+  dodge: line('<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7M19.6 3v4.6H15"/>'),
+  pause: line('<path d="M9 5v14M15 5v14"/>'),
+};
 
 /** Key label per slot (mouse + keyboard). */
 const KEY_LABELS = ['LMB', 'RMB', 'Q', 'E', 'R'];
@@ -141,6 +150,12 @@ export class HUD {
   private readonly packRow: HTMLElement;
   private readonly dodge: HTMLElement;
   private readonly dodgeLabel: HTMLElement;
+  /** Touch: the roll's own button, with its recharge as a sweep. */
+  private readonly rollButton: HTMLElement;
+  private readonly rollSweep: HTMLElement;
+  private readonly rollLabel: HTMLElement;
+  /** Every button a finger can press here, for TouchControls (hidden ones have no size). */
+  readonly touchTargets: readonly TouchTarget[];
   /** Roll presses seen so far, and seconds left of the "not ready" flash for a refused one. */
   private rollPresses = 0;
   private rollDenied = 0;
@@ -203,7 +218,10 @@ export class HUD {
         <div class="reward-slots"></div>
         <div class="slots"></div>
         <div class="dodge-bar"><div class="dodge-fill"></div><span>ROLL</span></div>
-      </div>`;
+        <div class="slot tslot tslot-jump"><div class="slot-icon">${TOUCH_ICONS.jump}</div><span class="slot-label">Jump</span></div>
+        <div class="slot tslot tslot-dodge"><div class="slot-icon">${TOUCH_ICONS.dodge}</div><div class="slot-sweep"></div><span class="slot-label">Roll</span></div>
+      </div>
+      <div class="touch-pause" role="button" aria-label="Pause">${TOUCH_ICONS.pause}</div>`;
     parent.appendChild(this.root);
     const q = <T extends HTMLElement>(sel: string, el: ParentNode = this.root) => el.querySelector(sel) as T;
 
@@ -290,6 +308,16 @@ export class HUD {
       this.rewardSlots.push({ spell: id, root: el, sweep: q('.slot-sweep', el), time: q('.slot-time', el), ring: el.querySelector('rect')!, key: q('kbd', el) });
     }
     this.reticle = q('.lock-reticle');
+    this.rollButton = q('.tslot-dodge');
+    this.rollSweep = q('.slot-sweep', this.rollButton);
+    this.rollLabel = q('.slot-label', this.rollButton);
+    this.touchTargets = [
+      ...this.slots.map((s) => ({ id: s.spell, el: s.root })),
+      ...this.rewardSlots.map((s) => ({ id: s.spell, el: s.root })),
+      { id: 'jump', el: q('.tslot-jump') },
+      { id: 'dodge', el: this.rollButton },
+      { id: 'pause', el: q('.touch-pause') },
+    ];
     this.bindEvents();
   }
 
@@ -449,7 +477,10 @@ export class HUD {
     });
     events.on('ultReady', (e) => {
       // God mode keeps the Ultimate charged: no banner after every cast.
-      if (e.wizard === g.player && !e.wizard.noCooldowns) this.showBanner('Ultimate Ready', `Press ${this.slotKeys[4].textContent}`, 'ult', 1.1);
+      if (e.wizard !== g.player || e.wizard.noCooldowns) return;
+      const key = this.slotKeys[4].textContent;
+      // By touch the slot has no key name: it is the button.
+      this.showBanner('Ultimate Ready', key ? `Press ${key}` : 'Tap Ultimate', 'ult', 1.1);
     });
     // Boss evolution: "STAGE 2" and the stage's name in the boss palette, over its concept art if any.
     // In a double fight each boss changes stage on its own, so the banner says whose it is.
@@ -625,16 +656,15 @@ export class HUD {
       this.rollPending -= dt;
       if (this.rollPending <= 0 && fighting) this.rollDenied = 0.4;
     } else this.rollDenied = Math.max(0, this.rollDenied - dt);
-    if (blink) {
-      const ready = 1 - p.cd.blink / Math.max(0.001, blink.cooldown);
-      this.set('dodge', this.dodge, 'transform', `scaleX(${Math.max(0, Math.min(1, ready)).toFixed(3)})`);
-    } else {
-      const dodgeReady = 1 - p.cd.dodge / (W.dodge.duration + W.dodge.cooldown);
-      this.set('dodge', this.dodge, 'transform', `scaleX(${dodgeReady.toFixed(3)})`);
-    }
-    this.set('dodgelabel', this.dodgeLabel, 'text', this.rollDenied > 0 ? 'NOT READY' : blink ? 'BLINK' : 'ROLL');
+    const dodgeReady = blink ? Math.max(0, Math.min(1, 1 - p.cd.blink / Math.max(0.001, blink.cooldown))) : 1 - p.cd.dodge / (W.dodge.duration + W.dodge.cooldown);
+    this.set('dodge', this.dodge, 'transform', `scaleX(${dodgeReady.toFixed(3)})`);
+    const denied = this.rollDenied > 0;
+    this.set('dodgelabel', this.dodgeLabel, 'text', denied ? 'NOT READY' : blink ? 'BLINK' : 'ROLL');
     const bar = this.dodge.parentElement!;
-    this.set('dodgebar', bar, 'class', `dodge-bar${this.rollDenied > 0 ? ' denied' : p.cd.dodge <= 0 && !blink ? ' ready' : ''}`);
+    this.set('dodgebar', bar, 'class', `dodge-bar${denied ? ' denied' : p.cd.dodge <= 0 && !blink ? ' ready' : ''}`);
+    this.set('rollsw', this.rollSweep, 'style', `${((1 - dodgeReady) * 360).toFixed(1)}deg`, '--cd');
+    this.set('rolllb', this.rollLabel, 'text', denied ? 'Not yet' : blink ? 'Blink' : 'Roll');
+    this.set('rollc', this.rollButton, 'class', `slot tslot tslot-dodge${denied ? ' denied' : ''}`);
 
     // Crosshair hit marker.
     this.hitMarker = Math.max(0, this.hitMarker - dt);

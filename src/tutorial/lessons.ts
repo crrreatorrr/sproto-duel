@@ -33,6 +33,8 @@ export interface LessonKeys {
   dodge: string;
   shield: string;
   move: string;
+  /** Where the roll's recharge shows. */
+  rollGauge: string;
 }
 
 export interface Lesson {
@@ -94,7 +96,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     id: 'roll',
     title: 'Roll',
-    text: (k) => `The dummy shoots back now. ${k.dodge} rolls the way you are moving and nothing can hit you for a moment. It needs ${W.dodge.cooldown} s between rolls (the ROLL bar), so pick your moment. Roll twice.`,
+    text: (k) => `The dummy shoots back now. ${k.dodge} rolls the way you are moving and nothing can hit you for a moment. It needs ${W.dodge.cooldown} s between rolls (${k.rollGauge}), so pick your moment. Roll twice.`,
     progress: (f) => clamp01(f.rolls / ROLLS),
     status: (f) => `${Math.min(ROLLS, f.rolls)} / ${ROLLS} rolls`,
     dummyFires: true,

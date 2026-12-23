@@ -8,6 +8,11 @@
   --edge: rgba(190, 170, 255, 0.22);
   --display: 'Cinzel', 'Trajan Pro', Georgia, serif;
   --hud: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  /* The screen's notch, rounded corners and home bar (0 elsewhere). index.html asks for them (viewport-fit=cover). */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
 }
 
 * { box-sizing: border-box; }
@@ -21,7 +26,17 @@ html, body {
   font-family: var(--hud);
   user-select: none;
   -webkit-user-select: none;
+  /* Phones: no pull to refresh, no rubber band, no zoom, no long-press callout, no gray tap flash. */
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
+/* iOS scrolls a page that hides its overflow all the same (the keyboard, a drag from the edge). */
+@media (pointer: coarse) { html, body { position: fixed; inset: 0; width: 100%; } }
+input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 
 #game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
@@ -51,8 +66,8 @@ html, body {
 /* "Something broke": the crash guard's pause panel (core/crash.ts, ui/CrashPanel.ts). */
 .crash-panel {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 99;
-  display: grid; gap: 12px; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
-  padding: 22px; border: 1px solid var(--edge); border-radius: 12px; background: rgba(14, 10, 28, 0.94);
+  display: grid; gap: 12px; width: min(440px, calc(100vw - 32px - var(--safe-l) - var(--safe-r))); max-height: calc(100vh - 32px - var(--safe-t) - var(--safe-b)); overflow: auto;
+  touch-action: pan-y; padding: 22px; border: 1px solid var(--edge); border-radius: 12px; background: rgba(14, 10, 28, 0.94);
   backdrop-filter: blur(6px); color: var(--ink); font-family: var(--hud); pointer-events: auto;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
 }
@@ -67,7 +82,7 @@ html, body {
   font: 700 20px/1 var(--hud); letter-spacing: 0.1em; text-transform: uppercase; padding: 16px; border-radius: 8px;
   cursor: pointer; background: linear-gradient(180deg, #f5c96a, #c9892c); color: #1d1206; border: 1px solid #ffe2a3;
 }
-.crash-panel button:hover { box-shadow: 0 0 22px rgba(255, 200, 100, 0.6); }
+@media (hover: hover) { .crash-panel button:hover { box-shadow: 0 0 22px rgba(255, 200, 100, 0.6); } }
 .crash-panel button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* ------------------------------------------------------------------ HUD */
@@ -225,17 +240,28 @@ html, body {
 
 /* ---------------------------------------------------------------- menus */
 /* The menus are a size container: their layouts answer to the space they get (cqw/cqh, @container
-   menus), so QA can check a 900x560 layout inside any window (ui.menus_fit_900x560). */
-.menus { position: absolute; inset: 0; pointer-events: none; container: menus / size; }
+   menus), so QA can check a 900x560 layout inside any window (ui.menus_fit_900x560). Its padding is
+   the notch and the home bar: that space is not counted. The screens still cover it (their
+   backgrounds reach the glass), so each adds it to its own padding (--pt, --pr, --pb, --pl). */
+.menus {
+  position: absolute; inset: 0; pointer-events: none; container: menus / size;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
 .menus.open { pointer-events: auto; }
-.menu-screen { position: absolute; inset: 0; display: grid; place-items: center; animation: fade-in 0.25s ease-out; }
-.menu-screen.main { place-items: center start; padding-left: clamp(16px, 7cqw, 120px); background: linear-gradient(90deg, rgba(7, 5, 16, 0.88) 0%, rgba(7, 5, 16, 0.55) 45%, transparent 75%); }
+.menu-screen {
+  position: absolute; inset: 0; display: grid; place-items: center; animation: fade-in 0.25s ease-out;
+  --pt: 16px; --pr: 0px; --pb: 16px; --pl: 0px;
+  padding: calc(var(--pt) + var(--safe-t)) calc(var(--pr) + var(--safe-r)) calc(var(--pb) + var(--safe-b)) calc(var(--pl) + var(--safe-l));
+}
+.menu-screen.main { place-items: center start; --pl: clamp(16px, 7cqw, 120px); background: linear-gradient(90deg, rgba(7, 5, 16, 0.88) 0%, rgba(7, 5, 16, 0.55) 45%, transparent 75%); }
 .menu-screen.pause, .menu-screen.exit-confirm, .menu-screen.howto, .menu-screen.settings, .menu-screen.results, .menu-screen.reveal, .menu-screen.exchange { background: rgba(7, 5, 16, 0.62); backdrop-filter: blur(6px); }
 .menu-screen.click { background: rgba(7, 5, 16, 0.4); cursor: pointer; }
 @keyframes fade-in { from { opacity: 0; } }
 .menu-panel { display: grid; gap: 12px; width: min(440px, calc(100cqw - 32px)); }
 /* Short windows: let screens scroll and tighten the main menu so every button stays reachable. */
-.menu-screen { overflow-y: auto; padding-block: 16px; }
+.menu-screen { overflow-y: auto; }
+/* What scrolls: up and down only, and never on to the page behind. */
+.menu-screen, .sheet-body, .loadout-panel, .bind-list, .menu-screen .menu-panel { touch-action: pan-y; overscroll-behavior: contain; }
 @container menus (max-height: 640px) {
   /* #ui raises specificity above the base button rules further down. */
   #ui .menu-panel { gap: 8px; }
@@ -261,12 +287,12 @@ html, body {
   padding: 13px 18px; border-radius: 8px; border: 1px solid var(--edge); background: rgba(30, 22, 58, 0.75);
   cursor: pointer; transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
 }
-.menus button:hover { background: rgba(60, 46, 110, 0.9); box-shadow: 0 0 16px rgba(140, 120, 255, 0.35); }
+@media (hover: hover) { .menus button:hover { background: rgba(60, 46, 110, 0.9); box-shadow: 0 0 16px rgba(140, 120, 255, 0.35); } }
 .menus button:active { transform: translateY(1px); }
 .menus button:disabled { opacity: 0.45; cursor: default; }
 .menus button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .menus button.primary { font-size: 20px; padding: 16px; background: linear-gradient(180deg, #f5c96a, #c9892c); color: #1d1206; border-color: #ffe2a3; }
-.menus button.primary:hover { box-shadow: 0 0 22px rgba(255, 200, 100, 0.6); background: linear-gradient(180deg, #ffd884, #d99736); }
+@media (hover: hover) { .menus button.primary:hover { box-shadow: 0 0 22px rgba(255, 200, 100, 0.6); background: linear-gradient(180deg, #ffd884, #d99736); } }
 .menus button.ghost { background: transparent; }
 .controls { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; font-size: 17px; }
 .controls kbd { justify-self: end; padding: 4px 8px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--edge); font: 700 14px var(--hud); white-space: nowrap; }
@@ -327,7 +353,7 @@ html, body {
 .menus.pad-nav input.room-code.pad-editing::selection { background: var(--gold); color: #1a1030; }
 
 .pad-hints {
-  position: absolute; right: 26px; bottom: 22px; display: flex; gap: 20px; opacity: 0; transition: opacity 0.2s;
+  position: absolute; right: calc(26px + var(--safe-r)); bottom: calc(22px + var(--safe-b)); display: flex; gap: 20px; opacity: 0; transition: opacity 0.2s;
   font-size: 15px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-dim);
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
 }
@@ -343,7 +369,7 @@ html, body {
 .control-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 36px; }
 .control-cols h3 { margin: 0 0 10px; font-size: 16px; color: var(--ink-dim); }
 .control-cols .controls { gap: 6px 14px; font-size: 16px; }
-.menu-screen.howto, .menu-screen.settings { overflow-y: auto; padding: 24px 0; }
+.menu-screen.howto, .menu-screen.settings { overflow-y: auto; --pt: 24px; --pb: 24px; }
 @container menus (max-width: 760px) {
   .control-cols { grid-template-columns: 1fr; }
 }
@@ -375,7 +401,7 @@ html, body {
 
 /* Main menu: the Ticket balance chip, top right (read only; "--" without a hub session). */
 .ticket-chip {
-  position: absolute; top: clamp(10px, 3cqh, 24px); right: clamp(10px, 3cqw, 32px); display: flex; align-items: baseline; gap: 8px;
+  position: absolute; top: calc(clamp(10px, 3cqh, 24px) + var(--safe-t)); right: calc(clamp(10px, 3cqw, 32px) + var(--safe-r)); display: flex; align-items: baseline; gap: 8px;
   padding: 7px 14px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(14, 10, 28, 0.82);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45); pointer-events: auto; cursor: default;
 }
@@ -426,7 +452,7 @@ html, body {
 .menus button.primary small { color: rgba(29, 18, 6, 0.75); font-size: 13px; letter-spacing: 0.04em; text-transform: none; font-weight: 600; }
 
 /* Title screen: the live Wizard Sproto holding the equipped staff, right of the menu. */
-.title-slot { position: absolute; top: 6cqh; bottom: 3cqh; right: clamp(8px, 5cqw, 96px); width: min(36cqw, 500px); pointer-events: none; }
+.title-slot { position: absolute; top: calc(6cqh + var(--safe-t)); bottom: calc(3cqh + var(--safe-b)); right: calc(clamp(8px, 5cqw, 96px) + var(--safe-r)); width: min(36cqw, 500px); pointer-events: none; }
 @container menus (max-width: 899px) { .title-slot { display: none; } }
 .title-stage {
   --staff-accent: #ffd21f; position: absolute; inset: 0;
@@ -445,7 +471,7 @@ html, body {
 
 /* Toast (god mode on/off), shown over menus and the HUD. */
 .toast {
-  position: absolute; left: 50%; top: 92px; transform: translate(-50%, -8px); z-index: 5; opacity: 0; pointer-events: none;
+  position: absolute; left: 50%; top: calc(92px + var(--safe-t)); transform: translate(-50%, -8px); z-index: 5; opacity: 0; pointer-events: none;
   display: grid; justify-items: center; gap: 3px; padding: 10px 22px; border-radius: 10px;
   background: rgba(14, 10, 28, 0.88); border: 1px solid var(--edge); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
 }
@@ -467,7 +493,7 @@ html, body {
 }
 .menus button.gauntlet-btn b { font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
 .menus button.gauntlet-btn small { margin: 0; font-size: 13px; font-weight: 500; letter-spacing: 0.02em; }
-.menus button.gauntlet-btn:hover { background: linear-gradient(120deg, rgba(90, 44, 130, 0.95), rgba(40, 24, 70, 0.95)); box-shadow: 0 0 22px rgba(255, 200, 100, 0.35); }
+@media (hover: hover) { .menus button.gauntlet-btn:hover { background: linear-gradient(120deg, rgba(90, 44, 130, 0.95), rgba(40, 24, 70, 0.95)); box-shadow: 0 0 22px rgba(255, 200, 100, 0.35); } }
 .menus button.gauntlet-btn.continue { border-color: var(--boss-spell); box-shadow: inset 0 0 0 1px var(--boss-spell), 0 0 22px color-mix(in srgb, var(--boss-spell) 35%, transparent); }
 .menus button.gauntlet-btn.continue b { color: #fff; }
 
@@ -483,7 +509,7 @@ html, body {
 .boss-portrait.small { width: 64px; border-radius: 8px; }
 
 /* Boss intro card. */
-.menu-screen.boss { place-items: center start; padding-left: clamp(16px, 6cqw, 110px); background: linear-gradient(90deg, rgba(7, 5, 16, 0.9) 0%, rgba(7, 5, 16, 0.6) 50%, transparent 80%); }
+.menu-screen.boss { place-items: center start; --pl: clamp(16px, 6cqw, 110px); background: linear-gradient(90deg, rgba(7, 5, 16, 0.9) 0%, rgba(7, 5, 16, 0.6) 50%, transparent 80%); }
 .menu-panel.boss-card { width: min(660px, calc(100cqw - 32px)); gap: 14px; }
 .boss-card-body { display: flex; gap: 24px; align-items: center; }
 .boss-text { display: grid; gap: 4px; min-width: 0; }
@@ -1109,7 +1135,7 @@ html, body {
 /* ------------------------------------------------------------- standard options */
 /* Every menu's top-right bar: Main Menu, Hub, Controller Settings, Full Screen (Menus.sysBar). */
 .sys-bar {
-  position: absolute; top: clamp(8px, 2.4cqh, 20px); right: clamp(8px, 2.4cqw, 28px); z-index: 2;
+  position: absolute; top: calc(clamp(8px, 2.4cqh, 20px) + var(--safe-t)); right: calc(clamp(8px, 2.4cqw, 28px) + var(--safe-r)); z-index: 2;
   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: calc(100cqw - 16px);
 }
 .menus .sys-bar .sys-btn {
@@ -1179,7 +1205,7 @@ html, body {
 }
 @container menus (max-height: 480px) {
   /* The top bar gets its own strip: the centred heading would run under it. */
-  #ui .menu-screen.complete { padding-top: 42px; }
+  #ui .menu-screen.complete { --pt: 42px; }
   #ui .complete .result-title { font-size: 44px; line-height: 1.1; }
 }
 @container menus (max-width: 900px) {
@@ -1193,4 +1219,15 @@ html, body {
   .plate.low .hp-fill, .timer.danger, .slot-ultimate.ready, .stage-pips i.on.evolving, .plate-powers .pw.firing,
   .mana-buff.ending, .life-packs i.live { animation: none; }
   .plate.refill .bar.hp::after { display: none; }
+}
+
+/* Lower graphics levels (render/quality.ts): no blurred glass, which has the browser blur the arena
+   again behind every panel in every frame. The backings are darker instead. */
+:root:is([data-graphics='low'], [data-graphics='medium']) :is(#ui, .crash-panel, .menu-screen, .menu-panel, .plate, .hud-center, .reward-slots, .lesson) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root:is([data-graphics='low'], [data-graphics='medium']) {
+  .plate { background: linear-gradient(180deg, rgba(9, 6, 20, 0.62), rgba(9, 6, 20, 0.46)); }
+  .hud-center, .reward-slots { background: rgba(9, 6, 20, 0.56); }
+  .menu-screen:is(.pause, .exit-confirm, .howto, .settings, .results, .reveal, .exchange, .complete, .controller):not(.spell-screen) { background: rgba(7, 5, 16, 0.84); }
 }

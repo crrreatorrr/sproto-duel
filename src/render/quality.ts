@@ -1,0 +1,184 @@
+import { CONFIG } from '../config';
+
+/** The Graphics choice in Settings: a fixed level, or 'auto' for the one this device should handle. */
+export type GraphicsLevel = 'low' | 'medium' | 'high';
+export type GraphicsSetting = 'auto' | GraphicsLevel;
+export const GRAPHICS_SETTINGS: readonly GraphicsSetting[] = ['auto', 'low', 'medium', 'high'];
+export const GRAPHICS_LABEL: Record<GraphicsLevel, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+
+/** What a level lets the renderer do. The Bloom and Shadows switches can turn their part off, never on. */
+export interface QualitySpec {
+  /** Cap on the drawing buffer's pixels per CSS pixel. */
+  maxPixelRatio: number;
+  /** Cap on the drawing buffer's pixels: a big window on a weak GPU draws fewer per CSS pixel. */
+  maxPixels: number;
+  bloom: boolean;
+  /** The bloom buffers' size: the view's divided by this (one view, and each split-screen half). */
+  bloomDivisor: number;
+  splitBloomDivisor: number;
+  shadows: boolean;
+  shadowMapSize: number;
+  splitShadowMapSize: number;
+  /** Blurred glass behind the HUD plates and menus: the browser blurs the canvas again every frame. */
+  glass: boolean;
+}
+
+/** `high` is the game's own look, straight from CONFIG: no pixel cap, half-size bloom, full shadows. */
+export const QUALITY: Record<GraphicsLevel, QualitySpec> = {
+  high: {
+    maxPixelRatio: CONFIG.render.maxPixelRatio, maxPixels: Infinity,
+    bloom: true, bloomDivisor: 2, splitBloomDivisor: CONFIG.versus.bloomResDivisor,
+    shadows: true, shadowMapSize: CONFIG.render.shadowMapSize, splitShadowMapSize: CONFIG.versus.shadowMapSize,
+    glass: true,
+  },
+  medium: {
+    maxPixelRatio: 1.25, maxPixels: 1920 * 1080,
+    bloom: true, bloomDivisor: 4, splitBloomDivisor: 4,
+    shadows: true, shadowMapSize: 1024, splitShadowMapSize: 1024,
+    glass: false,
+  },
+  low: {
+    maxPixelRatio: 1, maxPixels: 1280 * 720,
+    bloom: false, bloomDivisor: 4, splitBloomDivisor: 4,
+    shadows: false, shadowMapSize: 1024, splitShadowMapSize: 1024,
+    glass: false,
+  },
+};
+
+/** Pixels per CSS pixel for a `w` x `h` window on a screen with `dpr`. */
+export function pixelRatioFor(spec: QualitySpec, dpr: number, w: number, h: number): number {
+  const ratio = Math.min(dpr, spec.maxPixelRatio);
+  const fit = Math.sqrt(spec.maxPixels / Math.max(1, w * h));
+  // Never under half: past that, names and spells stop being readable.
+  return fit < ratio ? Math.max(Math.min(0.5, ratio), fit) : ratio;
+}
+
+/** What the Auto rule knows about the device. */
+export interface DeviceFacts {
+  /** The main pointer is a finger. */
+  coarse: boolean;
+  /** Some pointer is precise (mouse, trackpad, stylus). */
+  fine: boolean;
+  /** The screen takes touches at all. */
+  touch: boolean;
+  /** The screen's shorter side in CSS pixels, whichever way it is held. */
+  shortSide: number;
+  /** navigator.deviceMemory (GB, at most 8): Chrome only. */
+  memory?: number;
+  /** navigator.hardwareConcurrency. Safari rounds it down, so it never counts without `memory`. */
+  cores?: number;
+}
+
+/** A phone's screen is under this wide (CSS pixels), even with a stylus or a mouse attached. */
+const PHONE_SHORT_SIDE = 600;
+
+/**
+ * Auto's level: high on a computer, medium on a phone or tablet, low on one that is clearly weak.
+ * iPhones report neither memory nor GPU: they get medium, unless the screen is the size of the
+ * oldest ones that still run the game.
+ */
+export function autoLevel(d: DeviceFacts): GraphicsLevel {
+  const handheld = (d.coarse && !d.fine) || (d.touch && d.shortSide < PHONE_SHORT_SIDE);
+  if (!handheld) return 'high';
+  if (d.shortSide <= 320) return 'low';
+  if (d.memory !== undefined && (d.memory <= 2 || (d.memory <= 4 && (d.cores ?? 8) <= 4))) return 'low';
+  return 'medium';
+}
+
+/** Read the facts from this browser. */
+export function deviceFacts(): DeviceFacts {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const match = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches;
+  const s = typeof screen === 'undefined' ? null : screen;
+  return {
+    coarse: match('(pointer: coarse)'),
+    fine: match('(any-pointer: fine)'),
+    touch: (nav.maxTouchPoints ?? 0) > 0,
+    shortSide: s ? Math.min(s.width, s.height) : Infinity,
+    memory: nav.deviceMemory,
+    cores: nav.hardwareConcurrency,
+  };
+}
+
+/** One level down, or null at the bottom. */
+export function lowerLevel(level: GraphicsLevel): GraphicsLevel | null {
+  return level === 'high' ? 'medium' : level === 'medium' ? 'low' : null;
+}
+
+/** When a fight counts as too slow. */
+export const SLOW = {
+  /** Fight time measured before deciding (s). */
+  window: 6,
+  /** Skipped first: a fight's opening, or coming back from a pause, hitches while things load (s). */
+  settle: 2,
+  /** Average frames per second under this are too slow. Clearly under 40, so a steady 40 is left alone. */
+  fps: 37,
+  /** The most one frame counts for (s): a single long hitch never decides. */
+  longestFrame: 0.06,
+};
+
+/**
+ * Watches the frame times of a fight and says when it runs too slowly. Pure: the caller decides what
+ * a fight is and what to do about it.
+ */
+export class SlowWatch {
+  private settled = 0;
+  private time = 0;
+  private frames = 0;
+
+  /** Not fighting now (a menu, a pause, loading): what was measured no longer counts. */
+  reset(): void {
+    this.settled = this.time = this.frames = 0;
+  }
+
+  /** One fight frame of `dt` seconds. True when the fight has been too slow; then it starts over. */
+  frame(dt: number): boolean {
+    if (this.settled < SLOW.settle) {
+      this.settled += dt;
+      return false;
+    }
+    this.time += Math.min(dt, SLOW.longestFrame);
+    this.frames++;
+    if (this.time < SLOW.window) return false;
+    const slow = this.frames / this.time < SLOW.fps;
+    this.time = this.frames = 0;
+    if (slow) this.settled = 0;
+    return slow;
+  }
+}
+
+/**
+ * Scripted browsers (QA, screenshots) draw in software at a few frames a second: they keep the level
+ * they started with, so runs compare. `?autoquality` turns the watcher on there too.
+ */
+export function mayStepDown(nav: { webdriver?: boolean; userAgent?: string }, search: string): boolean {
+  if (new URLSearchParams(search).has('autoquality')) return true;
+  return !nav.webdriver && !/Headless/i.test(nav.userAgent ?? '');
+}
+
+/**
+ * The level Auto stands for on this visit, shared by the renderer (which steps it down) and the
+ * Settings menu (which names it). It only goes down, and starts over with the next visit.
+ */
+export const autoGraphics = {
+  picked: null as GraphicsLevel | null,
+  get level(): GraphicsLevel {
+    return (this.picked ??= autoLevel(deviceFacts()));
+  },
+  /** One level down. False at the bottom. */
+  stepDown(): boolean {
+    const next = lowerLevel(this.level);
+    if (!next) return false;
+    this.picked = next;
+    return true;
+  },
+};
+
+export function resolveLevel(setting: GraphicsSetting): GraphicsLevel {
+  return setting === 'auto' ? autoGraphics.level : setting;
+}
+
+/** The setting's name in the menu: "Auto (Medium)", "High". */
+export function graphicsLabel(setting: GraphicsSetting): string {
+  return setting === 'auto' ? `Auto (${GRAPHICS_LABEL[autoGraphics.level]})` : GRAPHICS_LABEL[setting];
+}

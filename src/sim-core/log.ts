@@ -64,31 +64,53 @@ export function toBase64(bytes: number[]): string {
   return out;
 }
 
+/** The 6 bits of each ASCII character code, -1 for the ones base64 doesn't use. */
+const B64_BITS: number[] = [];
+for (let i = 0; i < 128; i++) B64_BITS.push(B64.indexOf(String.fromCharCode(i)));
+
+/** Decodes base64 a piece at a time, so a replay can spread a long stream over several calls. */
+export class Base64Decoder {
+  readonly out: number[] = [];
+  /** Malformed: `out` is not to be used. */
+  bad: boolean;
+  private at = 0;
+
+  constructor(private readonly s: string) {
+    this.bad = typeof s !== 'string' || s.length % 4 !== 0;
+  }
+
+  get done(): boolean {
+    return this.bad || this.at >= this.s.length;
+  }
+
+  /** Decode up to `quads` groups of 4 characters; returns how many it did. */
+  decode(quads: number): number {
+    if (this.done) return 0;
+    const s = this.s, out = this.out, from = this.at;
+    const end = Math.min(s.length, from + quads * 4);
+    let i = from;
+    for (; i < end; i += 4) {
+      const a = B64_BITS[s.charCodeAt(i)], b = B64_BITS[s.charCodeAt(i + 1)], c = B64_BITS[s.charCodeAt(i + 2)], d = B64_BITS[s.charCodeAt(i + 3)];
+      if (a >= 0 && b >= 0 && c >= 0 && d >= 0) out.push((a << 2) | (b >> 4), ((b & 15) << 4) | (c >> 2), ((c & 3) << 6) | d);
+      else if (a >= 0 && b >= 0 && i + 4 === s.length && s.charAt(i + 3) === '=' && (c >= 0 || s.charAt(i + 2) === '=')) {
+        // The end, padded: `xx==` is one byte, `xxx=` two.
+        out.push((a << 2) | (b >> 4));
+        if (c >= 0) out.push(((b & 15) << 4) | (c >> 2));
+      } else {
+        this.bad = true;
+        break;
+      }
+    }
+    this.at = i;
+    return (i - from) / 4;
+  }
+}
+
 /** Decode base64; null when malformed. */
 export function fromBase64(s: string): number[] | null {
-  if (typeof s !== 'string' || s.length % 4 !== 0) return null;
-  const out: number[] = [];
-  for (let i = 0; i < s.length; i += 4) {
-    let n = 0, pad = 0;
-    for (let k = 0; k < 4; k++) {
-      const ch = s.charAt(i + k);
-      let v: number;
-      if (ch === '=') {
-        if (i + 4 !== s.length || k < 2) return null;
-        pad++;
-        v = 0;
-      } else {
-        if (pad) return null;
-        v = B64.indexOf(ch);
-        if (v < 0) return null;
-      }
-      n = (n << 6) | v;
-    }
-    out.push((n >> 16) & 255);
-    if (pad < 2) out.push((n >> 8) & 255);
-    if (pad < 1) out.push(n & 255);
-  }
-  return out;
+  const d = new Base64Decoder(s);
+  while (!d.done) d.decode(s.length);
+  return d.bad ? null : d.out;
 }
 
 // ------------------------------------------------------------------ field models

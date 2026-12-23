@@ -1,0 +1,24 @@
+/* Menus on a phone or tablet (a finger is the main pointer): thumb-sized targets, no text under 12 px,
+   and the main button in view. Computers never match, so their menus stay as they are.
+   `.menus.menus` outranks the size rules in styles.css and spellMenu.css. */
+@media (pointer: coarse) {
+  #ui .menus.menus button { min-height: 44px; touch-action: manipulation; }
+  .notice-button { min-height: 44px; }
+  .crash-panel summary { padding: 10px 0; }
+
+  /* Sliders: a thumb a finger can hold. The row still scrolls the list when dragged up or down. */
+  #ui .menus.menus .rune-slider input { height: 40px; touch-action: pan-y; }
+  #ui .menus.menus .rune-slider input::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; }
+  #ui .menus.menus .rune-slider input::-moz-range-thumb { width: 22px; height: 22px; }
+
+  /* Smaller text fields make iOS zoom the whole page in when they open. */
+  #ui .menus.menus .room-code { min-height: 44px; font-size: 18px; }
+
+  #ui .menus.menus .sys-btn { min-width: 44px; align-items: center; }
+  #ui .menus.menus :is(.sys-btn small, .fight-facts dt, .boss-stages small) { font-size: 12px; }
+  .click-resume { font-size: clamp(24px, 6cqw, 36px); text-align: center; }
+
+  /* A phone has no keys: the bindings screen keeps the controller column. */
+  .pad-only .bind-row { grid-template-columns: minmax(0, 1fr) minmax(104px, auto); }
+  .pad-only .bind-row > :is(:nth-child(2), :nth-child(3)) { display: none; }
+}

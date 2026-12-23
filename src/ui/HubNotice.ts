@@ -26,7 +26,7 @@ export function showHubNotice(
   const box = doc.createElement('div');
   box.className = 'hub-notice';
   box.setAttribute('role', 'status');
-  box.style.cssText = 'position:fixed;right:12px;top:96px;z-index:60;max-width:min(320px,calc(100vw - 24px));padding:12px 14px;'
+  box.style.cssText = 'position:fixed;right:calc(12px + var(--safe-r, 0px));top:calc(96px + var(--safe-t, 0px));z-index:60;max-width:min(320px,calc(100vw - 24px));padding:12px 14px;'
     + 'border-radius:10px;border:1px solid #5b4b8a;background:rgba(21,18,37,.94);color:#f2eefc;font:14px/1.4 system-ui,sans-serif';
   const text = doc.createElement('p');
   text.style.cssText = 'margin:0 0 10px';
@@ -34,6 +34,7 @@ export function showHubNotice(
   const button = (label: string, onClick: () => void) => {
     const b = doc.createElement('button');
     b.type = 'button';
+    b.className = 'notice-button';
     b.textContent = label;
     b.style.cssText = 'margin-right:8px;padding:5px 12px;border-radius:7px;border:1px solid #8f6bff;background:none;color:inherit;font:inherit;cursor:pointer';
     b.addEventListener('click', onClick);

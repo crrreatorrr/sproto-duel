@@ -4,7 +4,10 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  padding: clamp(14px, 5cqh, 48px) 5cqw clamp(12px, 4cqh, 38px);
+  --pt: clamp(14px, 5cqh, 48px);
+  --pr: 5cqw;
+  --pb: clamp(12px, 4cqh, 38px);
+  --pl: 5cqw;
   gap: 12px;
   background:
     linear-gradient(90deg, #100e219e, #100d1e22 46%, transparent 72%),
@@ -324,8 +327,8 @@
 }
 .sheet-brand {
   position: absolute;
-  right: 5cqw;
-  top: 5cqh;
+  right: calc(5cqw + var(--safe-r));
+  top: calc(5cqh + var(--safe-t));
   color: #f2e6ff;
 }
 .sheet-brand .duel-brand {
@@ -496,13 +499,47 @@
 .rune-note {
   font-size: 20px;
 }
+/* The Graphics choice: one row of picks, the chosen one lit. */
+#ui .rune-sheet .graphics-setting {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.rune-pick {
+  display: flex;
+  gap: 6px;
+}
+#ui .rune-pick button {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid #76678b;
+  border-radius: 4px;
+  background: #19142480;
+  color: var(--ink-dim);
+  font-size: clamp(15px, 1.35cqw, 19px);
+  white-space: nowrap;
+}
+#ui .rune-pick button.on {
+  border-color: var(--gold);
+  background: #ffdc9326;
+  color: var(--gold);
+}
+.rune-sheet .setting.unavailable > span {
+  opacity: 0.6;
+}
+.rune-sheet h3.rune-context {
+  margin: 14px 0 2px;
+}
+.rune-sheet h3.rune-context:first-child {
+  margin-top: 4px;
+}
 .menu-screen.loadout,
 .menu-screen.more {
   background: #161122e8;
 }
 .menu-screen.loadout {
   place-items: center start;
-  padding-left: 5cqw;
+  --pl: 5cqw;
 }
 .loadout-panel {
   max-height: 75cqh;
@@ -516,7 +553,10 @@
 }
 @container menus (max-width:700px) {
   #ui .menu-screen.spell-screen {
-    padding: 14px 3cqw;
+    --pt: 14px;
+    --pr: 3cqw;
+    --pb: 14px;
+    --pl: 3cqw;
     gap: 8px;
   }
   .spell-head {
@@ -565,7 +605,10 @@
 }
 @container menus (max-height:480px) {
   #ui .menu-screen.spell-screen {
-    padding: 8px 3cqw;
+    --pt: 8px;
+    --pr: 3cqw;
+    --pb: 8px;
+    --pl: 3cqw;
     gap: 4px;
   }
   .duel-brand {
@@ -619,12 +662,12 @@
     column-gap: 14px;
   }
 }
+.menus.touch .spell-hints {
+  display: none;
+}
 @media (pointer: coarse) {
   .spell-hints {
     display: none;
-  }
-  #ui .spell-screen button {
-    touch-action: manipulation;
   }
   .spell-modes {
     padding-bottom: 16px;

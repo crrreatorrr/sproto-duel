@@ -2,7 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Edge to edge (styles.css keeps clear of the notch), no zoom, and a keyboard that covers the page instead of squeezing it. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-visual" />
+    <meta name="theme-color" content="#07060f" />
     <!--
       Boot guard (QA DUEL-016). main.ts installs the real crash guard, but only once the entry chunk
       and its static imports (the `three` vendor chunk) have loaded: if one fails, that code never
@@ -25,7 +27,7 @@
           box.setAttribute('role', 'alertdialog');
           box.setAttribute('aria-labelledby', 'boot-fail-title');
           box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;'
-            + 'max-width:min(420px,90vw);padding:24px 28px;border-radius:12px;background:#151225;color:#f2eefc;'
+            + 'width:max-content;max-width:min(420px,90vw);max-height:92vh;overflow:auto;touch-action:pan-y;padding:24px 28px;border-radius:12px;background:#151225;color:#f2eefc;'
             + 'border:1px solid #5b4b8a;box-shadow:0 12px 40px rgba(0,0,0,.6);font:16px/1.45 system-ui,sans-serif;text-align:center';
           var title = document.createElement('h2');
           title.id = 'boot-fail-title';
@@ -39,7 +41,7 @@
           var button = document.createElement('button');
           button.type = 'button';
           button.textContent = 'Reload';
-          button.style.cssText = 'padding:8px 22px;border-radius:8px;border:0;background:#8f6bff;color:#fff;font:inherit;font-weight:700;cursor:pointer';
+          button.style.cssText = 'min-height:44px;padding:8px 22px;border-radius:8px;border:0;background:#8f6bff;color:#fff;font:inherit;font-weight:700;cursor:pointer';
           button.onclick = function () { location.reload(); };
           box.appendChild(title);
           box.appendChild(note);
@@ -69,6 +71,22 @@
             }
           },
         };
+      })();
+    </script>
+    <!--
+      Phones: Safari pinch-zooms whatever the viewport says, and a long press opens a menu in the
+      middle of a fight. Text fields keep theirs (paste).
+    -->
+    <script>
+      (function () {
+        ['gesturestart', 'gesturechange'].forEach(function (name) {
+          document.addEventListener(name, function (e) { e.preventDefault(); }, { passive: false });
+        });
+        document.addEventListener('contextmenu', function (e) {
+          var t = (e.composedPath && e.composedPath()[0]) || e.target;
+          var field = t && t.closest && t.closest('input, textarea');
+          if (e.pointerType === 'touch' && !field) e.preventDefault();
+        });
       })();
     </script>
     <title>Sproto Duel</title>

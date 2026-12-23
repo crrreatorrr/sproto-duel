@@ -1,0 +1,129 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { CONFIG } from '../config';
+import {
+  QUALITY, SLOW, SlowWatch, autoGraphics, autoLevel, graphicsLabel, lowerLevel, mayStepDown, pixelRatioFor, resolveLevel,
+  type DeviceFacts,
+} from './quality';
+
+const DESKTOP: DeviceFacts = { coarse: false, fine: true, touch: false, shortSide: 1080, memory: 8, cores: 10 };
+const PHONE: DeviceFacts = { coarse: true, fine: false, touch: true, shortSide: 390 };
+
+describe('graphics levels', () => {
+  it('High is the look the game always had, straight from CONFIG', () => {
+    expect(QUALITY.high).toMatchObject({
+      maxPixelRatio: CONFIG.render.maxPixelRatio, bloom: true, bloomDivisor: 2, splitBloomDivisor: CONFIG.versus.bloomResDivisor,
+      shadows: true, shadowMapSize: CONFIG.render.shadowMapSize, splitShadowMapSize: CONFIG.versus.shadowMapSize, glass: true,
+    });
+    for (const [dpr, w, h] of [[1, 1920, 1080], [2, 1728, 1117], [2, 3840, 2160]]) {
+      expect(pixelRatioFor(QUALITY.high, dpr, w, h)).toBe(Math.min(dpr, CONFIG.render.maxPixelRatio));
+    }
+  });
+
+  it('each level down draws no more of anything', () => {
+    for (const [a, b] of [[QUALITY.high, QUALITY.medium], [QUALITY.medium, QUALITY.low]]) {
+      expect(b.maxPixelRatio).toBeLessThan(a.maxPixelRatio);
+      expect(b.maxPixels).toBeLessThan(a.maxPixels);
+      expect(Number(b.bloom)).toBeLessThanOrEqual(Number(a.bloom));
+      expect(Number(b.shadows)).toBeLessThanOrEqual(Number(a.shadows));
+      expect(b.shadowMapSize).toBeLessThanOrEqual(a.shadowMapSize);
+      expect(b.splitShadowMapSize).toBeLessThanOrEqual(a.splitShadowMapSize);
+    }
+  });
+
+  it('a big window keeps to the pixel budget, a phone gets its full ratio', () => {
+    const r = pixelRatioFor(QUALITY.low, 1, 2560, 1440);
+    expect(2560 * 1440 * r * r).toBeCloseTo(QUALITY.low.maxPixels, -2);
+    expect(pixelRatioFor(QUALITY.medium, 3, 844, 390)).toBe(QUALITY.medium.maxPixelRatio);
+    expect(pixelRatioFor(QUALITY.low, 1, 7680, 4320)).toBe(0.5);
+  });
+});
+
+describe('Auto', () => {
+  it('a computer gets High, whatever it reports and whether or not its screen takes touches', () => {
+    expect(autoLevel(DESKTOP)).toBe('high');
+    expect(autoLevel({ ...DESKTOP, memory: 2, cores: 2 })).toBe('high');
+    expect(autoLevel({ ...DESKTOP, touch: true, shortSide: 800 })).toBe('high');
+    expect(autoLevel({ coarse: false, fine: false, touch: false, shortSide: Infinity })).toBe('high');
+  });
+
+  it('phones and tablets get Medium, also when they report nothing (iPhone) or have a stylus', () => {
+    expect(autoLevel(PHONE)).toBe('medium');
+    expect(autoLevel({ ...PHONE, cores: 2 })).toBe('medium');
+    expect(autoLevel({ ...PHONE, shortSide: 820 })).toBe('medium');
+    expect(autoLevel({ ...PHONE, fine: true })).toBe('medium');
+    expect(autoLevel({ ...PHONE, memory: 8, cores: 8 })).toBe('medium');
+  });
+
+  it('a clearly weak one gets Low', () => {
+    expect(autoLevel({ ...PHONE, memory: 2, cores: 8 })).toBe('low');
+    expect(autoLevel({ ...PHONE, memory: 4, cores: 4 })).toBe('low');
+    expect(autoLevel({ ...PHONE, memory: 4, cores: 8 })).toBe('medium');
+    expect(autoLevel({ ...PHONE, shortSide: 320 })).toBe('low');
+  });
+});
+
+describe('SlowWatch', () => {
+  /** Feed `seconds` of fight at `fps`; how many times it said "too slow". */
+  const run = (w: SlowWatch, seconds: number, fps: number) => {
+    let n = 0;
+    for (let i = 0; i < Math.round(seconds * fps); i++) if (w.frame(1 / fps)) n++;
+    return n;
+  };
+  const enough = SLOW.settle + SLOW.window + 1;
+
+  it('says so after several slow seconds, not before', () => {
+    expect(run(new SlowWatch(), SLOW.settle + SLOW.window - 1, 25)).toBe(0);
+    expect(run(new SlowWatch(), enough, 25)).toBe(1);
+  });
+
+  it('leaves 40, 60 and 120 frames a second alone', () => {
+    for (const fps of [40, 60, 120]) expect(run(new SlowWatch(), 60, fps)).toBe(0);
+  });
+
+  it('a few hitches do not count', () => {
+    const w = new SlowWatch();
+    let slow = 0;
+    for (let s = 0; s < 30; s++) {
+      slow += run(w, 1, 60);
+      if (s % 3 === 0 && w.frame(0.8)) slow++;
+    }
+    expect(slow).toBe(0);
+  });
+
+  it('a pause starts it over', () => {
+    const w = new SlowWatch();
+    for (let i = 0; i < 5; i++) {
+      expect(run(w, SLOW.settle + SLOW.window - 1, 25)).toBe(0);
+      w.reset();
+    }
+  });
+
+  it('measures afresh after each step down', () => {
+    expect(run(new SlowWatch(), 2 * (SLOW.settle + SLOW.window) - 2, 25)).toBe(1);
+    expect(run(new SlowWatch(), 2 * enough, 25)).toBe(2);
+  });
+});
+
+describe('Auto for this visit', () => {
+  afterEach(() => { autoGraphics.picked = null; });
+
+  it('steps down to Low and stays there; the menu names the level', () => {
+    autoGraphics.picked = 'high';
+    expect(graphicsLabel('auto')).toBe('Auto (High)');
+    expect(autoGraphics.stepDown()).toBe(true);
+    expect(graphicsLabel('auto')).toBe('Auto (Medium)');
+    expect(autoGraphics.stepDown()).toBe(true);
+    expect(autoGraphics.stepDown()).toBe(false);
+    expect(resolveLevel('auto')).toBe('low');
+    expect(resolveLevel('high')).toBe('high');
+    expect(graphicsLabel('high')).toBe('High');
+    expect(lowerLevel('low')).toBeNull();
+  });
+
+  it('scripted browsers keep their level unless asked', () => {
+    expect(mayStepDown({ userAgent: 'Mozilla/5.0 Safari' }, '')).toBe(true);
+    expect(mayStepDown({ webdriver: true }, '?qa')).toBe(false);
+    expect(mayStepDown({ userAgent: 'HeadlessChrome/140' }, '')).toBe(false);
+    expect(mayStepDown({ webdriver: true }, '?autoquality')).toBe(true);
+  });
+});

@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CONFIG } from '../config';
+import { QUALITY, SlowWatch, autoGraphics, mayStepDown, pixelRatioFor, resolveLevel, type GraphicsLevel, type GraphicsSetting, type QualitySpec } from './quality';
 
 /** One on-screen view: its camera and its share of the canvas (fractions, origin bottom-left). */
 export interface View {
@@ -12,6 +13,16 @@ export interface View {
 }
 
 const FULL = { x: 0, y: 0, w: 1, h: 1 };
+
+/** The Display settings: the graphics level, and the Bloom and Shadows switches (each only turns its part off). */
+export interface QualityOptions {
+  graphics: GraphicsSetting;
+  bloom: boolean;
+  shadows: boolean;
+}
+
+/** After a rotation the size is read again at these moments (ms): iOS reports the old one for a while. */
+const ROTATE_CHECKS = [60, 200, 500, 1000];
 
 export class Renderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -27,9 +38,17 @@ export class Renderer {
   private camera2: THREE.PerspectiveCamera | null = null;
   private composer2: EffectComposer | null = null;
   private bloom2: UnrealBloomPass | null = null;
-  /** The settings' shadow choice, and the map size it uses outside split-screen. */
+  /** What the settings ask for, the level that gives (`spec`), and what is on after the switches. */
+  private options: QualityOptions = { graphics: 'high', bloom: CONFIG.render.bloom, shadows: CONFIG.render.shadows };
+  private spec: QualitySpec = QUALITY.high;
   private shadowSize: number = CONFIG.render.shadowMapSize;
   private bloomOn = true;
+  /** Auto stepped down mid-fight to a level without shadows: they go once the fight is not running. */
+  private shadowsLater = false;
+  private readonly slow = new SlowWatch();
+  private readonly watching = mayStepDown(navigator, window.location.search);
+  /** What the canvas and the buffers were last sized for: an event that changes nothing costs nothing. */
+  private sizedFor = '';
   /** Pixel height factor used by point-sprite shaders for size attenuation. */
   pointScale = 1;
   /** Extra bloom on top of CONFIG.render.bloomStrength (a boss transformation; negative turns it down). */
@@ -64,8 +83,23 @@ export class Renderer {
     this.composer.addPass(new OutputPass());
     this.views = [{ camera: this.camera, rect: { ...FULL } }];
 
-    window.addEventListener('resize', () => this.resize());
     this.resize();
+    this.followWindow(container);
+  }
+
+  /**
+   * Keep the canvas the size of the window. A phone changes it in more ways than `resize` tells:
+   * rotation (old numbers at first), the address bar sliding away, the on-screen keyboard. The
+   * container fills the screen, so its own size change is the last word.
+   */
+  private followWindow(container: HTMLElement): void {
+    const resize = () => this.resize();
+    window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', () => {
+      for (const ms of ROTATE_CHECKS) setTimeout(resize, ms);
+    });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(container);
   }
 
   get canvas(): HTMLCanvasElement {
@@ -83,12 +117,11 @@ export class Renderer {
 
   /**
    * One full-screen view, or two vertical halves (P1 left, P2 right) for Local Versus. Split mode
-   * builds a second composer (bloom at CONFIG.versus strength and resolution), widens both fields
-   * of view and drops the shadow map to CONFIG.versus.shadowMapSize; one view puts it all back.
+   * builds a second composer (bloom at CONFIG.versus strength and the level's split resolution),
+   * widens both fields of view and takes the level's split shadow map; one view puts it all back.
    */
   setViews(count: 1 | 2): void {
     if (count === this.views.length) return;
-    const V = CONFIG.versus;
     if (count === 2) {
       const cam2 = this.secondCamera;
       if (!this.composer2) {
@@ -100,20 +133,27 @@ export class Renderer {
         this.composer2 = c;
       }
       this.views.splice(0, this.views.length, { camera: this.camera, rect: { x: 0, y: 0, w: 0.5, h: 1 } }, { camera: cam2, rect: { x: 0.5, y: 0, w: 0.5, h: 1 } });
-      this.setShadowMapSize(V.shadowMapSize);
     } else {
       this.views.splice(0, this.views.length, { camera: this.camera, rect: { ...FULL } });
-      this.setShadowMapSize(this.shadowSize);
     }
+    this.fitShadowMap();
     this.resize();
   }
 
-  /** Shadow map resolution of every shadow-casting light (the map is rebuilt on the next frame). */
-  private setShadowMapSize(size: number): void {
+  /** The shadow map at the level's size for the current views (rebuilt on the next frame). */
+  private fitShadowMap(): void {
+    const size = this.split ? this.spec.splitShadowMapSize : this.spec.shadowMapSize;
+    if (size === this.shadowSize) return;
+    this.shadowSize = size;
+    this.dropShadowMaps((l) => l.shadow.mapSize.set(size, size));
+  }
+
+  /** Free every light's shadow map: three.js builds a new one when it next draws shadows. */
+  private dropShadowMaps(each?: (l: THREE.DirectionalLight) => void): void {
     this.scene.traverse((o) => {
       const l = o as THREE.DirectionalLight;
-      if (!l.isLight || !l.shadow || l.shadow.mapSize.x === size) return;
-      l.shadow.mapSize.set(size, size);
+      if (!l.isLight || !l.shadow) return;
+      each?.(l);
       l.shadow.map?.dispose();
       l.shadow.map = null;
     });
@@ -123,25 +163,69 @@ export class Renderer {
     return this.views.length > 1;
   }
 
-  setQuality(opts: { bloom: boolean; shadows: boolean }): void {
-    this.bloom.enabled = opts.bloom;
-    this.bloomOn = opts.bloom;
-    if (this.bloom2) this.bloom2.enabled = opts.bloom;
-    if (this.renderer.shadowMap.enabled !== opts.shadows) {
-      this.renderer.shadowMap.enabled = opts.shadows;
-      this.scene.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-        if (m) m.needsUpdate = true;
-      });
+  /** The graphics level being drawn ('auto' resolved to the one it stands for now). */
+  get level(): GraphicsLevel {
+    return resolveLevel(this.options.graphics);
+  }
+
+  setQuality(opts: QualityOptions): void {
+    this.options = { ...opts };
+    this.applyQuality(true);
+  }
+
+  /**
+   * Draw at the current level. Turning shadows on or off compiles every lit material again, a long
+   * stall on a phone: `shadowsNow` false leaves them as they are until the fight is not running.
+   */
+  private applyQuality(shadowsNow: boolean): void {
+    this.spec = QUALITY[this.level];
+    this.bloomOn = this.options.bloom && this.spec.bloom;
+    this.bloom.enabled = this.bloomOn;
+    if (this.bloom2) this.bloom2.enabled = this.bloomOn;
+    // The stylesheets drop the blurred glass on the lower levels.
+    document.documentElement.dataset.graphics = this.level;
+    this.shadowsLater = !shadowsNow;
+    if (shadowsNow) this.setShadows(this.options.shadows && this.spec.shadows);
+    this.fitShadowMap();
+    this.resize();
+  }
+
+  private setShadows(on: boolean): void {
+    if (this.renderer.shadowMap.enabled === on) return;
+    this.renderer.shadowMap.enabled = on;
+    if (!on) this.dropShadowMaps();
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
+    });
+  }
+
+  /**
+   * On Auto, a fight that keeps running too slowly drops one level, for the rest of the visit
+   * (render/quality.ts). App calls this once per rendered frame with the real frame time;
+   * `fighting` is false in menus, pauses, cinematics and QA.
+   */
+  watchFrameRate(realDt: number, fighting: boolean): void {
+    if (!fighting) {
+      this.slow.reset();
+      if (this.shadowsLater) this.applyQuality(true);
+      return;
     }
+    if (!this.watching || this.options.graphics !== 'auto' || this.level === 'low') return;
+    if (this.slow.frame(realDt) && autoGraphics.stepDown()) this.applyQuality(false);
   }
 
   resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    // A page in the background can report no size at all: keep the last one.
+    if (!(w > 0 && h > 0)) return;
     // Browser zoom and a move to another screen change devicePixelRatio: follow it (capped), or the
     // game stays at the boot-time resolution (blurry after zooming in).
-    const want = Math.min(window.devicePixelRatio, CONFIG.render.maxPixelRatio);
+    const want = pixelRatioFor(this.spec, window.devicePixelRatio, w, h);
+    const key = `${w}x${h}@${want} ${this.views.length} ${this.level} ${this.bloomOn}`;
+    if (key === this.sizedFor) return;
+    this.sizedFor = key;
     if (want !== this.renderer.getPixelRatio()) {
       this.renderer.setPixelRatio(want);
       this.composer.setPixelRatio(want);
@@ -149,12 +233,17 @@ export class Renderer {
     }
     this.renderer.setSize(w, h);
     const pr = this.renderer.getPixelRatio();
+    // Resizing a buffer frees the old one, and a new one is only made once it is drawn to: 1 pixel
+    // for what is not drawn now gives its memory back.
+    const sizeBloom = (bloom: UnrealBloomPass, vw: number, divisor: number) => {
+      const size = (n: number) => (this.bloomOn ? Math.max(1, Math.round((n * pr) / divisor)) : 1);
+      bloom.setSize(size(vw), size(h));
+    };
     if (this.split) {
-      const V = CONFIG.versus;
       const vw = Math.round(w / 2);
       for (const [c, b] of [[this.composer, this.bloom], [this.composer2!, this.bloom2!]] as const) {
         c.setSize(vw, h);
-        b.setSize(Math.max(1, Math.round((vw * pr) / V.bloomResDivisor)), Math.max(1, Math.round((h * pr) / V.bloomResDivisor)));
+        sizeBloom(b, vw, this.spec.splitBloomDivisor);
       }
       for (const v of this.views) {
         v.camera.aspect = vw / h;
@@ -162,8 +251,9 @@ export class Renderer {
       }
     } else {
       this.composer.setSize(w, h);
-      // Bloom at half resolution: most of the glow, a fraction of the cost.
-      this.bloom.setSize(Math.round((w * pr) / 2), Math.round((h * pr) / 2));
+      // Bloom at half resolution or less: most of the glow, a fraction of the cost.
+      sizeBloom(this.bloom, w, this.spec.bloomDivisor);
+      this.composer2?.setSize(1, 1);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }

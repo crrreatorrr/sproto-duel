@@ -6,6 +6,8 @@ import type { IntentSource } from '../input/IntentSource';
 import { clamp, wrapAngle } from '../core/math';
 import { GROUP, type Physics } from '../physics/Physics';
 import type { CameraRig } from '../camera/CameraRig';
+import type { TouchAction } from '../input/touch/TouchState';
+import { TOUCH } from '../input/touch/touchConfig';
 import { REWARD_SPELLS } from '../spells/rewardCatalog';
 import type { Wizard } from '../wizard/Wizard';
 
@@ -17,27 +19,42 @@ const AIM_RANGE = 90;
 /** Another enemy must be this much nearer the crosshair (degrees) to take over as the assist target. */
 const TARGET_HYSTERESIS_DEG = 3;
 
+/** How much a device helps the aim (the mouse gets none of it but the narrow cone). */
+interface AssistProfile {
+  coneDegrees: number;
+  magnetismDegrees: number;
+  magnetismRate: number;
+  pitchScale: number;
+  friction: number;
+}
+
+/** Touch options from the Settings screen. */
+export interface TouchLookSettings {
+  /** Multiplier on TOUCH.look. */
+  touchSensitivity: number;
+}
+
 /** Controller options from the Settings screen. */
 export interface PadSettings {
   /** Multiplier on CONFIG.gamepad.sensitivity. */
   padSensitivity: number;
   padInvertY: boolean;
-  /** Multiplier on CONFIG.gamepad.aimAssist (0 = off). */
+  /** Multiplier on CONFIG.gamepad.aimAssist and on touch's own (0 = off). */
   aimAssist: number;
   rumble: boolean;
 }
 
 /** The devices one local human plays with (see DeviceBinding; Local Versus gives P2 its own pad). */
 export interface LocalDevices {
-  /** Reads keyboard + mouse (false: P2 in Local Versus, who has only a pad). */
+  /** Reads keyboard, mouse and the touch screen (false: P2 in Local Versus, who has only a pad). */
   keyboardMouse: boolean;
   /** The pad to read; defaults to the shared Input's pad. */
   pad?: GamepadInput;
 }
 
 /**
- * A local human seat: turns keyboard + mouse and/or a gamepad into a WizardIntent. Both devices
- * work at the same time. Runs once per rendered frame (not per physics tick) so presses are never
+ * A local human seat: turns keyboard + mouse, touch and/or a gamepad into a WizardIntent. All of
+ * them work at the same time. Runs once per rendered frame (not per physics tick) so presses are never
  * missed during hit-stop; actions are buffered on the intent.
  */
 export class LocalHumanSource implements IntentSource {
@@ -56,6 +73,7 @@ export class LocalHumanSource implements IntentSource {
   private padSensitivity = 1;
   private padInvertY = false;
   private aimAssist: number = AA.strength;
+  private touchSensitivity = 1;
   /** Seconds the right stick has been held at the edge (turn acceleration). */
   private edgeTime = 0;
   /** 0..1: how close the crosshair is to the opponent, for look friction. */
@@ -75,7 +93,7 @@ export class LocalHumanSource implements IntentSource {
     this.pad = devices.pad ?? input.pad;
   }
 
-  /** Reads keyboard + mouse. */
+  /** Reads keyboard, mouse and touch: this seat is the one at the machine itself. */
   kbm: boolean;
   /** The pad this seat reads. */
   pad: GamepadInput;
@@ -133,7 +151,18 @@ export class LocalHumanSource implements IntentSource {
     this.pad.rumbleEnabled = s.rumble;
   }
 
-  /** Mouse + right-stick look. Runs even while the wizard is stunned/dead so the camera stays responsive. */
+  applyTouchSettings(s: TouchLookSettings): void {
+    this.touchSensitivity = s.touchSensitivity;
+  }
+
+  /** What helps the aim on the device in use (null: keyboard + mouse, or a pad that is gone). */
+  private get assist(): AssistProfile | null {
+    if (!this.input.enabled) return null;
+    if (this.pad.device === 'touch') return this.kbm ? TOUCH.aimAssist : null;
+    return this.pad.device === 'gamepad' && this.pad.connected ? AA : null;
+  }
+
+  /** Mouse, touch and right-stick look. Runs even while the wizard is stunned/dead so the camera stays responsive. */
   look(): void {
     if (this.kbm) {
       const d = this.input.consumeMouseDelta();
@@ -141,9 +170,37 @@ export class LocalHumanSource implements IntentSource {
     }
     const pad = this.pad;
     pad.update();
+    const assist = this.assist;
+    const touched = this.kbm && this.touchLook(assist);
+    const stick = this.stickLook(assist);
+    if (assist) this.magnetism(pad.dt, assist, touched || stick);
+    else this.onTarget = 0;
+  }
+
+  /** Finger drags since the last frame. True while the player moves or looks by touch. */
+  private touchLook(assist: AssistProfile | null): boolean {
+    const touch = this.input.touch;
+    const { x, y } = touch.consumeLook();
+    if (!this.input.enabled) return false;
+    if (x !== 0 || y !== 0) {
+      const s = this.touchSensitivity * this.friction(assist);
+      this.rig.yaw -= x * TOUCH.look.yaw * s;
+      this.rig.pitch = clamp(this.rig.pitch - y * TOUCH.look.pitch * s * (this.rig.invertY ? -1 : 1), CONFIG.camera.minPitch, CONFIG.camera.maxPitch);
+    }
+    return x !== 0 || y !== 0 || touch.move.x !== 0 || touch.move.y !== 0;
+  }
+
+  /** Look slows down while the crosshair is on the opponent. */
+  private friction(assist: AssistProfile | null): number {
+    return assist ? 1 - Math.min(0.9, assist.friction * this.aimAssist) * this.onTarget : 1;
+  }
+
+  /** The pad's right stick. True while the player moves or looks with the pad. */
+  private stickLook(assist: AssistProfile | null): boolean {
+    const pad = this.pad;
     if (!this.input.enabled || !pad.connected) {
       this.edgeTime = 0;
-      return;
+      return false;
     }
     const dt = pad.dt;
     const { x, y } = pad.look;
@@ -152,13 +209,12 @@ export class LocalHumanSource implements IntentSource {
     this.edgeTime = Math.abs(x) >= A.threshold ? this.edgeTime + dt : 0;
     const ramp = clamp((this.edgeTime - A.delay) / A.rampTime, 0, 1);
     const s = this.padSensitivity;
-    const friction = 1 - Math.min(0.9, AA.friction * this.aimAssist) * this.onTarget;
+    const friction = this.friction(assist);
     const yawSpeed = (G.sensitivity.yaw * x + Math.sign(x) * A.extraYaw * ramp) * s * (ramp > 0 ? 1 : friction);
     const pitchSpeed = G.sensitivity.pitch * y * s * friction * (this.padInvertY ? -1 : 1);
     this.rig.yaw -= yawSpeed * dt;
     this.rig.pitch = clamp(this.rig.pitch - pitchSpeed * dt, CONFIG.camera.minPitch, CONFIG.camera.maxPitch);
-    const moving = pad.move.x !== 0 || pad.move.y !== 0;
-    this.magnetism(dt, pad.device === 'gamepad', moving || x !== 0 || y !== 0);
+    return pad.move.x !== 0 || pad.move.y !== 0 || x !== 0 || y !== 0;
   }
 
   update(): void {
@@ -177,25 +233,32 @@ export class LocalHumanSource implements IntentSource {
       f -= pad.move.y;
       r += pad.move.x;
     }
+    // Fingers: the same reads as the keys, off with the rest of them (Input.enabled).
+    const touch = this.kbm && input.enabled ? input.touch : null;
+    if (touch) {
+      f -= touch.move.y;
+      r += touch.move.x;
+    }
     intent.move.set(0, 0, 0).addScaledVector(this.fwd, f).addScaledVector(this.right, r);
     if (intent.move.lengthSq() > 1) intent.move.normalize();
-    intent.sprint = this.kDown(K.sprint) || (usePad && this.padSprint());
+    intent.sprint = this.kDown(K.sprint) || (usePad && this.padSprint()) || !!touch?.sprint;
     intent.facing = this.rig.yaw;
 
     const held = (b: readonly string[]) => usePad && pad.isDown(b);
     const tap = (b: readonly string[]) => usePad && pad.wasPressed(b);
-    intent.holdBolt = this.mDown(K.mouseBolt) || this.kDown(K.bolt) || held(PB.bolt);
-    if (this.mPressed(K.mouseBolt) || this.kPressed(K.bolt) || tap(PB.bolt)) intent.press('bolt');
-    if (this.mPressed(K.mouseBlast) || this.kPressed(K.blast) || tap(PB.blast)) intent.press('blast');
-    if (this.kPressed(K.shield) || tap(PB.shield)) intent.press('shield');
-    if (this.kPressed(K.stun) || tap(PB.stun)) intent.press('stun');
-    if (this.kPressed(K.ultimate) || tap(PB.ultimate)) intent.press('ultimate');
-    if (this.kPressed(K.dodge) || tap(PB.dodge)) intent.press('dodge');
-    if (this.kPressed(K.jump) || tap(PB.jump)) intent.press('jump');
+    const finger = (id: TouchAction) => !!touch?.wasPressed(id);
+    intent.holdBolt = this.mDown(K.mouseBolt) || this.kDown(K.bolt) || held(PB.bolt) || !!touch?.isDown('bolt');
+    if (this.mPressed(K.mouseBolt) || this.kPressed(K.bolt) || tap(PB.bolt) || finger('bolt')) intent.press('bolt');
+    if (this.mPressed(K.mouseBlast) || this.kPressed(K.blast) || tap(PB.blast) || finger('blast')) intent.press('blast');
+    if (this.kPressed(K.shield) || tap(PB.shield) || finger('shield')) intent.press('shield');
+    if (this.kPressed(K.stun) || tap(PB.stun) || finger('stun')) intent.press('stun');
+    if (this.kPressed(K.ultimate) || tap(PB.ultimate) || finger('ultimate')) intent.press('ultimate');
+    if (this.kPressed(K.dodge) || tap(PB.dodge) || finger('dodge')) intent.press('dodge');
+    if (this.kPressed(K.jump) || tap(PB.jump) || finger('jump')) intent.press('jump');
     // Boss reward spells (SpellSystem ignores the ones not learned yet, with a "NOT LEARNED" callout).
-    for (const id of REWARD_SPELLS) if (this.kPressed(K[id]) || tap(PB[id])) intent.press(id);
+    for (const id of REWARD_SPELLS) if (this.kPressed(K[id]) || tap(PB[id]) || finger(id)) intent.press(id);
 
-    this.updateAim(usePad && pad.device === 'gamepad');
+    this.updateAim(this.assist);
   }
 
   // Keyboard + mouse reads: always false for a pad-only seat.
@@ -221,14 +284,14 @@ export class LocalHumanSource implements IntentSource {
   }
 
   /**
-   * Gamepad camera magnetism: inside a small cone around the crosshair, ease the view toward the
-   * target's chest, strongest mid-cone and fading to nothing at the center and the edge. Only
+   * Camera magnetism (pad and touch): inside a small cone around the crosshair, ease the view toward
+   * the target's chest, strongest mid-cone and fading to nothing at the center and the edge. Only
    * while the player is moving or looking, so the camera never drifts on its own.
    */
-  private magnetism(dt: number, padActive: boolean, hasInput: boolean): void {
+  private magnetism(dt: number, assist: AssistProfile, hasInput: boolean): void {
     this.onTarget = 0;
     const enemy = this.selectTarget();
-    if (!padActive || this.aimAssist <= 0 || !enemy || !enemy.alive || dt <= 0) return;
+    if (this.aimAssist <= 0 || !enemy || !enemy.alive || dt <= 0) return;
     const cam = this.rig.camera.position;
     enemy.chest(this.enemyChest);
     const dx = this.enemyChest.x - cam.x;
@@ -237,25 +300,25 @@ export class LocalHumanSource implements IntentSource {
     const yawErr = wrapAngle(Math.atan2(dx, dz) - this.rig.yaw);
     const pitchErr = Math.atan2(dy, Math.hypot(dx, dz)) - this.rig.pitch;
     const err = Math.hypot(yawErr * Math.cos(this.rig.pitch), pitchErr);
-    const cone = THREE.MathUtils.degToRad(AA.magnetismDegrees);
+    const cone = THREE.MathUtils.degToRad(assist.magnetismDegrees);
     if (err >= cone || !this.physics.lineOfSight(cam, this.enemyChest)) return;
     const t = 1 - err / cone;
     this.onTarget = t;
     if (!hasInput) return;
-    const pull = 1 - Math.exp(-AA.magnetismRate * this.aimAssist * t * dt);
+    const pull = 1 - Math.exp(-assist.magnetismRate * this.aimAssist * t * dt);
     this.rig.yaw += yawErr * pull;
-    this.rig.pitch = clamp(this.rig.pitch + pitchErr * pull * AA.pitchScale, CONFIG.camera.minPitch, CONFIG.camera.maxPitch);
+    this.rig.pitch = clamp(this.rig.pitch + pitchErr * pull * assist.pitchScale, CONFIG.camera.minPitch, CONFIG.camera.maxPitch);
   }
 
-  /** Aim-assist cone: wider with a gamepad, scaled by the Settings strength. */
-  private aimCone(pad: boolean): number {
+  /** Aim-assist cone: wider with a pad or by touch, scaled by the Settings strength. */
+  private aimCone(assist: AssistProfile | null): number {
     const base = CONFIG.camera.aimAssistDegrees;
-    const deg = pad ? base + (AA.coneDegrees - base) * this.aimAssist : base;
+    const deg = assist ? base + (assist.coneDegrees - base) * this.aimAssist : base;
     return THREE.MathUtils.degToRad(Math.max(0, deg));
   }
 
   /** Raycast through the crosshair; nudge toward the target (see selectTarget) inside the aim-assist cone. */
-  private updateAim(pad: boolean): void {
+  private updateAim(assist: AssistProfile | null): void {
     const cam = this.rig.camera;
     const dir = this.rig.getForward(this.camFwd);
     const hit = this.physics.raycast(cam.position, dir, AIM_RANGE, GROUP.WORLD | GROUP.WIZARD | GROUP.GROUND, this.wizard.collider);
@@ -270,7 +333,7 @@ export class LocalHumanSource implements IntentSource {
     const dist = this.toEnemy.length();
     this.toEnemy.divideScalar(dist);
     const angle = Math.acos(Math.min(1, this.toEnemy.dot(dir)));
-    const cone = this.aimCone(pad);
+    const cone = this.aimCone(assist);
     if (angle < cone && (!hit || hit.distance > dist - 1) && this.physics.lineOfSight(cam.position, this.enemyChest)) {
       // Lead assist: aim where the opponent will be when a bolt arrives, so on-target shots land.
       const travel = this.wizard.pos.distanceTo(enemy.pos) / CONFIG.spells.bolt.speed;
