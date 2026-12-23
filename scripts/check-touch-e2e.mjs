@@ -441,7 +441,8 @@ const scenarios = {
       await tapOn('.menu-screen.results [data-act="rematch"]', 'Rematch');
       await fighting();
       await page.evaluate(() => window.__duel.app.showResults());
-      check(!(await state()).live, 'The touch controls stay up over the results');
+      // They go with the next frame the game draws.
+      await until('The touch controls stay up over the results', () => !document.querySelector('.touch-layer').classList.contains('on'), null, 20_000);
       await tapOn('.menu-screen.results [data-act="quit"]', 'Main Menu');
       await screenIs('main', 'Main Menu does not go there');
     });
