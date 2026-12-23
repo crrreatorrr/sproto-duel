@@ -51,8 +51,12 @@ jobs:
         run: npm run check:assets
 
       # scripts/build.mjs bundles the game, runs scripts/check-prod-debug.mjs and builds the server sim.
+      # The made-up key makes it check, as for a release, that no dev credential is in dist/. This
+      # dist/ is not published.
       - name: Build
         run: npm run build
+        env:
+          VITE_NAKAMA_SERVER_KEY: ci-build-placeholder-not-a-server-key
 
   server-sim:
     name: server sim bundle
