@@ -12,10 +12,10 @@
  * - the room code and its button stay above the on-screen keyboard;
  * - the feedback window's buttons and texts are big enough, and clear of the notch;
  * - the page itself never scrolls, the canvas follows a rotation, Auto graphics picks Medium, and
- *   changing the graphics level over and over leaves no textures behind.
+ *   changing the graphics level over and over leaves no textures behind and no arena half switched.
  *
  *   npm run build:server-sim && node scripts/check-phone-menus.mjs
- *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback": only that window)
+ *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback", "graphics": only those)
  *   PHONE_SIZE=667x375                            # only this size
  *   PHONE_PORT=4196                               # the Vite dev server's port
  *   PHONE_SHOTS=/some/folder                      # keep a screenshot of every screen there
@@ -70,7 +70,7 @@ try {
     await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [s.width, s.height]);
   };
 
-  if (!only) problems.push(...await page.evaluate(() => window.__phone.graphics()));
+  if (!only || only === 'graphics') problems.push(...await page.evaluate(() => window.__phone.graphics()));
   // The software renderer has nothing to add to the menus: stop drawing the arena behind them.
   await page.evaluate(() => window.__phone.stopDrawing());
 
@@ -281,6 +281,40 @@ async function install() {
       this.feedback.dispose();
       return out;
     },
+    /** Arenas seen before are kept: turning shadows off and on again reaches their materials too. */
+    async shadowSwitch() {
+      const r = game.renderer, gl = r.renderer.getContext();
+      const themes = ['moonlit', ...new Set(BOSSES.slice(0, 2).map((b) => b.theme))];
+      const set = (graphics) => r.setQuality({ graphics, bloom: false, shadows: true });
+      /** Visible materials whose shader reads a shadow map. */
+      const reading = async (theme) => {
+        await game.arena.applyTheme(theme);
+        // Draws everything, also what the camera does not see.
+        r.precompile();
+        let n = 0;
+        r.scene.traverseVisible((o) => {
+          for (const mat of [o.material ?? []].flat()) {
+            const program = r.renderer.properties.get(mat).currentProgram?.program;
+            const count = program ? gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) : 0;
+            for (let i = 0; i < count; i++) if (/ShadowMap/.test(gl.getActiveUniform(program, i).name)) { n++; break; }
+          }
+        });
+        return n;
+      };
+      const all = async () => { const n = []; for (const t of themes) n.push(await reading(t)); return n; };
+      set('high');
+      const on = await all();
+      set('low');
+      const off = await all();
+      set('high');
+      const again = await all();
+      const out = [];
+      if (on.some((n) => !n)) out.push(`no shadows on High (${themes}: ${on})`);
+      if (off.some((n) => n)) out.push(`materials still read a shadow map after shadows went off (${themes}: ${off})`);
+      if (again.some((n, i) => n < on[i])) out.push(`shadows do not come back (${themes}: ${on} then ${again})`);
+      await game.arena.applyTheme('moonlit');
+      return out;
+    },
     /** Auto on a phone, and every level in turn with the arena drawn: nothing piles up. */
     async graphics() {
       const out = [];
@@ -298,6 +332,7 @@ async function install() {
       const last = [...levels, ...levels, ...levels].map(draw).slice(-3);
       if (first.some((n, i) => last[i] > n)) out.push(`textures pile up over graphics changes: ${first} then ${last} (high, medium, low)`);
       if (!(first[2] < first[0])) out.push(`Low keeps as many textures as High (${first})`);
+      out.push(...await this.shadowSwitch());
       const err = r.renderer.getContext().getError();
       if (err) out.push(`WebGL error ${err}`);
       app.applySettings(app.settings);

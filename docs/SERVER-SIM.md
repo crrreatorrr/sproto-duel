@@ -172,13 +172,15 @@ if (s.done) {
   `startReplay` again with the stored log. A replay reads nothing but its log, so starting over
   from tick 0 is always safe and only costs the time. The same goes for a step the runtime cut off
   half way: that run answers `replay was interrupted` from then on and never a result. Treat that
-  one error as "start again", not as a bad log.
+  one error as "start again", not as a bad log, with half the budget and only a few times: a log
+  whose slices always take too long would otherwise start over forever.
 
 **Budget.** Start with 60 ticks a loop: a second of fight. On goja such a slice took 6
-to 15 ms of CPU time in a duel and 14 to 30 ms in a boss fight on average, and the longest one about
-50 ms (Obama's arena, with its moving cars). That was on a busy Mac (see Performance): measure it on
-the real server, and lower the budget if a slice takes too much of a loop. `startReplay` itself takes 1 to 3 ms whatever
-the log's length. Cost grows in step with the budget: 120 ticks a loop takes twice as long a slice and
+to 15 ms of CPU time in a duel and 14 to 30 ms in a boss fight on average, and the longest one 50 to
+110 ms (Obama's arena, with its moving cars). That was on a busy Mac (see Performance): measure it on
+the real server, and lower the budget if a slice takes too much of a loop. `startReplay` itself took
+1 to 3 ms on the goldens. It parses the whole log when that is a string, outside any budget, so cap
+the bytes you accept first (see Sizes). Cost grows in step with the budget: 120 ticks a loop takes twice as long a slice and
 half as many loops. A fight of `n` ticks is done after about `n / budget` loops: at 10 loops a second
 and 60 ticks a loop, a 9,000-tick duel in 15 s and the longest golden (80,301 ticks) in 2.2 minutes.
 

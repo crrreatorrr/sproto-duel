@@ -19,8 +19,6 @@ export interface QualitySpec {
   shadows: boolean;
   shadowMapSize: number;
   splitShadowMapSize: number;
-  /** Blurred glass behind the HUD plates and menus: the browser blurs the canvas again every frame. */
-  glass: boolean;
 }
 
 /** `high` is the game's own look, straight from CONFIG: no pixel cap, half-size bloom, full shadows. */
@@ -29,19 +27,16 @@ export const QUALITY: Record<GraphicsLevel, QualitySpec> = {
     maxPixelRatio: CONFIG.render.maxPixelRatio, maxPixels: Infinity,
     bloom: true, bloomDivisor: 2, splitBloomDivisor: CONFIG.versus.bloomResDivisor,
     shadows: true, shadowMapSize: CONFIG.render.shadowMapSize, splitShadowMapSize: CONFIG.versus.shadowMapSize,
-    glass: true,
   },
   medium: {
     maxPixelRatio: 1.25, maxPixels: 1920 * 1080,
     bloom: true, bloomDivisor: 4, splitBloomDivisor: 4,
     shadows: true, shadowMapSize: 1024, splitShadowMapSize: 1024,
-    glass: false,
   },
   low: {
     maxPixelRatio: 1, maxPixels: 1280 * 720,
     bloom: false, bloomDivisor: 4, splitBloomDivisor: 4,
     shadows: false, shadowMapSize: 1024, splitShadowMapSize: 1024,
-    glass: false,
   },
 };
 
@@ -115,35 +110,61 @@ export const SLOW = {
   fps: 37,
   /** The most one frame counts for (s): a single long hitch never decides. */
   longestFrame: 0.06,
+  /** The same for telling whether a lower level helped, where 8 and 12 frames a second must differ (s). */
+  longestCompared: 0.5,
+  /** A lower level that is not this much faster is taken back, unless the fight itself got this much heavier. */
+  gain: 1.1,
 };
 
+/** 'slow': draw less. 'no help': the last drop did not make it faster, so put it back. */
+export type SlowVerdict = 'slow' | 'no help' | null;
+
 /**
- * Watches the frame times of a fight and says when it runs too slowly. Pure: the caller decides what
- * a fight is and what to do about it.
+ * Watches the frame times of a fight and says when it runs too slowly. Every drop is a trial: a
+ * browser that caps the frame rate (a phone saving power, a 30 Hz screen) looks just like a slow
+ * device, and drawing less gains it nothing. Pure: the caller decides what a fight is and what to do.
  */
 export class SlowWatch {
   private settled = 0;
   private time = 0;
+  private compared = 0;
   private frames = 0;
+  /** Frames per second before the drop on trial; 0 when none is. */
+  private before = 0;
+  private done = false;
+
+  /** A drop is on trial. */
+  get judging(): boolean {
+    return this.before > 0;
+  }
 
   /** Not fighting now (a menu, a pause, loading): what was measured no longer counts. */
   reset(): void {
-    this.settled = this.time = this.frames = 0;
+    this.settled = this.time = this.compared = this.frames = 0;
   }
 
-  /** One fight frame of `dt` seconds. True when the fight has been too slow; then it starts over. */
-  frame(dt: number): boolean {
+  /** One fight frame of `dt` seconds. `canDrop`: there is a lower level to try. */
+  frame(dt: number, canDrop = true): SlowVerdict {
+    if (this.done) return null;
     if (this.settled < SLOW.settle) {
       this.settled += dt;
-      return false;
+      return null;
     }
     this.time += Math.min(dt, SLOW.longestFrame);
+    this.compared += Math.min(dt, SLOW.longestCompared);
     this.frames++;
-    if (this.time < SLOW.window) return false;
+    if (this.time < SLOW.window) return null;
     const slow = this.frames / this.time < SLOW.fps;
-    this.time = this.frames = 0;
-    if (slow) this.settled = 0;
-    return slow;
+    const fps = this.frames / this.compared;
+    // Clearly slower than before the drop says nothing about the drop: the fight or the heat changed.
+    const helped = fps >= this.before * SLOW.gain || fps * SLOW.gain < this.before;
+    this.before = this.time = this.compared = this.frames = 0;
+    if (!helped || (slow && !canDrop)) this.done = true;
+    if (!helped) return 'no help';
+    if (!slow || !canDrop) return null;
+    this.settled = 0;
+    this.before = fps;
+    return 'slow';
   }
 }
 
@@ -158,10 +179,12 @@ export function mayStepDown(nav: { webdriver?: boolean; userAgent?: string }, se
 
 /**
  * The level Auto stands for on this visit, shared by the renderer (which steps it down) and the
- * Settings menu (which names it). It only goes down, and starts over with the next visit.
+ * Settings menu (which names it). It starts over with the next visit.
  */
 export const autoGraphics = {
   picked: null as GraphicsLevel | null,
+  /** The level before the last step down. */
+  was: null as GraphicsLevel | null,
   get level(): GraphicsLevel {
     return (this.picked ??= autoLevel(deviceFacts()));
   },
@@ -169,7 +192,15 @@ export const autoGraphics = {
   stepDown(): boolean {
     const next = lowerLevel(this.level);
     if (!next) return false;
+    this.was = this.level;
     this.picked = next;
+    return true;
+  },
+  /** Take the last step down back. False when there is none. */
+  stepBack(): boolean {
+    if (!this.was) return false;
+    this.picked = this.was;
+    this.was = null;
     return true;
   },
 };

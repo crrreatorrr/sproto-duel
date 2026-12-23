@@ -4,7 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CONFIG } from '../config';
-import { QUALITY, SlowWatch, autoGraphics, mayStepDown, pixelRatioFor, resolveLevel, type GraphicsLevel, type GraphicsSetting, type QualitySpec } from './quality';
+import { QUALITY, SlowWatch, autoGraphics, lowerLevel, mayStepDown, pixelRatioFor, resolveLevel, type GraphicsLevel, type GraphicsSetting, type QualitySpec } from './quality';
 
 /** One on-screen view: its camera and its share of the canvas (fractions, origin bottom-left). */
 export interface View {
@@ -184,26 +184,34 @@ export class Renderer {
     if (this.bloom2) this.bloom2.enabled = this.bloomOn;
     // The stylesheets drop the blurred glass on the lower levels.
     document.documentElement.dataset.graphics = this.level;
-    this.shadowsLater = !shadowsNow;
-    if (shadowsNow) this.setShadows(this.options.shadows && this.spec.shadows);
+    const shadows = this.options.shadows && this.spec.shadows;
+    this.shadowsLater = !shadowsNow && shadows !== this.renderer.shadowMap.enabled;
+    if (shadowsNow) this.setShadows(shadows);
     this.fitShadowMap();
     this.resize();
   }
 
+  /**
+   * The lights stop or start casting, not only the renderer: three.js then fits every lit material
+   * when it is next drawn, also those of arena themes that are not in the scene now. (One that
+   * still looked for a shadow map after they were freed would draw as if all of it were in shadow.)
+   */
   private setShadows(on: boolean): void {
     if (this.renderer.shadowMap.enabled === on) return;
     this.renderer.shadowMap.enabled = on;
     if (!on) this.dropShadowMaps();
     this.scene.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
+      const l = o as THREE.DirectionalLight;
+      if (!l.isDirectionalLight) return;
+      l.userData.casts ??= l.castShadow;
+      l.castShadow = on && l.userData.casts;
     });
   }
 
   /**
-   * On Auto, a fight that keeps running too slowly drops one level, for the rest of the visit
-   * (render/quality.ts). App calls this once per rendered frame with the real frame time;
-   * `fighting` is false in menus, pauses, cinematics and QA.
+   * On Auto, a fight that keeps running too slowly drops one level, and takes it back when that
+   * made it no faster (render/quality.ts). App calls this once per rendered frame with the real
+   * frame time; `fighting` is false in menus, pauses, cinematics and QA.
    */
   watchFrameRate(realDt: number, fighting: boolean): void {
     if (!fighting) {
@@ -211,8 +219,11 @@ export class Renderer {
       if (this.shadowsLater) this.applyQuality(true);
       return;
     }
-    if (!this.watching || this.options.graphics !== 'auto' || this.level === 'low') return;
-    if (this.slow.frame(realDt) && autoGraphics.stepDown()) this.applyQuality(false);
+    if (!this.watching || this.options.graphics !== 'auto') return;
+    // A drop is judged once all of it is drawn: its shadows wait for the fight to stop running.
+    if (this.slow.judging && this.shadowsLater) return;
+    const verdict = this.slow.frame(realDt, lowerLevel(this.level) !== null);
+    if (verdict === 'slow' ? autoGraphics.stepDown() : verdict === 'no help' && autoGraphics.stepBack()) this.applyQuality(false);
   }
 
   resize(): void {

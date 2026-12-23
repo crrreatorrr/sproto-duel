@@ -21,15 +21,23 @@ describe('sliced replay of the goldens (server bundle)', () => {
   });
 
   it('a step the host cut off ends the run: its half-played tick never makes a result', () => {
-    const g = readGoldens().filter((x) => x.name === 'gauntlet-sahil-god-win')[0];
+    // The longest log, so 20 ms never get to its end.
+    const g = readGoldens().reduce((a, b) => (b.log.ticks > a.log.ticks ? b : a));
     const box = vm.createContext({ run: null, json: JSON.stringify({ ...g.log, simVersion: version }) });
     vm.runInContext(source, box);
-    vm.runInContext('run = DuelSim.startReplay(json); DuelSim.stepReplay(run, 100)', box);
-    expect(() => vm.runInContext('DuelSim.stepReplay(run, 1e9)', box, { timeout: 2 })).toThrow(/timed out/);
-    for (let i = 0; i < 2; i++) {
-      expect(vm.runInContext('DuelSim.stepReplay(run, 1e9)', box)).toMatchObject({ done: true, result: { ok: false, error: 'replay was interrupted', winnerSeat: null } });
+    const step = (n: number) => vm.runInContext(`DuelSim.stepReplay(run, ${n})`, box) as { done: boolean; result?: { error?: string } };
+    // On a busy machine the time can be up before the step has begun: that run is unharmed, so try another.
+    let after = null;
+    for (let i = 0; i < 20 && after?.result?.error === undefined; i++) {
+      vm.runInContext('run = DuelSim.startReplay(json); DuelSim.stepReplay(run, 100)', box);
+      expect(() => vm.runInContext('DuelSim.stepReplay(run, 1e9)', box, { timeout: 20 })).toThrow(/timed out/);
+      after = step(1);
     }
-  });
+    for (let i = 0; i < 2; i++) {
+      expect(after).toMatchObject({ done: true, result: { ok: false, error: 'replay was interrupted', winnerSeat: null } });
+      after = step(1e9);
+    }
+  }, 60_000);
 
   it('takes the log as JSON, and never another version', () => {
     const g = readGoldens().filter((x) => x.name === 'online-forfeit-seat0-intro')[0];

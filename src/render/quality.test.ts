@@ -12,7 +12,7 @@ describe('graphics levels', () => {
   it('High is the look the game always had, straight from CONFIG', () => {
     expect(QUALITY.high).toMatchObject({
       maxPixelRatio: CONFIG.render.maxPixelRatio, bloom: true, bloomDivisor: 2, splitBloomDivisor: CONFIG.versus.bloomResDivisor,
-      shadows: true, shadowMapSize: CONFIG.render.shadowMapSize, splitShadowMapSize: CONFIG.versus.shadowMapSize, glass: true,
+      shadows: true, shadowMapSize: CONFIG.render.shadowMapSize, splitShadowMapSize: CONFIG.versus.shadowMapSize,
     });
     for (const [dpr, w, h] of [[1, 1920, 1080], [2, 1728, 1117], [2, 3840, 2160]]) {
       expect(pixelRatioFor(QUALITY.high, dpr, w, h)).toBe(Math.min(dpr, CONFIG.render.maxPixelRatio));
@@ -66,7 +66,7 @@ describe('SlowWatch', () => {
   /** Feed `seconds` of fight at `fps`; how many times it said "too slow". */
   const run = (w: SlowWatch, seconds: number, fps: number) => {
     let n = 0;
-    for (let i = 0; i < Math.round(seconds * fps); i++) if (w.frame(1 / fps)) n++;
+    for (let i = 0; i < Math.round(seconds * fps); i++) if (w.frame(1 / fps) === 'slow') n++;
     return n;
   };
   const enough = SLOW.settle + SLOW.window + 1;
@@ -98,14 +98,64 @@ describe('SlowWatch', () => {
     }
   });
 
-  it('measures afresh after each step down', () => {
-    expect(run(new SlowWatch(), 2 * (SLOW.settle + SLOW.window) - 2, 25)).toBe(1);
-    expect(run(new SlowWatch(), 2 * enough, 25)).toBe(2);
+  /** Verdicts of a long fight in which each drop changes the frame rate to the next of `rates`. */
+  const fight = (rates: number[], drops = rates.length - 1) => {
+    const w = new SlowWatch();
+    const said: string[] = [];
+    let level = 0;
+    for (let t = 0; t < 120;) {
+      const dt = 1 / rates[level];
+      t += dt;
+      const v = w.frame(dt, level < drops);
+      if (!v) continue;
+      said.push(v);
+      level += v === 'slow' ? 1 : -1;
+    }
+    return { said, level };
+  };
+
+  it('drops once more when the first drop helped but not enough', () => {
+    expect(fight([20, 28, 45])).toEqual({ said: ['slow', 'slow'], level: 2 });
+    expect(fight([25, 50, 60])).toEqual({ said: ['slow'], level: 1 });
+  });
+
+  it('a capped frame rate is not a slow device: the drop is taken back, once', () => {
+    expect(fight([30, 30, 30])).toEqual({ said: ['slow', 'no help'], level: 0 });
+    expect(fight([20, 30, 30])).toEqual({ said: ['slow', 'slow', 'no help'], level: 1 });
+  });
+
+  it('tells 8 from 12 frames a second, and stays at the bottom when nothing is left to drop', () => {
+    expect(fight([8, 12, 16])).toEqual({ said: ['slow', 'slow'], level: 2 });
+    expect(fight([12], 0)).toEqual({ said: [], level: 0 });
+  });
+
+  it('a heavier fight during the trial does not bring the heavier level back', () => {
+    const w = new SlowWatch();
+    expect(run(w, enough, 30)).toBe(1);
+    const said = [];
+    // Down to Low, and the next fight only makes 24, then 18: nothing is taken back, nothing is left to drop.
+    for (const fps of [24, 18]) for (let i = 0; i < 30 * fps; i++) said.push(w.frame(1 / fps, false));
+    expect(said.filter(Boolean)).toEqual([]);
+    // With a level left it drops again.
+    const v = new SlowWatch();
+    expect(run(v, enough, 30)).toBe(1);
+    expect(run(v, enough, 24)).toBe(1);
+  });
+
+  it('a pause during the trial does not end it', () => {
+    const w = new SlowWatch();
+    expect(run(w, enough, 30)).toBe(1);
+    w.reset();
+    expect(w.judging).toBe(true);
+    let last: unknown = null;
+    for (let i = 0; i < enough * 30; i++) last = w.frame(1 / 30) ?? last;
+    expect(last).toBe('no help');
+    expect(w.judging).toBe(false);
   });
 });
 
 describe('Auto for this visit', () => {
-  afterEach(() => { autoGraphics.picked = null; });
+  afterEach(() => { autoGraphics.picked = autoGraphics.was = null; });
 
   it('steps down to Low and stays there; the menu names the level', () => {
     autoGraphics.picked = 'high';
@@ -118,6 +168,16 @@ describe('Auto for this visit', () => {
     expect(resolveLevel('high')).toBe('high');
     expect(graphicsLabel('high')).toBe('High');
     expect(lowerLevel('low')).toBeNull();
+  });
+
+  it('takes back only the last step', () => {
+    autoGraphics.picked = 'high';
+    expect(autoGraphics.stepBack()).toBe(false);
+    autoGraphics.stepDown();
+    autoGraphics.stepDown();
+    expect(autoGraphics.stepBack()).toBe(true);
+    expect(autoGraphics.level).toBe('medium');
+    expect(autoGraphics.stepBack()).toBe(false);
   });
 
   it('scripted browsers keep their level unless asked', () => {

@@ -123,13 +123,15 @@ and cast another spell together.
 
 Settings has the look sensitivity, the button size and a left-handed layout. Touch only fills in the
 same intents a keyboard or a pad does ([src/input/touch](src/input/touch)), so the sim, replays and
-online play never know the difference. Every finger is let go when the browser cancels a touch, the
-page loses focus or is hidden, the screen turns, or a menu opens. A solo fight pauses when the page is hidden.
+online play never know the difference. A finger is let go when the browser cancels it, and all of
+them when the page loses focus or is hidden, the screen turns, or a menu opens. A solo fight pauses
+when the page is hidden.
 Landscape is roomier, but portrait works too.
 
 **Graphics** (Settings, Display) is Auto, Low, Medium or High. High is the desktop look. Auto picks
-High on a desktop and a lighter level on a phone, and drops a level when a fight keeps running
-slowly, until the next visit ([src/render/quality.ts](src/render/quality.ts)).
+High on a desktop and a lighter level on a phone. When a fight keeps running slowly it drops a level
+for the rest of the visit, and goes back if that made it no faster
+([src/render/quality.ts](src/render/quality.ts)).
 
 ### Controller
 
