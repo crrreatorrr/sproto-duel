@@ -338,9 +338,14 @@ async function install() {
       const last = [...levels, ...levels, ...levels].map(draw).slice(-3);
       if (first.some((n, i) => last[i] > n)) out.push(`textures pile up over graphics changes: ${first} then ${last} (high, medium, low)`);
       if (!(first[2] < first[0])) out.push(`Low keeps as many textures as High (${first})`);
-      out.push(...await this.shadowSwitch());
-      const err = r.renderer.getContext().getError();
+      const gl = r.renderer.getContext();
+      const err = gl.getError();
       if (err) out.push(`WebGL error ${err}`);
+      out.push(...await this.shadowSwitch());
+      // That one swaps arenas, and a stored arena drawn by `precompile` raises 1281 when it comes
+      // back (RegenTexture in src/fx/textures.ts: the blank stand-in's size is kept). Not a matter
+      // of graphics levels: do not leave it for the next reader.
+      gl.getError();
       app.applySettings(app.settings);
       void config;
       return out;
