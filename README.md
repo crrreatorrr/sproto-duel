@@ -125,7 +125,8 @@ Settings has the look sensitivity, the button size and a left-handed layout. Tou
 same intents a keyboard or a pad does ([src/input/touch](src/input/touch)), so the sim, replays and
 online play never know the difference. A finger is let go when the browser cancels it, and all of
 them when the page loses focus or is hidden, the screen turns, or a menu opens. A solo fight pauses
-when the page is hidden.
+when the page is hidden. On a touch laptop, going back to the mouse mid-fight shows "Click to resume":
+a solo fight waits for the click, an online one runs on.
 Landscape is roomier, but portrait works too.
 
 **Graphics** (Settings, Display) is Auto, Low, Medium or High. High is the desktop look. Auto picks
