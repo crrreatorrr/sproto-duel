@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Every menu on a phone, in Chromium with touch, a phone's pixel density and a notch: starts the real
- * game (Vite dev server, SwiftShader WebGL), opens each screen at three phone sizes and checks that
+ * game (Vite dev server, SwiftShader WebGL), opens each screen at five phone sizes and checks that
  * it can be read and used with a thumb:
  *
  * - every control is at least 40 px high, clear of the notch and home bar, and not covered (after
@@ -13,7 +13,8 @@
  * - no key names or clicks in the texts;
  * - the room code and its button stay above the on-screen keyboard;
  * - the feedback window's buttons and texts are big enough, and clear of the notch;
- * - the notice that the hub session has ended does too, and leaves the main menu's Start button free;
+ * - the notice that the hub session has ended does too, covers no control of any screen and leaves the
+ *   main menu's Start button in view;
  * - the page itself never scrolls, the canvas follows a rotation, Auto graphics picks Medium, and
  *   changing the graphics level over and over leaves no textures behind and no arena half switched.
  *
@@ -42,10 +43,12 @@ const SIZES = [
   { name: '667x375', width: 667, height: 375, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { name: '844x390', width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { name: '390x844', width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
-  // Small phones, for the screens that open by themselves.
-  { name: '375x667', width: 375, height: 667, insets: { top: 20, right: 0, bottom: 0, left: 0 }, screens: ['import'] },
-  { name: '360x640', width: 360, height: 640, insets: { top: 24, right: 0, bottom: 0, left: 0 }, screens: ['import'] },
-  { name: '320x568', width: 320, height: 568, insets: { top: 20, right: 0, bottom: 0, left: 0 }, screens: ['import'] },
+  // The smallest phone, both ways up.
+  { name: '568x320', width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { name: '320x568', width: 320, height: 568, insets: { top: 20, right: 0, bottom: 0, left: 0 } },
+  // Between the two, for the screens that open by themselves.
+  { name: '375x667', width: 375, height: 667, insets: { top: 20, right: 0, bottom: 0, left: 0 }, screens: ['import', 'import-adding'] },
+  { name: '360x640', width: 360, height: 640, insets: { top: 24, right: 0, bottom: 0, left: 0 }, screens: ['import', 'import-adding'] },
 ].filter((s) => !process.env.PHONE_SIZE || s.name === process.env.PHONE_SIZE);
 if (!SIZES.length) throw new Error(`No such size: ${process.env.PHONE_SIZE}`);
 
@@ -62,7 +65,8 @@ const browser = await chromium.launch({
 const problems = [];
 try {
   const context = await browser.newContext({
-    viewport: { width: SIZES[0].width, height: SIZES[0].height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    // Auto graphics picks its level from the window the game starts in: always the same one.
+    viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
   });
   const page = await context.newPage();
@@ -164,6 +168,8 @@ async function install() {
     Object.assign(m.h, over);
     try { fn(); } finally { Object.assign(m.h, was); }
   };
+  // The longest sentence about an ended session (src/hub/AccountDesk.ts).
+  const ENDED = 'Your hub session has ended, and this browser does not keep progress: what you win now is gone when you leave the page. Sign in to keep what you win.';
   // The longest texts a row can have (src/hub/sharedItems.ts).
   const item = (id, name, status, can, line) => ({ id, name, status, can, line, saving: false });
   const itemsMenu = {
@@ -185,16 +191,25 @@ async function install() {
     loadout: () => m.showLoadout(),
     'loadout-items': given({ items: () => itemsMenu }, () => m.showLoadout()),
     items: given({ items: () => itemsMenu }, () => m.showItems()),
-    'items-failed': given({ items: () => ({ ...itemsMenu, view: () => ({ rows: null, loading: false, retry: true, note: 'Could not load your items. They are safe.' }) }) }, () => m.showItems()),
+    'items-failed': given({ items: () => ({ ...itemsMenu, view: () => ({ rows: null, loading: false, retry: true, note: 'Your items could not be loaded.' }) }) }, () => m.showItems()),
+    'items-ended': given({ items: () => itemsMenu }, () => { m.showItems(); m.sessionEnded(ENDED); }),
     more: () => { m.showMain(); press('[data-act="more"]'); },
     'settings-audio': settings('Audio'), 'settings-controls': settings('Controls'), 'settings-display': settings('Display'), 'settings-progress': settings('Progress'),
     'forget-spells': () => m.confirmSheet('Forget learned spells?', 'This removes all learned boss spells from your saved progress.', 'Forget spells', noop, noop, 'quick'),
     'main-sign-in': held({ signInLabel: () => 'Create account', pendingShop: () => true, pendingBottle: () => true }, main('gauntlet')),
     'sign-in-run': () => m.confirmSignIn('Your Boss Gauntlet run (fight 3 of 5) stays on this device. An account plays its own run. You find this one here again when you play without signing in.', noop),
-    import: () => m.showImport({ question: 'Add progress from this device to Archmage of the North? 5 spells, 7 characters, 3 gauntlet clears, Practice done. You can do this once for each game. If you choose Not mine, we will not ask again on this device.', accept: 'Add it', decline: 'Not mine', later: 'Ask me later' }, noop),
+    import: () => m.showImport({ question: 'Add progress from this device to Archmage of the North? 5 spells, 7 characters, 3 gauntlet clears, Practice done. You can do this once for each game. If you choose Not mine, we will not ask again on this device.', accept: 'Add it', adding: 'Adding…', decline: 'Not mine', later: 'Ask me later' }, noop),
+    'import-adding': () => {
+      screens.import();
+      // It ignores presses in its first half second.
+      performance.now = () => Performance.prototype.now.call(performance) + 1000;
+      press('[data-act="import-add"]');
+      delete performance.now;
+    },
     controller: () => m.showControls({ main: true, hub: true, reopen: noop }),
     howto: () => m.showHowTo(noop),
     exchange: () => m.showExchange(noop),
+    'exchange-ended': () => { m.showExchange(noop); m.sessionEnded(ENDED); m.root.querySelector('.exchange-result').textContent = 'Not confirmed. Your Tickets show whether it went through.'; },
     'versus-join': () => m.showVersusJoin({ p1: 'Touch', p2: null, pads: 0 }, { start: noop, back: noop }),
     'versus-ready': () => m.showVersusJoin({ p1: 'Touch', p2: 'Controller 1', pads: 1 }, { start: noop, back: noop }),
     ...Object.fromEntries(BOSSES.map((b, i) => [`boss-${i + 1}`, () => boss(i, i === 0 ? { beginNote: 'Replaces your save at fight 3' } : {})])),
@@ -312,23 +327,36 @@ async function install() {
       if (Math.round(m.root.getBoundingClientRect().height) !== innerHeight) out.push('the menus stay small after the keyboard went');
       return out;
     },
-    /** The corner notice over the main menu, with the longest of the SDK's texts. */
+    /** The notice about the hub session over the main menu, with its longest text. */
     async openNotice() {
       const { showSessionEnded } = await import('/src/ui/HubNotice.ts');
-      main('gauntlet')();
-      m.toastEl.style.opacity = '';
-      this.notice = showSessionEnded('Your hub session has ended. Your progress is kept on this device until you sign in. Sign in again to keep earning rewards.', { signIn: noop, closed: noop });
+      this.show('main-sign-in');
+      this.notice = showSessionEnded(ENDED, { signIn: noop, closed: noop });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     },
-    auditNotice(insets) {
+    /** Its own buttons, then every screen under it: no control may be where the notice is. */
+    async auditNotice(insets) {
       const out = [];
-      const box = this.notice.getBoundingClientRect();
       for (const el of [this.notice, ...this.notice.querySelectorAll('button')]) {
         const r = el.getBoundingClientRect();
         if (r.height < 39.5) out.push(`${label(el)} is ${Math.round(r.height)} px high`);
-        if (r.left < insets.left || r.right > innerWidth - insets.right || r.top < insets.top || r.bottom > innerHeight - insets.bottom) out.push(`${label(el)} is outside the safe area (${at(r)})`);
+        // The bar itself may run under the notch, its text and buttons may not.
+        if (el !== this.notice && (r.left < insets.left || r.right > innerWidth - insets.right || r.top < insets.top || r.bottom > innerHeight - insets.bottom)) out.push(`${label(el)} is outside the safe area (${at(r)})`);
       }
       const start = m.root.querySelector('.rune-launch').getBoundingClientRect();
-      if (start.left < box.right && start.right > box.left && start.top < box.bottom && start.bottom > box.top) out.push(`covers the Start button (${at(box)})`);
+      if (start.bottom > innerHeight - insets.bottom) out.push(`the Start button needs scrolling (${at(start)})`);
+      for (const name of Object.keys(screens).filter((n) => n !== 'tap-to-resume')) {
+        this.show(name);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const box = this.notice.getBoundingClientRect();
+        for (const el of [...m.root.querySelectorAll('.menu-screen :is(button, input, a[href])')].filter(visible)) {
+          const target = el.closest('label') ?? el;
+          target.scrollIntoView({ block: 'nearest' });
+          const r = target.getBoundingClientRect();
+          if (r.left < box.right - 1 && r.right > box.left + 1 && r.top < box.bottom - 1 && r.bottom > box.top + 1) out.push(`covers ${label(target)} on ${name} (${at(r)})`);
+          else if (r.top < box.bottom - 1 || r.bottom > innerHeight + 1) out.push(`${label(target)} on ${name} cannot be reached (${at(r)})`);
+        }
+      }
       this.notice.remove();
       return out;
     },
