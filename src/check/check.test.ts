@@ -32,6 +32,9 @@ const { check } = await import('./server');
 /** Over JSON, as the hub stores it. */
 const again = (r: unknown) => check(JSON.parse(JSON.stringify(r)));
 const copy = (r: DuelRecord): DuelRecord => JSON.parse(JSON.stringify(r)) as DuelRecord;
+const message = (frames: IntentFrame[]) => JSON.stringify({ t: frames[0].tick, f: packFrames(frames) });
+/** The other seat's result: the match is disputed, and its record decides. */
+const other = (r: ResultMsg): ResultMsg => ({ ...r, winnerSeat: r.winnerSeat === 0 ? 1 : 0, wins: [r.wins[1], r.wins[0]] });
 /** Hardly fights: many of its rounds go to the clock. */
 const LAZY: BotStyle = { ...CALM, fire: 0.02, blast: 0.0004, stun: 0 };
 
@@ -97,8 +100,31 @@ describe('an honest duel passes the check', () => {
   }, 30_000);
 
   it('when that happens just after some of the guest\'s input was lost', async () => {
-    // The host's page then keeps the frames after the gap, unplayed, until the guest is back.
-    for (const seed of [44, 48]) expectPassed(await playDuel(shaky(seed)));
+    // The host's page then has frames after a gap while the guest is away.
+    for (const seed of [44, 48]) {
+      const d = await playDuel(shaky(seed));
+      expect({ seed, answer: again(d.records[0]) }).toMatchObject({ seed, answer: { passed: true, reason: null, winnerSeat: d.matches[0].world.match.winner } });
+    }
+  }, 30_000);
+
+  it('when that happens again and again, and the hub hears of it later than of the silence', async () => {
+    const breaks = Array.from({ length: 60 }, (_, k): [number, number] => [8000 + k * 1500, 300]);
+    const d = await playDuel({ seed: 5, guestBreaks: breaks, guestSends: (op, data, ms) => (op === OP.INPUT && breaks.some(([from]) => ms >= from - 300 && ms < from) ? null : data) });
+    expect(d.records[0].broken.length).toBeGreaterThan(110);
+    // The page then holds an idle guest (-2 in `g`).
+    expect(d.records[0].pieces.some((p) => p.g.includes(-2))).toBe(true);
+    expectPassed(d);
+  }, 30_000);
+
+  it('when everything reaches the host a third of a second late', async () => {
+    expectPassed(await playDuel({ seed: 6, host: { latencyMs: 350, jitterMs: 100 } }));
+  }, 30_000);
+
+  it('when the host\'s line stands still for up to 1.5 s every six seconds', async () => {
+    for (const seed of [6, 10, 11]) {
+      const d = await playDuel({ seed, host: { latencyMs: 60, jitterMs: 60, stallEveryMs: 6000, stallMs: 1500 } });
+      expect({ seed, answer: again(d.records[0]) }).toMatchObject({ seed, answer: { passed: true, reason: null, winnerSeat: d.matches[0].world.match.winner } });
+    }
   }, 30_000);
 
   it('in a rematch, with the other page as host', async () => {
@@ -123,10 +149,64 @@ describe('an honest duel passes the check', () => {
   }, 30_000);
 
   it('when the guest disagrees with the host: the check says who won', async () => {
-    const other = (r: ResultMsg): ResultMsg => ({ ...r, winnerSeat: r.winnerSeat === 0 ? 1 : 0, wins: [r.wins[1], r.wins[0]] });
     const d = await playDuel({ seed: 5, guestResult: other });
     expect(d.matches[0].outcome).toMatchObject({ status: 'disputed', winnerSeat: null, checking: true });
     expect(again(d.records[0])).toMatchObject({ passed: true, winnerSeat: d.matches[0].world.match.winner });
+  }, 30_000);
+});
+
+describe('whatever the guest\'s page sends, the record holds what the host\'s page played', () => {
+  /** Every INPUT changed or left out; `ms` since START. */
+  const sends = (change: (frames: IntentFrame[], ms: number, m: { t: number; f: number[] }) => string | null): DuelOptions['guestSends'] => (op, data, ms) => {
+    if (op !== OP.INPUT) return data;
+    const m = JSON.parse(data) as { t: number; f: number[] };
+    return change(unpackFrames(m.f), ms, m);
+  };
+  const last = (frames: IntentFrame[]) => frames[frames.length - 1];
+  const during = (ms: number) => ms > 20_000 && ms < 35_000;
+
+  const cases: [string, () => DuelOptions['guestSends']][] = [
+    ['one INPUT without its t', () => {
+      let done = false;
+      return sends((f, ms, m) => (done || ms < 20_000 ? JSON.stringify(m) : ((done = true), JSON.stringify({ f: packFrames(f.map((x) => ({ ...x, facing: (x.facing + 20_000) & 0xffff, press: 1 }))) }))));
+    }],
+    ['three times as many frames', () => {
+      let tick = 1000;
+      return sends((f) => message(f.slice(-2).flatMap((x) => [x, x, x]).map((x) => ({ ...x, tick: tick++ }))));
+    }],
+    ['now and then one frame', () => {
+      let n = 0;
+      return sends((f, ms) => (!during(ms) ? message(f) : ++n % 20 ? null : message([last(f)])));
+    }],
+    ['one frame, and then that one again', () => {
+      let first: IntentFrame | null = null;
+      return sends((f) => message([(first ??= f[0])]));
+    }],
+    ['many at once, the last one far ahead of the others', () => {
+      let kept: IntentFrame[] = [], n = 0;
+      return sends((f, ms) => {
+        if (!during(ms)) return message(f);
+        kept.push(...f.slice(-2));
+        if (++n % 45) return null;
+        const out = [...kept.slice(0, 40).map((x) => ({ ...x, press: 1 })), last(kept)];
+        kept = [];
+        return message(out);
+      });
+    }],
+    ['ticks that jump ahead and go on from there', () => sends((f, ms) => message(ms < 20_000 ? f : f.map((x) => ({ ...x, tick: x.tick + 5000 }))))],
+    ['a press in every frame', () => sends((f) => message(f.map((x) => ({ ...x, press: 1 + (x.tick % 4095) }))))],
+  ];
+  it.each(cases)('%s', async (_name, plan) => {
+    for (const seed of [2, 5]) {
+      const d = await playDuel({ seed, guestResult: other, guestSends: plan(), host: { latencyMs: 60, jitterMs: 60, stallEveryMs: 10_000, stallMs: 1000 } });
+      expect(d.matches[0].outcome).toMatchObject({ status: 'disputed', checking: true });
+      expect({ seed, answer: again(d.records[0]) }).toMatchObject({ seed, answer: { passed: true, reason: null, winnerSeat: d.matches[0].world.match.winner } });
+    }
+  }, 60_000);
+
+  it('frames the hub does not take do not count as input: a guest who sends no others has left', async () => {
+    const d = await playDuel({ seed: 5, guestResult: other, guestSends: sends((f, ms) => message(ms < 20_000 ? f : f.map((x) => ({ ...x, tick: x.tick + 2e12 })))) });
+    expect(d.matches[0].outcome).toMatchObject({ status: 'forfeit', reason: 'guest_stalled', winnerSeat: d.matches[0].start.hostSeat });
   }, 30_000);
 });
 
@@ -167,6 +247,43 @@ describe('a record that does not hold together is refused', () => {
     expect(await played(some, { styles: [BUSY, DUMMY] })).toMatchObject({ passed: false, reason: 'input not used' });
     expect(await played(some)).toMatchObject({ passed: false, reason: 'inputs differ' });
   }, 60_000);
+
+  /** The guest's frames reach the host's page all the same, but `open(ms, waiting)` says when. */
+  const heldBack = async (open: (ms: number, waiting: IntentFrame[]) => boolean) => {
+    const answers: string[] = [];
+    for (const seed of [2, 5, 6, 7]) {
+      let waiting: IntentFrame[] = [];
+      const d = await playDuel({
+        seed, hostSeat: (seed % 2) as 0 | 1,
+        hostGets: (op, data, ms) => {
+          if (op !== OP.INPUT) return data;
+          waiting.push(...unpackFrames((JSON.parse(data) as { f: number[] }).f));
+          if (ms > 3000 && !open(ms, waiting)) return null;
+          const out = message(waiting);
+          waiting = [];
+          return out;
+        },
+      });
+      answers.push(again(d.records[0]).reason ?? 'passed');
+    }
+    return answers;
+  };
+  const NOT_USED = Array(4).fill('input not used') as string[];
+
+  it('when it was used, but again and again too late to matter', async () => {
+    for (const [every, held] of [[9000, 2500], [9000, 1300], [4000, 1300], [1000, 700]]) {
+      expect({ every, held, answers: await heldBack((ms) => ms % every >= held) }).toEqual({ every, held, answers: NOT_USED });
+    }
+  }, 60_000);
+
+  it('when it waited each time the guest pressed something', async () => {
+    let since = 0;
+    expect(await heldBack((ms, waiting) => {
+      const open = !waiting.some((f) => f.press) || ms - since > 700;
+      if (open) since = ms;
+      return open;
+    })).toEqual(NOT_USED);
+  }, 30_000);
 
   it('when the pieces came late, or sooner than the match can run', () => {
     const last = record.pieces[record.pieces.length - 1].t;

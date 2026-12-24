@@ -30,7 +30,7 @@ check(record) // -> { passed, winnerSeat, ticks, reason }
 | `player rejoined` | The host's connection broke, or a piece is missing |
 | `not finished` | The pieces end before the match does |
 | `inputs differ` | The guest's side is not what the hub passed on |
-| `input not used` | Too much of the guest's input came in time and was not played |
+| `input not used` | Too much of the guest's input came in time and was played late or not at all |
 | `late` | Input or a piece took longer than a bad connection explains |
 | `too early` | A piece came before its ticks can have been played |
 | `fingerprint differs` | The state a piece names is not the one of this match |
@@ -61,6 +61,9 @@ before the release ("version mismatch") until they reload, and nothing here need
 
 **The hub must say `record: true` in START, or it gets no pieces.** That is how a page knows an older hub, which
 would count message 26 among the four messages a tick it takes from a player.
+
+With `record: true` the host's page also takes every frame it is sent, however far ahead of the others. Without it,
+it leaves out frames more than a minute ahead. The hub looks after that instead ("Which INPUT to pass on").
 
 With `checking: true` the results page adds: "The server is checking this duel. If the replay confirms a winner, the
 win counts."
@@ -107,14 +110,38 @@ Rules for the recorder:
   tick is enough.
 - Take PIECE from the host's seat only, while the match runs, up to 2,560 characters. The longest one a page can send
   is shorter. The first copy of a piece counts, and one with a lower number than the last is left out.
-- Write down an INPUT at the moment it is **passed on**. What was dropped (too long, too many, wrong phase) does not
-  belong in the record.
+- Write down an INPUT at the moment it is **passed on**, and pass on only what was written down (next section). What
+  was dropped (too long, too many, wrong phase) does not belong in the record.
 - The guest sends every frame twice. The first copy counts.
+- `broken` has no limit of its own; its entries count towards the 512 KB. A seat that joins with a new connection
+  before the old one has closed gets an entry too.
 - Stop at 512 KB of JSON text and keep nothing. The match pays as if it had not been recorded.
 - Finish the record for the outcomes `verified`, `draw` and `disputed`. A record without pieces is
   none. The hub decides forfeits itself.
 - A rematch is a match of its own, with a record of its own.
 - Match id, accounts and names do not belong in the record.
+
+### Which INPUT to pass on
+
+The host's page plays from the frames it gets, and the check from the frames in the record, so the two must be the
+same. In a match that is recorded, `MatchRecorder.input(t, body)` therefore decides about each INPUT as a whole:
+
+- `true`: its frames are written down. Pass the message on as it came.
+- `false`: nothing of it was. Drop it, and do not count it as a sign of life either (`guest_stalled`).
+
+It says `false` when
+
+- the body is not an object with a whole number `t` and a list `f`, or `f` is empty or not eight numbers a frame;
+- a guest tick is not a whole number from 0 to 10<sup>12</sup>, or is 256 or more behind the newest one;
+- the frames come faster than a page makes them. Each new frame counts 1, a gap in the ticks counts as many as are
+  missing, but 40 at most, and 2.2 are taken off per hub tick. An INPUT that would bring the count above 120 is
+  refused.
+
+A page makes two frames per hub tick. In 310 bot duels, most of them over uneven lines with stalls of up to 9 s, none
+of 1.3 million INPUTs was refused, and the count never went above 100. A refusal does not last: whoever sends at a
+page's pace again is taken again within a second.
+
+In a match that is not recorded nothing changes: every INPUT is passed on as before.
 
 ### The guest's frames as text
 
@@ -166,11 +193,33 @@ An honest match has to pass, so the check leaves room for bad connections. The n
 `src/check/server.ts`. They come from bots over simulated connections, not from people: look at the reasons that the
 first live matches give before anything depends on them, and change them there.
 
-A duel passes with jitter of 0.2 s, stalls of up to 2 s, a third of the guest's messages lost, a guest who drops out
-and returns, and a host at 12 frames a second. It is not confirmed when
+The guest's input has to be in the match soon after the hub passed it on:
+
+| Limit | Refused as |
+|---|---|
+| A frame that waits more than 3 s in a fight | `late` |
+| More than 10 % of the fight's ticks with a frame that has waited over 1 s, unless the page is catching up at full speed | `input not used` |
+| More than 3 presses, plus 3 % of the guest's, that did not get a tick of their own after the page had held with input waiting for 0.4 s | `input not used` |
+
+A duel passes with jitter of 0.2 s, a third of the guest's messages lost, a guest whose line stalls for up to 3 s or
+who drops out and returns, a host at 8 frames a second, and a host whose line is 0.35 s slow each way. It is not
+confirmed when
 
 - the host's page stands still for more than about three seconds during a fight, for example in a hidden tab;
-- the host's connection breaks, even for a moment. What is sent into a dying connection is not known to the hub.
+- the host's connection breaks, even for a moment. What is sent into a dying connection is not known to the hub;
+- the host's line stalls long and often. Bot duels that passed, of 60 each:
+
+| The host's line stands still for | Passed |
+|---|---|
+| up to 1 s, once in 10 s | 60 |
+| up to 1.5 s, once in 10 s | 59 |
+| up to 1.5 s, once in 6 s | 58 |
+| up to 2 s, once in 10 s | 40 |
+| up to 1.5 s, once in 6 s, both players, with jitter of 0.2 s and a tenth of the guest's messages lost | 35 |
+
+The check sees when the hub passed a frame on and when the match used it, but not why that took time. A host's line
+that is slow and steady, up to about 0.8 s there and back, is confirmed, and so are short waits in which no press was
+lost.
 
 ## Size and time
 
@@ -184,7 +233,8 @@ not been measured.
 | Record per minute | 38 KB | 39 to 42 KB |
 
 - The longest piece there can be is about 2.1 KB, below the 4,096 bytes of a socket message.
-- The longest match the rules allow (514 s) makes a record of about 360 KB at 42 KB a minute.
+- The longest match the rules allow (514 s) makes a record of about 360 KB at 42 KB a minute. With every number
+  new in every frame of the guest it was 110 KB a minute. Count how often the limit of 512 KB is reached.
 - One check of such a duel took 22 to 66 ms, the first one in a new process 126 ms with loading the file. That was
   Node 22 on a development Mac, in the child process of the hub's worker with its limits.
 - What the recorder costs in the hub's own JavaScript engine (goja) is not measured. Its state is plain numbers,

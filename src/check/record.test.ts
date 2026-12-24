@@ -18,6 +18,8 @@ const random = seededRandom(11);
 const n = (below: number) => Math.floor(random() * below);
 const frame = (tick: number): IntentFrame => ({ tick, mx: n(255) - 127, mz: n(255) - 127, facing: n(65536), aim: [n(9000) - 4500, n(1200), n(9000) - 4500], held: n(4), press: random() < 0.1 ? 1 + n(4095) : 0 });
 const framesOf = (r: MatchRecorder) => readFrames(r.finish([null, null])!.frames);
+/** An INPUT's body with these frames. */
+const body = (frames: IntentFrame[]) => ({ t: frames[0].tick, f: packFrames(frames) });
 
 describe('the hub\'s record', () => {
   it('keeps every frame once, the first copy, with the hub tick it came at', () => {
@@ -26,32 +28,86 @@ describe('the hub\'s record', () => {
     const at: number[] = [];
     let t = 3;
     for (let k = 0; k + 4 <= sent.length; k += 2) {
-      r.input(t, packFrames(sent.slice(k, k + 4)));
+      expect(r.input(t, body(sent.slice(k, k + 4)))).toBe(true);
       for (const i of k ? [2, 3] : [0, 1, 2, 3]) at[k + i] = t;
       t += random() < 0.1 ? 40 : 1;
     }
-    // A second copy that says something else, and frames from long ago.
-    r.input(t, packFrames([{ ...frame(5000), tick: sent[399].tick }, frame(5001), frame(12)]));
+    // Second copies that say something else.
+    expect(r.input(t, body([{ ...frame(5000), tick: sent[399].tick }, frame(5390)]))).toBe(true);
     expect(framesOf(r)).toEqual(sent.map((f, k) => ({ frame: f, t: at[k] })));
   });
 
   it('keeps frames that came out of order, after a jump, or many at once', () => {
-    const r = new MatchRecorder(HEAD), sent = [900, 901, 899, 902, 5_000_000, 4_999_990, 5_000_001, ...Array.from({ length: 30 }, (_, k) => 5_000_010 + k)].map(frame);
-    r.piece(0, PIECE, 40);
-    r.input(1, packFrames(sent));
-    expect(framesOf(r)).toEqual(sent.map((f) => ({ frame: f, t: 1 })));
-  });
-
-  it('copes with input that no page sends', () => {
     const r = new MatchRecorder(HEAD);
     r.piece(0, PIECE, 40);
-    for (const f of [undefined, null, 'x', {}, [1, 2], [NaN, 0, 0, 0, 0, 0, 0, 0], [1e300, 0, 0, 0, 0, 0, 0, 0], [-5, 0, 0, 0, 0, 0, 0, 0], ['a', 0, 0, 0, 0, 0, 0, 0]]) r.input(1, f);
-    r.input(2, [8, 1e300, -1e300, 1e9, 1e300, -1e300, 0.5, 1e9]);
+    const first = [900, 901, 899, 902].map(frame), then = [5_000_000, 4_999_990, 5_000_001, ...Array.from({ length: 30 }, (_, k) => 5_000_010 + k)].map(frame);
+    expect(r.input(1, body(first))).toBe(true);
+    expect(r.input(30, body(then))).toBe(true);
+    expect(framesOf(r)).toEqual([...first.map((f) => ({ frame: f, t: 1 })), ...then.map((f) => ({ frame: f, t: 30 }))]);
+  });
+
+  it('refuses an INPUT as a whole when anything in it is not what a page sends', () => {
+    const r = new MatchRecorder(HEAD), good = packFrames([frame(1000), frame(1001)]);
+    r.piece(0, PIECE, 40);
+    expect(r.input(0, { t: 1000, f: good })).toBe(true);
+    const next = packFrames([frame(1002)]), with0 = (tick: unknown) => [...next, tick, 0, 0, 0, 0, 0, 0, 0];
+    for (const f of [undefined, null, 'x', {}, [], [1, 2], [...next, 1003], with0(NaN), with0(null), with0('a'), with0(1003.4), with0(-5), with0(1e300), with0(2e12), with0(1002 - 256)]) {
+      expect({ f, passOn: r.input(1, { t: 1002, f }) }).toEqual({ f, passOn: false });
+    }
+    // The page reads an INPUT only with its `t`, and only as an object.
+    for (const x of [undefined, null, 'x', next, { f: next }, { t: 'x', f: next }]) expect(r.input(1, x)).toBe(false);
+    expect(framesOf(r)!.map((k) => k.frame.tick)).toEqual([1000, 1001]);
+    expect(r.input(1, { t: 1002, f: next })).toBe(true);
+    expect(framesOf(r)!.map((k) => k.frame.tick)).toEqual([1000, 1001, 1002]);
+  });
+
+  it('clamps what is out of range', () => {
+    const r = new MatchRecorder(HEAD);
+    r.piece(0, PIECE, 40);
+    expect(r.input(2, { t: 8, f: [8, 1e300, -1e300, 1e9, 1e300, -1e300, 0.5, 1e9] })).toBe(true);
     const kept = framesOf(r)!;
     expect(kept.map((k) => k.frame.tick)).toEqual([8]);
     expect(kept[0].frame.aim.every((v) => Math.abs(v) <= 50_000)).toBe(true);
     for (const text of ['!', '/', 'A', 'B', 'BB', 'J/////////////']) expect(readFrames(text)).toBeNull();
     expect(readFrames('')).toEqual([]);
+  });
+
+  it('takes frames as fast as a page makes them, also after a stall, and no faster', () => {
+    // Two frames a hub tick from a clock that is 5 % fast. Now and then nothing comes for up to 9 s, and then
+    // the last 20 messages, four a tick.
+    const r = new MatchRecorder(HEAD), waiting: IntentFrame[][] = [];
+    let tick = 100, stall = 0, sent = 0, refused = 0;
+    for (let t = 0; t < 30 * 600; t++) {
+      for (let k = tick; k + 2 <= 100 + (t + 1) * 2.1; k += 2, tick = k) waiting.push([k, k + 1].map(frame));
+      if (stall > 0) stall--;
+      else if (random() < 0.004) stall = n(270);
+      else for (let k = 0; k < 4 && waiting.length; k++, sent++) if (!r.input(t, body(waiting.shift()!))) refused++;
+      if (stall && waiting.length > 20) waiting.shift();
+    }
+    expect(sent).toBeGreaterThan(12_000);
+    expect(refused).toBe(0);
+
+    // Three times as fast: only one now and then is taken.
+    const fast = new MatchRecorder(HEAD);
+    let late = 0;
+    for (let t = 0, k = 0; t < 1800; t++, k += 6) if (fast.input(t, body([0, 1, 2, 3, 4, 5].map((j) => frame(k + j)))) && t > 900) late++;
+    expect(late).toBeGreaterThan(0);
+    expect(late).toBeLessThan(100);
+    // Nobody is shut out: at a page's pace again, it is all taken after less than a second.
+    const again = Array.from({ length: 300 }, (_, k) => fast.input(1800 + k, body([frame(10_800 + 2 * k), frame(10_801 + 2 * k)])));
+    expect(again.lastIndexOf(false)).toBeLessThan(30);
+
+    // Missing ticks count, but one long gap is only one gap: whoever was away for a minute goes on.
+    const sparse = new MatchRecorder(HEAD);
+    expect([0, 1, 2, 3, 4].map((k) => sparse.input(k, body([frame(100 + k * 39)])))).toEqual([true, true, true, false, false]);
+    expect(sparse.input(1800, body([frame(100 + 3600)]))).toBe(true);
+  });
+
+  it('writes down every time a seat leaves or joins', () => {
+    const r = new MatchRecorder(HEAD);
+    r.piece(0, PIECE, 40);
+    for (let k = 0; k < 400; k++) r.broke(1, k);
+    expect(r.finish([null, null])!.broken).toHaveLength(400);
   });
 
   it('keeps pieces in order, the first copy of each, and none that is too long', () => {
@@ -118,8 +174,8 @@ describe('docs/DUEL-CHECK.md', () => {
     expect(rows.map((r) => r.t)).toEqual([2, 3]);
     const r = new MatchRecorder(HEAD);
     r.piece(0, PIECE, 40);
-    r.input(2, rows[0].f);
-    r.input(3, [...rows[0].f, ...rows[1].f]);
+    expect(r.input(2, { t: 3619, f: rows[0].f })).toBe(true);
+    expect(r.input(3, { t: 3619, f: [...rows[0].f, ...rows[1].f] })).toBe(true);
     expect(r.finish([null, null])!.frames).toBe(rows[0].text + rows[1].text);
   });
 

@@ -4,8 +4,8 @@
  * through the match: START's contents, the guest's OP.INPUT, the host's OP.PIECE, both RESULTs, and
  * who leaves and joins. Plain code on purpose, so that it can be copied into the hub's module.
  */
-import { packFrames, unpackFrames, type IntentFrame } from '../net/intent';
-import type { ResultMsg } from '../net/protocol';
+import { FRAME_FIELDS, packFrames, unpackFrames, type IntentFrame } from '../net/intent';
+import { asInput, type ResultMsg } from '../net/protocol';
 import type { PieceMsg } from './pieces';
 
 export const RECORD_FORMAT = 1;
@@ -13,7 +13,7 @@ export const RECORD_FORMAT = 1;
 export const HUB_RATE = 30;
 /** A longer record (as JSON text) is not kept: the match pays as if it had not been recorded. */
 export const MAX_RECORD_BYTES = 512 * 1024;
-/** A longer OP.PIECE is not kept. The page's are 0.2 to 0.8 KB; the longest possible one fits (pieces.test.ts). */
+/** A longer OP.PIECE is not kept. The page's are 0.2 to 0.8 KB; the longest possible one fits (record.test.ts). */
 export const MAX_PIECE_BYTES = 2560;
 
 export interface DuelRecord {
@@ -23,7 +23,7 @@ export interface DuelRecord {
   seed: number;
   staffs: [string, string];
   hostSeat: 0 | 1;
-  /** The guest's frames as passed on to the host (writeFrames). */
+  /** The guest's frames as passed on to the host, written by MatchRecorder.input and read by readFrames. */
   frames: string;
   /** The host's pieces, each with the hub tick it came at. */
   pieces: (PieceMsg & { t: number })[];
@@ -47,6 +47,14 @@ const AIM_LIMIT = 50000;
 const SEEN = 256;
 /** Most frames under one header; more need another header. */
 const HEADER_FRAMES = 7;
+/** The highest guest tick there can be: far above any page's, and still exact in the text. */
+const MAX_TICK = 1e12;
+/**
+ * How fast a guest's frames may come. A page makes 2 per hub tick; PACE leaves room for its clock. On top of
+ * that SPARE may come at once, after a stall. Ticks that are missing count too, up to GAP in a row: the
+ * host's page jumps a longer gap.
+ */
+const PACE = 2.2, SPARE = 120, GAP = 40;
 
 /** A whole number from 0 up, 5 bits per digit, lowest first; 32 is added to every digit but the last. */
 function digits(v: number): string {
@@ -122,18 +130,39 @@ export class MatchRecorder {
   /** Guest ticks seen, for the last SEEN ticks: every frame is sent twice, and the first copy counts. */
   private readonly seen: Record<number, true> = {};
   private newest = -1;
+  /** What came faster than PACE, as of hub tick `loadT`. */
+  private load = 0;
+  private loadT = 0;
   private last = START_FRAME;
   private lastT = 0;
 
   constructor(private readonly head: Pick<DuelRecord, 'sim' | 'seed' | 'staffs' | 'hostSeat'>) {}
 
-  /** An OP.INPUT that was passed on to the host at hub tick `t`: `f` of its body. */
-  input(t: number, f: unknown): void {
-    const fresh: number[][] = [];
-    const list = unpackFrames(f);
+  /**
+   * An OP.INPUT that may go to the host at hub tick `t`: its body, parsed. True: it is written down, pass
+   * it on. False: nothing of it is, so leave it out. The host's page then plays from exactly the frames
+   * that are in the record. There is room to spare for what the guest's page sends, also after a stall.
+   */
+  input(t: number, body: unknown): boolean {
+    const f = asInput(body)?.f, list = unpackFrames(f);
+    if (!f || !list.length || list.length * FRAME_FIELDS !== f.length) return false;
+    let newest = this.newest, load = Math.max(0, this.load - PACE * (t - this.loadT));
     for (let i = 0; i < list.length; i++) {
       const tick = list[i].tick;
-      if (tick < 0 || tick > 1e12 || tick <= this.newest - SEEN || this.seen[tick]) continue;
+      if (tick !== f[i * FRAME_FIELDS] || tick < 0 || tick > MAX_TICK || tick <= newest - SEEN) return false;
+      if (tick > newest) {
+        load += Math.min(tick - newest, GAP);
+        newest = tick;
+      } else if (!this.seen[tick]) load++;
+    }
+    if (load > SPARE) return false;
+    this.load = load;
+    this.loadT = t;
+
+    const fresh: number[][] = [];
+    for (let i = 0; i < list.length; i++) {
+      const tick = list[i].tick;
+      if (this.seen[tick]) continue;
       this.seen[tick] = true;
       if (tick > this.newest) {
         // Frames come in order, so this forgets one tick for every new one.
@@ -161,6 +190,7 @@ export class MatchRecorder {
       this.last = fresh[i];
     }
     if (this.grow(text.length)) this.frames.push(text);
+    return true;
   }
 
   /** An OP.PIECE from the host's seat: its body, parsed, and the length of its text. The first copy counts. */
@@ -173,7 +203,7 @@ export class MatchRecorder {
 
   /** After START: `seat` left, or joined again (matchLeave, matchJoin). */
   broke(seat: number, t: number): void {
-    if (this.broken.length < 100) this.broken.push([seat, t]);
+    if (this.grow(10)) this.broken.push([seat, t]);
   }
 
   /** The record once the match is decided; null when it grew too long, or the page sent no pieces (an older one). */

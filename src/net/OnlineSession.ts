@@ -312,6 +312,7 @@ export class OnlineSession {
         if (this.state !== 'accepting' && this.state !== 'starting' && this.state !== 'hosting-room' && this.state !== 'joining-room') return;
         const first = this.start === null;
         this.start = s;
+        this.remoteInput.takeAll = !!s.record;
         this.startDeadline = Infinity;
         this.setState('playing');
         if (first) this.emit('start', s);

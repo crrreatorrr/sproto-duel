@@ -14,7 +14,9 @@
  *   skipping one per tick, which would play the guest back at double speed for as long as the
  *   outage lasted. Presses from the frames jumped over carry over only if within `maxLag`, like
  *   late frames: a tap from seconds ago does not fire.
- * - Frames more than `maxAhead` ticks ahead of playback are dropped (a forged far-future tick).
+ * - After an outage the next frame there is gets played. Those missing before it are not waited for.
+ * - Frames more than `maxAhead` ticks ahead of playback are dropped (a forged far-future tick), unless the
+ *   hub looks after that (`takeAll`).
  */
 import type { IntentFrame } from './intent';
 
@@ -66,6 +68,11 @@ export class RemoteInputBuffer {
    * yet), or -2 (a hold after clearHeld: the peer left, so no movement and no held buttons).
    */
   played = -1;
+  /**
+   * Take every frame, however far ahead. For a hub that records the match (START `record`): it passes on
+   * only what it wrote down (docs/DUEL-CHECK.md), and the record is right only if this page takes all of it.
+   */
+  takeAll = false;
   /** clearHeld ran since the last frame played: holds are idle. */
   private idleHold = false;
 
@@ -79,7 +86,7 @@ export class RemoteInputBuffer {
   }
 
   push(frames: readonly IntentFrame[]): void {
-    const ahead = this.opts.maxAhead ?? MAX_AHEAD;
+    const ahead = this.takeAll ? Infinity : this.opts.maxAhead ?? MAX_AHEAD;
     let from = this.playhead ?? (Number.isFinite(this.floor) ? this.floor + 1 : Infinity);
     // The guest's ticks count from its page load, not from the match: its first batch sets the window.
     // (A forged lone first tick shuts out only the forger's own later frames.)
@@ -149,6 +156,7 @@ export class RemoteInputBuffer {
       this.playhead++;
       this.overruns++;
     }
+    if (this.starved >= (this.opts.outageTicks ?? 10)) while (this.playhead < this.newest && !this.frames.has(this.playhead)) this.playhead++;
     const f = this.frames.get(this.playhead);
     if (!f) {
       // Underrun: hold movement and held buttons, wait a tick (the delay grows by one).

@@ -192,6 +192,32 @@ describe('RemoteInputBuffer catch-up', () => {
     expect(b.depth).toBeGreaterThan(500);
   });
 
+  it('takes frames from any distance when the hub says which ones count (takeAll)', () => {
+    const b = buf();
+    b.takeAll = true;
+    b.push([frame(0), frame(1), frame(2)]);
+    for (let i = 0; i < 3; i++) b.next();
+    b.push([frame(1e12 - 1), frame(1e12)]);
+    const t0 = performance.now(), played = Array.from({ length: 13 }, () => (b.next(), b.played));
+    expect(performance.now() - t0).toBeLessThan(200);
+    expect(played.filter((t) => t >= 0)).toEqual([1e12 - 1, 1e12]);
+  });
+
+  it('after an outage it goes on with the next frame there is, and does not wait for those before it', () => {
+    const b = buf();
+    b.push([frame(0), frame(1), frame(2)]);
+    for (let i = 0; i < 3 + 10; i++) b.next();
+    // A few frames behind a gap: too few to jump for.
+    b.push([frame(20), frame(21), frame(22)]);
+    expect([b.next(), b.next(), b.next()].map((f) => f?.tick)).toEqual([20, 21, 22]);
+    // The newest frame is alone, and the ticks right before it are missing: the jump lands on it.
+    for (let i = 0; i < 10; i++) b.next();
+    b.push([...Array.from({ length: 30 }, (_, k) => frame(23 + k)), frame(100)]);
+    b.next();
+    expect(b.played).toBe(100);
+    expect(b.catchUps).toBe(1);
+  });
+
   it('plays a guest whose page had been open for an hour: its ticks do not start at 0', () => {
     const b = buf(), t = 216_000;
     b.push([frame(t), frame(t + 1), frame(t + 2)]);

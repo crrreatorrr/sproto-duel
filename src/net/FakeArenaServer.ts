@@ -258,9 +258,9 @@ export class FakeArenaMatch {
       }
       case OP.INPUT:
         if (this.phase !== 'playing' || seat === this.hostSeat || data.length > 2048) return void this.relayed.dropped++;
+        if (this.recorder && !this.recorder.input(this.tick - this.startedTick, parseJson(data))) return void this.relayed.dropped++;
         this.lastInputTick = this.tick;
         this.relayed.input++;
-        this.recorder?.input(this.tick - this.startedTick, (parseJson(data) as { f?: unknown } | null)?.f);
         this.sendTo(this.hostSeat, OP.INPUT, data);
         return;
       case OP.SNAPSHOT:
