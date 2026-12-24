@@ -150,7 +150,15 @@ async function install() {
   };
   const settings = (tab) => () => m.showSettings(noop, tab);
   const main = (mode) => () => { m.showMain(); press(`[data-mode="${mode}"]`); };
-  /** Open a screen with some of the App's answers replaced. */
+  /** Open a screen with some of the App's answers replaced until the next one opens: an open menu can ask again with every frame. */
+  let restore = noop;
+  const held = (over, fn) => () => {
+    const was = { ...m.h };
+    Object.assign(m.h, over);
+    restore = () => Object.assign(m.h, was);
+    fn();
+  };
+  /** The same, only while it opens. */
   const given = (over, fn) => () => {
     const was = { ...m.h };
     Object.assign(m.h, over);
@@ -163,7 +171,7 @@ async function install() {
     more: () => { m.showMain(); press('[data-act="more"]'); },
     'settings-audio': settings('Audio'), 'settings-controls': settings('Controls'), 'settings-display': settings('Display'), 'settings-progress': settings('Progress'),
     'forget-spells': () => m.confirmSheet('Forget learned spells?', 'This removes all learned boss spells from your saved progress.', 'Forget spells', noop, noop, 'quick'),
-    'main-sign-in': given({ signInLabel: () => 'Create account', pendingShop: () => true, pendingBottle: () => true }, main('gauntlet')),
+    'main-sign-in': held({ signInLabel: () => 'Create account', pendingShop: () => true, pendingBottle: () => true }, main('gauntlet')),
     'sign-in-run': () => m.confirmSignIn('Your Boss Gauntlet run (fight 3 of 5) stays on this device. An account plays its own run. You find this one here again when you play without signing in.', noop),
     import: () => m.showImport({ question: 'Add progress from this device to Archmage of the North? 5 spells, 7 characters, 3 gauntlet clears, Practice done. You can do this once for each game. If you choose Not mine, we will not ask again on this device.', accept: 'Add it', decline: 'Not mine', later: 'Ask me later' }, noop),
     controller: () => m.showControls({ main: true, hub: true, reopen: noop }),
@@ -200,6 +208,9 @@ async function install() {
     names: () => Object.keys(screens),
     show(name) {
       m.toastEl.style.opacity = '';
+      restore();
+      restore = noop;
+      this.open = name;
       screens[name]();
       document.activeElement?.blur?.();
       toTop();
@@ -221,6 +232,7 @@ async function install() {
       const screen = m.root.querySelector('.menu-screen');
       const primary = [...screen.querySelectorAll('button.primary, .rune-launch, .room-code-big, .click-resume')].filter(visible);
       if (primary.length && !primary.some((b) => inside(b.getBoundingClientRect()))) out.push(`the main button ${label(primary[0])} needs scrolling (${at(primary[0].getBoundingClientRect())})`);
+      if (this.open === 'main-sign-in' && !screen.querySelector('[data-act="sign-in"]')) out.push('there is no sign-in button');
       // Nobody opened this one, and one of its answers cannot be taken back: all of it is in view.
       if (screen.matches('.import')) for (const b of screen.querySelectorAll('button, .rune-note')) if (!inside(b.getBoundingClientRect())) out.push(`${label(b)} needs scrolling (${at(b.getBoundingClientRect())})`);
       if (screen.matches('.import') && scrollers().length) out.push('the question needs scrolling');
