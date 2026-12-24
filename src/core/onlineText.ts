@@ -48,6 +48,12 @@ export function onlineReason(code: string): string {
   return 'Something went wrong with Online Duel. Try again.';
 }
 
+/** The results line of a disputed match. `checking`: the hub plays it again (docs/DUEL-CHECK.md). */
+export function disputedText(o: OutcomeMsg, stake: string): string {
+  const text = `Disputed: the two results did not match · ${stake}`;
+  return o.checking ? `${text}. The server is checking this duel. If the replay confirms a winner, the win counts.` : text;
+}
+
 /**
  * The results title. The server's verdict decides; until it arrives (and when the two sides
  * disagreed, `disputed`) it is this side's own score, `wins` = [mine, theirs].

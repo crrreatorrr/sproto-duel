@@ -46,6 +46,11 @@ export const OP = {
    * (accept, decline, found, rematch). A server that does not know it ignores it.
    */
   LOG: 25,
+  /**
+   * Host -> server: what both seats did in the last 60 sim ticks (src/check/pieces.ts), so that the
+   * hub can play the match again (docs/DUEL-CHECK.md). Sent only when START says `record`.
+   */
+  PIECE: 26,
 } as const;
 export type OpCode = (typeof OP)[keyof typeof OP];
 
@@ -53,8 +58,9 @@ export type OpCode = (typeof OP)[keyof typeof OP];
 export const STAFF_WHITELIST = STAFF_IDS;
 export const DEFAULT_STAFF = SPROTO_STAFF;
 
-export interface HelloMsg { v: string; staff: string }
-export interface StartMsg { seat: 0 | 1; hostSeat: 0 | 1; names: [string, string]; staffs: [string, string]; rules: 'online1'; seed: number }
+/** `sim` is the simulation this page runs (simVersion): additive, a hub may ignore it. */
+export interface HelloMsg { v: string; staff: string; sim?: string }
+export interface StartMsg { seat: 0 | 1; hostSeat: 0 | 1; names: [string, string]; staffs: [string, string]; rules: 'online1'; seed: number; /** The hub records this match and wants OP.PIECE. */ record?: boolean }
 import type { InputDigestMsg } from './inputProof';
 export interface InputMsg { t: number; f: number[] }
 export interface RoundMsg { round: number; winnerSeat: 0 | 1 | null; reason: 'ko' | 'time'; wins: [number, number] }
@@ -70,7 +76,7 @@ export interface ResultMsg {
   inputs?: InputDigestMsg;
 }
 export type OutcomeStatus = 'verified' | 'disputed' | 'forfeit' | 'draw' | 'timeout' | 'both_left' | 'server_shutdown';
-export interface OutcomeMsg { status: OutcomeStatus; winnerSeat: 0 | 1 | null; reason: string; paid: Record<string, number>; balances?: Record<string, number> }
+export interface OutcomeMsg { status: OutcomeStatus; winnerSeat: 0 | 1 | null; reason: string; paid: Record<string, number>; balances?: Record<string, number>; /** The hub plays this match again before it decides. */ checking?: boolean }
 export interface CancelMsg { reason: string; seat?: number }
 export interface PeerMsg { seat: number; present: boolean; graceS: number }
 export interface PingMsg { c: number; s?: number }
@@ -94,7 +100,7 @@ export function asStart(x: unknown): StartMsg | null {
   if (!isObj(x) || !isSeat(x.seat) || !isSeat(x.hostSeat)) return null;
   const names = Array.isArray(x.names) && x.names.length === 2 ? x.names.map((n) => String(n ?? '').slice(0, 24)) : ['Player 1', 'Player 2'];
   const staffs = Array.isArray(x.staffs) && x.staffs.length === 2 ? x.staffs.map((s) => normalizeStaff(s)) : [DEFAULT_STAFF, DEFAULT_STAFF];
-  return { seat: x.seat, hostSeat: x.hostSeat, names: names as [string, string], staffs: staffs as [string, string], rules: 'online1', seed: isInt(x.seed) ? x.seed : 0 };
+  return { seat: x.seat, hostSeat: x.hostSeat, names: names as [string, string], staffs: staffs as [string, string], rules: 'online1', seed: isInt(x.seed) ? x.seed : 0, ...(x.record === true ? { record: true } : {}) };
 }
 
 export function asInput(x: unknown): InputMsg | null {
@@ -127,6 +133,7 @@ export function asOutcome(x: unknown): OutcomeMsg | null {
     reason: typeof x.reason === 'string' ? x.reason : '',
     paid,
     balances: isObj(x.balances) ? balances : undefined,
+    ...(x.checking === true ? { checking: true } : {}),
   };
 }
 

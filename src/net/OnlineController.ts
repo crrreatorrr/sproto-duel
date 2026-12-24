@@ -21,6 +21,7 @@ import { events, type GameEvents } from '../core/events';
 import type { Game } from '../core/Game';
 import type { Match } from '../core/Match';
 import type { Wizard } from '../wizard/Wizard';
+import { PieceWriter } from '../check/pieces';
 import { EventPlayer, EventRecorder, NET_EVENT_NAMES, type EventWorld } from './events';
 import { encodeIntent, pressCounters } from './intent';
 import type { OnlineSession } from './OnlineSession';
@@ -71,6 +72,8 @@ export class OnlineController {
   /** Host: which guest frame each sim tick played, for the referee (OP.LOG `net.guestFrames`). */
   guestTicks = new GuestTickMap();
   private lastMappedTick = -1;
+  /** Host: what both seats did, for a hub that records the match (START `record`). */
+  private pieces: PieceWriter | null = null;
   active = false;
 
   constructor(
@@ -118,6 +121,7 @@ export class OnlineController {
       g.controllers[1] = new RemoteSource(g.enemy, this.session.remoteInput);
       this.guestTicks = new GuestTickMap();
       this.lastMappedTick = -1;
+      this.pieces = start.record ? new PieceWriter((p) => this.session.sendPiece(p)) : null;
       const rec = (this.recorder = new EventRecorder(this.world()));
       for (const name of NET_EVENT_NAMES) {
         this.offs.push(events.on(name as keyof GameEvents, (p) => rec.record(name, p as unknown as Record<string, unknown>)));
@@ -160,6 +164,7 @@ export class OnlineController {
     if (sim && sim.world.tick - 1 > this.lastMappedTick) {
       this.lastMappedTick = sim.world.tick - 1;
       this.guestTicks.record(this.lastMappedTick, this.session.remoteInput.played);
+      this.pieces?.tick(sim.world, sim.inputs, this.session.remoteInput.played);
     }
     if (this.session.state !== 'playing') return;
     if (this.game.simTick % N.snapEveryTicks !== 0 || this.game.simTick === this.lastSnapTick) return;

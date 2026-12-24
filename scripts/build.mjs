@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * The production build (`npm run build`, after the typecheck): the client bundle, the check that it
- * ships no debug code, and the server sim, all in a staging folder that replaces dist/ only once
- * every step has passed. dist/duel-sim.server.js is tracked in git and `vite build` empties its
- * output folder, so building straight into dist/ left that file deleted when a later step failed.
+ * ships no debug code, the server sim, and the hub's check file (docs/DUEL-CHECK.md), all in a
+ * staging folder that replaces dist/ only once every step has passed. dist/duel-sim.server.js is
+ * tracked in git and `vite build` empties its output folder, so building straight into dist/ left
+ * that file deleted when a later step failed.
  * A build given VITE_NAKAMA_SERVER_KEY is a release, so it also fails if it holds a dev credential.
  */
 import fs from 'node:fs';
@@ -12,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build, loadEnv } from 'vite';
 import { buildBundle } from './build-server-sim.mjs';
+import { writeCheck } from './build-check.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -44,6 +46,7 @@ try {
   const { version, text } = await buildBundle();
   process.env.DUEL_SIM_VERSION = version;
   await build({ build: { outDir: STAGE, emptyOutDir: true } });
+  await writeCheck(STAGE, version);
   execFileSync(process.execPath, [path.join(ROOT, 'scripts/check-prod-debug.mjs'), STAGE], { stdio: 'inherit' });
   fs.writeFileSync(path.join(STAGE, 'duel-sim.server.js'), text);
   // Read as Vite reads it: the environment, then .env files.

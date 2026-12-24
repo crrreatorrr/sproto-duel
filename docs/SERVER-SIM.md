@@ -11,6 +11,9 @@ result, so the browser would no longer decide who won.
 > modified host. Boss-fight reward claims are not replayed either. Everything below describes the
 > bundle and the contract the hub would use; the goldens, goja runner and CI checks keep that
 > bundle correct for when it is wired.
+>
+> A second way needs no log at the end: the hub writes a match down while it runs, and a program beside
+> the hub plays it again with `check/<sim version>.js` from the web build. See [DUEL-CHECK.md](DUEL-CHECK.md).
 
 This document grows with the stacked pull requests:
 

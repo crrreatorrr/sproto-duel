@@ -10,6 +10,7 @@ import {
   type OutcomeMsg, type ResultMsg, type RoundMsg,
 } from './protocol';
 import type { OnlineCount } from './protocol';
+import { MatchRecorder, type DuelRecord } from '../check/record';
 import type { OnlineLobby } from './OnlineSession';
 import { loopbackPair, type LinkOptions, type LoopbackTransport, type NetPeer, type NetTransport, type Scheduler } from './transport';
 
@@ -43,6 +44,8 @@ interface Player {
   /** Quick-match accept window. Private rooms and rematches leave this false. */
   accepted: boolean;
   staff: string;
+  /** HELLO `sim`. */
+  sim?: unknown;
   leftTick: number | null;
 }
 
@@ -72,6 +75,9 @@ export class FakeArenaMatch {
   rematchMatchId = '';
   /** Relayed message counts (tests). */
   readonly relayed = { input: 0, snapshot: 0, dropped: 0 };
+  private recorder: MatchRecorder | null = null;
+  /** Messages this tick, per seat (FakeArenaServer.messagesPerTick). */
+  private readonly counts = [0, 0];
 
   constructor(
     private readonly server: FakeArenaServer,
@@ -111,6 +117,7 @@ export class FakeArenaMatch {
       if (e.leaves.some((l) => l.userId === user.userId) && p.link === serverEnd) this.onLeave(seat);
     });
     if (wasAway && this.phase === 'playing') {
+      this.recorder?.broke(seat, this.tick - this.startedTick);
       this.sendTo(1 - seat, OP.PEER, { seat, present: true, graceS: 0 });
       this.sendStart(seat);
     }
@@ -125,6 +132,7 @@ export class FakeArenaMatch {
     const p = this.players[seat];
     p.link = null;
     p.leftTick = this.tick;
+    if (this.phase === 'playing') this.recorder?.broke(seat, this.tick - this.startedTick);
     if (this.phase === 'accept') {
       this.endAccept('declined', seat);
       return;
@@ -148,7 +156,13 @@ export class FakeArenaMatch {
   private sendStart(seat: number): void {
     const names = this.players.map((p) => p.user.username) as [string, string];
     const staffs = this.players.map((p) => p.staff) as [string, string];
-    this.sendTo(seat, OP.START, { seat, hostSeat: this.hostSeat, names, staffs, rules: 'online1', seed: 1234 });
+    this.sendTo(seat, OP.START, { seat, hostSeat: this.hostSeat, names, staffs, rules: 'online1', seed: this.server.seed, ...(this.recorder ? { record: true } : {}) });
+  }
+
+  /** A match is recorded only when the host's page said which sim it runs. */
+  private startRecord(): void {
+    const [a, b] = this.players, sim = this.players[this.hostSeat].sim;
+    if (this.server.record && typeof sim === 'string') this.recorder = new MatchRecorder({ sim, seed: this.server.seed, staffs: [a.staff, b.staff], hostSeat: this.hostSeat });
   }
 
   private sendFound(seat: number): void {
@@ -215,6 +229,8 @@ export class FakeArenaMatch {
   }
 
   private onMessage(seat: number, op: number, data: string): void {
+    // Pieces have their own count on a hub that records, so they never push out a RESULT.
+    if (!(op === OP.PIECE && this.recorder) && ++this.counts[seat] > this.server.messagesPerTick) return void this.relayed.dropped++;
     if (this.phase === 'done') {
       if (!this.rematchOpen || this.rematchClosed >= 0) return;
       if (op === OP.PING) {
@@ -237,12 +253,14 @@ export class FakeArenaMatch {
         }
         this.players[seat].hello = true;
         this.players[seat].staff = normalizeStaff(m.staff);
+        this.players[seat].sim = (m as { sim?: unknown }).sim;
         return;
       }
       case OP.INPUT:
         if (this.phase !== 'playing' || seat === this.hostSeat || data.length > 2048) return void this.relayed.dropped++;
         this.lastInputTick = this.tick;
         this.relayed.input++;
+        this.recorder?.input(this.tick - this.startedTick, (parseJson(data) as { f?: unknown } | null)?.f);
         this.sendTo(this.hostSeat, OP.INPUT, data);
         return;
       case OP.SNAPSHOT:
@@ -250,6 +268,9 @@ export class FakeArenaMatch {
         this.lastSnapTick = this.tick;
         this.relayed.snapshot++;
         this.sendTo(1 - this.hostSeat, OP.SNAPSHOT, data);
+        return;
+      case OP.PIECE:
+        if (this.phase === 'playing' && seat === this.hostSeat) this.recorder?.piece(this.tick - this.startedTick, parseJson(data), data.length);
         return;
       case OP.ROUND: {
         if (this.phase !== 'playing' || seat !== this.hostSeat) return;
@@ -364,7 +385,9 @@ export class FakeArenaMatch {
       const uid = this.players[winnerSeat].user.userId;
       this.server.payouts.push({ matchId: this.id, userId: uid, amount: ARENA.WIN_TICKETS });
     }
-    this.outcome = { status, winnerSeat, reason, paid };
+    const record = status === 'verified' || status === 'draw' || status === 'disputed' ? this.recorder?.finish(this.results) : null;
+    if (record) this.server.records.push(record);
+    this.outcome = { status, winnerSeat, reason, paid, ...(record && status === 'disputed' ? { checking: true } : {}) };
     this.broadcast(OP.OUTCOME, this.outcome);
     this.phase = 'done';
     this.doneTick = this.tick;
@@ -380,6 +403,7 @@ export class FakeArenaMatch {
   /** One server tick (30 Hz). Returns false once the match has ended and lingered. */
   loop(): boolean {
     this.tick++;
+    this.counts.fill(0);
     const T = ARENA.TICK_RATE;
     if (this.phase === 'done') {
       if (this.rematchOpen && this.rematchClosed < 0) {
@@ -398,6 +422,7 @@ export class FakeArenaMatch {
       if (ready) {
         this.phase = 'playing';
         this.startedTick = this.lastInputTick = this.lastSnapTick = this.tick;
+        this.startRecord();
         this.sendStart(0);
         this.sendStart(1);
       } else if (this.phase === 'accept') {
@@ -437,6 +462,14 @@ export class FakeArenaServer {
   /** Host seat for the next match (tests pin it; default alternates). */
   nextHostSeat: 0 | 1 | null = null;
   private flip: 0 | 1 = 0;
+  /** START's seed (the hub draws one per match). */
+  seed = 1234;
+  /** Write matches down for the check file (docs/DUEL-CHECK.md), as a hub that checks results does. Off: an older hub. */
+  record = false;
+  /** Records of the decided matches. */
+  readonly records: DuelRecord[] = [];
+  /** Messages taken from one player per tick, the rest are dropped (the hub's MAX_MSGS_PER_TICK is 4). */
+  messagesPerTick = Infinity;
 
   constructor(
     readonly scheduler: Scheduler,

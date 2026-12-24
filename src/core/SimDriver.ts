@@ -44,7 +44,8 @@ export class SimDriver {
   /** Game wizard for each sim wizard index (online: by network seat). */
   readonly seats: Wizard[];
   private readonly counters: Record<string, number>[] = [];
-  private readonly inputs: (SimInput | null)[] = [null, null, null];
+  /** What each seat did in the latest tick. */
+  readonly inputs: (SimInput | null)[] = [null, null, null];
   /** Spell-wave effects by sim wave id. */
   private readonly waves = new Map<number, NonNullable<ReturnType<Game['spells']['spellFx']['wave']>>>();
   /** Sim tick of the last state applied. */
