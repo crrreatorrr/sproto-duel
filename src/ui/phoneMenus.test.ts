@@ -170,3 +170,15 @@ describe('keyboardFit', () => {
     expect(keyboardFit(844, { height: 400, offsetTop: 0, scale: 2 })).toBeNull();
   });
 });
+
+describe('the Items screen on a phone', () => {
+  it('names no keys, and every row is a button a thumb can press', () => {
+    phone();
+    const row = { id: 'a', name: 'Marina Anchor', line: 'Your staff looks like the Anchor.', status: 'owned' as const, can: 'wear' as const, saving: false };
+    const menus = open({ items: () => ({ view: () => ({ rows: [row, { ...row, id: 'b', status: 'locked', can: null }], loading: false, note: '', retry: false }), load: async () => {}, toggle: async () => '' }) });
+    menus.showItems();
+    expect(visibleText(menus)).toContain('Marina Anchor');
+    expect(visibleText(menus)).not.toMatch(KEYS);
+    expect([...menus.root.querySelectorAll('.item-list > *')].map((el) => el.tagName)).toEqual(['BUTTON', 'BUTTON']);
+  });
+});

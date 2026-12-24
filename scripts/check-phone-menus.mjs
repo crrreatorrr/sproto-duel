@@ -138,10 +138,28 @@ async function install() {
     Object.assign(m.h, over);
     try { fn(); } finally { Object.assign(m.h, was); }
   };
+  // The longest texts a row can have (src/hub/sharedItems.ts).
+  const item = (id, name, status, can, line) => ({ id, name, status, can, line, saving: false });
+  const itemsMenu = {
+    load: async () => {}, toggle: async () => '',
+    view: () => ({
+      loading: false, retry: true, note: 'The hub did not answer. This is your last list.',
+      rows: [
+        item('a', 'Marina Anchor', 'worn', 'remove', 'Your staff looks like the Anchor. Your boss skin holds no staff, so it does not show now.'),
+        item('b', 'The Gavel', 'owned', 'wear', 'Your staff looks like the Gavel.'),
+        item('c', 'Warlock Robe', 'owned', null, 'You earned it here. Use it in the plaza, Sproto Open World, Sproto Coop Battle and Sproto Fighter.'),
+        item('d', 'Duelist', 'worn', null, 'Shown under your name. Titles are chosen in the plaza.'),
+        item('e', 'The Remote', 'locked', null, 'Finish the campaign in Sproto Arcade.'),
+      ],
+    }),
+  };
   const screens = {
     'main-quick': main('quick'), 'main-gauntlet': main('gauntlet'), 'main-versus': main('versus'), 'main-online': main('online'), 'main-practice': main('practice'),
     'main-saved': given({ gauntletStatus: () => ({ canContinue: true, next: BOSSES[1], nextIndex: 1, clears: 0 }), pendingShop: () => true, pendingBottle: () => true }, main('gauntlet')),
     loadout: () => m.showLoadout(),
+    'loadout-items': given({ items: () => itemsMenu }, () => m.showLoadout()),
+    items: given({ items: () => itemsMenu }, () => m.showItems()),
+    'items-failed': given({ items: () => ({ ...itemsMenu, view: () => ({ rows: null, loading: false, retry: true, note: 'Could not load your items. They are safe.' }) }) }, () => m.showItems()),
     more: () => { m.showMain(); press('[data-act="more"]'); },
     'settings-audio': settings('Audio'), 'settings-controls': settings('Controls'), 'settings-display': settings('Display'), 'settings-progress': settings('Progress'),
     'forget-spells': () => m.confirmSheet('Forget learned spells?', 'This removes all learned boss spells from your saved progress.', 'Forget spells', noop, noop, 'quick'),

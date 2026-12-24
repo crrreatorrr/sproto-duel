@@ -999,6 +999,23 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
 .menus button.char-pick.locked { opacity: 0.55; border-style: dashed; }
 .menus button.char-pick.locked .staff-orb { box-shadow: none; }
 .staff-ranked, .staff-lock { margin: 0; font-size: 13px; letter-spacing: 0.04em; color: var(--gold); }
+/* Items from the other games (Loadout > Items). */
+.items-panel { grid-template-columns: minmax(0, 1fr); }
+.menu-panel .items-note { color: var(--gold); }
+.menu-panel .items-note:empty { display: none; }
+.item-list { display: grid; gap: 8px; }
+.menus button.item-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px;
+  padding: 9px 12px; text-align: left; text-transform: none; letter-spacing: 0.02em; white-space: normal;
+}
+.item-row b { font-size: 16px; letter-spacing: 0.05em; }
+.item-row em { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-dim); }
+.item-row small { grid-column: 1 / -1; font-size: 14px; line-height: 1.25; color: var(--ink-dim); }
+.menus button.item-row.worn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.item-row.worn em { color: var(--accent); }
+.menus button.item-row[aria-disabled='true'] { cursor: default; }
+.menus button.item-row.locked { border-style: dashed; }
+.item-row.locked b { color: var(--ink-dim); }
 .menu-actions { display: grid; gap: 10px; }
 .menu-actions.row { grid-auto-flow: column; grid-auto-columns: 1fr; }
 .menu-screen.howto .menu-actions, .menu-screen.settings .menu-actions {

@@ -2,6 +2,7 @@ import type { GameMode } from '../App';
 import { BRAND, MODES, MODE_ORDER, seal, sheet } from './spellMenu';
 import { CONFIG, type Difficulty } from '../config';
 import type { ExchangeView, HubStatus } from '../hub/link';
+import type { ItemRow, ItemsView } from '../hub/sharedItems';
 import { padGlyph, type InputDevice, type PadButton, type PadStyle } from '../core/Gamepad';
 import {
   ACTION_LABELS, DEADZONE_MAX, DEADZONE_MIN, applyControlPrefs, bindKey, bindPad, clearKey, defaultControlPrefs,
@@ -347,6 +348,15 @@ export interface VersusJoinView {
   pads: number;
 }
 
+/** What the Items screen needs (src/hub/sharedItems.ts). */
+export interface ItemsMenu {
+  view(): ItemsView;
+  /** Ask the hub again. Never rejects. */
+  load(): Promise<void>;
+  /** Put the item on, or take it off when it is worn. Resolves with what to say, '' when it is saved. */
+  toggle(id: string): Promise<string>;
+}
+
 export interface MenuHandlers {
   /** Quick Duel against the Rival at Settings.quickDifficulty. */
   start(): void;
@@ -409,6 +419,8 @@ export interface MenuHandlers {
   selectCharacter?(id: string): void;
   /** The loadout preview slot (App fills it). */
   titleStage?(slot: HTMLElement): void;
+  /** The player's items from the other games. Null, or missing: the Loadout has no Items button. */
+  items?(): ItemsMenu | null;
   /**
    * A fight is going on behind the menu: 'local' (paused), 'online' (a live match that never
    * pauses), or null. Main Menu and Hub ask before leaving one.
@@ -516,8 +528,15 @@ function rewardKeys(id: RewardSpellId, style: PadStyle): string {
   return `${key} · ${CONFIG.gamepad.bindings[id].map((b) => padGlyph(b, style)).join(' / ')}`;
 }
 
+/** One row of the Items screen. A row that does nothing when pressed is still a button, so a pad can reach its text. */
+function itemRowHtml(row: ItemRow): string {
+  const idle = row.can === null || row.saving;
+  const mark = row.saving ? 'Saving…' : row.can === 'wear' ? 'Wear' : row.can === 'remove' ? 'Take off' : row.status === 'worn' ? 'Worn' : row.status === 'owned' ? 'Yours' : 'Locked';
+  return `<button type="button" class="item-row ${row.status}" data-item="${escapeHtml(row.id)}" aria-pressed="${row.status === 'worn'}"${idle ? ' aria-disabled="true"' : ''}><b>${escapeHtml(row.name)}</b><em>${mark}</em><small>${escapeHtml(row.line)}</small></button>`;
+}
+
 const START_ACTS = new Set(['begin', 'start', 'gauntlet', 'practice', 'again']);
-const OPEN_ACTS = new Set(['settings', 'more', 'howto', 'loadout', 'exchange', 'online', 'versus']);
+const OPEN_ACTS = new Set(['settings', 'more', 'howto', 'loadout', 'items', 'exchange', 'online', 'versus']);
 const LEAVE_ACTS = new Set(['menu', 'quit', 'leave']);
 
 /**
@@ -1222,13 +1241,63 @@ export class Menus {
 
   showLoadout(): void {
     const s = this.mount(`<div class="menu-panel loadout-panel"><h2>Loadout</h2>${this.characterRackHtml()}
-      ${this.staffRackHtml(false)}<div class="menu-actions"><button class="primary" data-act="back">Back</button></div></div>
+      ${this.staffRackHtml(false)}<div class="menu-actions">${this.h.items?.() ? '<button data-act="items">Items</button>' : ''}<button class="primary" data-act="back">Back</button></div></div>
       <div class="title-slot" data-title-slot></div>`, 'loadout');
     this.bindCharacter(s);
     this.bindStaff(s);
     this.h.titleStage?.(s.querySelector<HTMLElement>('[data-title-slot]')!);
     this.sysBar(s, { main: true, hub: true, reopen: () => this.showLoadout() });
+    this.on(s, '[data-act="items"]', () => this.showItems());
     this.on(s, '[data-act="back"]', () => { this.showMain(); this.focus('[data-act="loadout"]'); });
+  }
+
+  /**
+   * The player's items from the other games: what each does here, or how to get it. Pressing an owned
+   * one puts it on or takes it off; the row changes once the hub has saved that. A list that did not
+   * load is said to be that, with Try again, and is never shown as an empty one.
+   */
+  showItems(): void {
+    const items = this.h.items?.();
+    if (!items) return this.showLoadout();
+    const s = this.mount(`<div class="menu-panel loadout-panel items-panel"><h2>Items</h2>
+      <p class="note">Won in the Sproto games. Only you see them, and they never change a fight.</p>
+      <p class="note items-note" role="status"></p>
+      <div class="item-list" data-item-list></div>
+      <div class="menu-actions"><button data-act="retry" hidden>Try again</button><button class="primary" data-act="back" data-autofocus>Back</button></div></div>
+      <div class="title-slot" data-title-slot></div>`, 'items loadout');
+    this.sysBar(s, { main: true, hub: true, reopen: () => this.showItems() });
+    this.h.titleStage?.(s.querySelector<HTMLElement>('[data-title-slot]')!);
+    const list = s.querySelector<HTMLElement>('[data-item-list]')!;
+    const note = s.querySelector<HTMLElement>('.items-note')!;
+    const retry = s.querySelector<HTMLButtonElement>('[data-act="retry"]')!;
+    let drawn = '';
+    /** `say`: what became of the last press. It stays until the next one. */
+    const paint = (say = '') => {
+      if (!s.isConnected) return;
+      const view = items.view();
+      note.textContent = say || view.note;
+      note.classList.toggle('err', say !== '');
+      const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.item : undefined;
+      const html = (view.rows ?? []).map(itemRowHtml).join('');
+      if (html !== drawn) list.innerHTML = drawn = html;
+      if (focused) [...list.querySelectorAll<HTMLElement>('[data-item]')].find((b) => b.dataset.item === focused)?.focus({ preventScroll: true });
+      const lostFocus = document.activeElement === retry;
+      retry.hidden = !view.retry;
+      if (retry.hidden && lostFocus) this.focus('[data-act="back"]');
+    };
+    const load = () => {
+      void items.load().then(() => paint());
+      paint();
+    };
+    list.addEventListener('click', (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLElement>('[data-item]');
+      if (!button || button.getAttribute('aria-disabled') === 'true') return;
+      void items.toggle(button.dataset.item!).then(paint);
+      paint();
+    });
+    this.on(s, '[data-act="retry"]', load);
+    this.on(s, '[data-act="back"]', () => { this.showLoadout(); this.focus('[data-act="items"]'); });
+    load();
   }
 
   /** The lower-frequency actions remain available without crowding the selection and pause screens. */
