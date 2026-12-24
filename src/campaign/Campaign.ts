@@ -6,6 +6,7 @@ import {
   LEGACY_CAMPAIGN_KEY,
   LEGACY_SETTINGS_KEY,
   PROGRESS_KEY,
+  campaignProgressModel,
   canonicalFighters,
   createCampaignStore,
   learnedSpells,
@@ -315,6 +316,15 @@ export class Campaign {
     const carried = this.carriedRun();
     this.store.release();
     this.switchedOwner(carried);
+  }
+
+  /**
+   * There is progress that only this page has: the browser stores nothing (blocked or full), and no
+   * cloud save has it. Leaving the page loses it.
+   */
+  get onlyOnThisPage(): boolean {
+    return !this.store.persistent() && this.sync() !== 'synced'
+      && JSON.stringify(this.store.get()) !== JSON.stringify(campaignProgressModel.empty());
   }
 
   /**
