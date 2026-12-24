@@ -1,4 +1,4 @@
-import { createHubSdk, HubSdkError, type HubRealtime, type HubSdk, type InitResult, type RealtimeOptions, type RelicId } from '@metaverse/hub-sdk';
+import { createHubSdk, HubSdkError, hubVisitStarting, type HubRealtime, type HubSdk, type InitResult, type RealtimeOptions, type RelicId } from '@metaverse/hub-sdk';
 import { HUB_EXIT_SLUG, HUB_GAME_ID, TICKETS_PER_VERSE, TINUBU_RELIC } from './config';
 import { openGuestRealtime } from './guestSession';
 import { planDuelWin, type DuelWin } from './report';
@@ -112,6 +112,7 @@ export class HubLink {
 
   /** Leaves for the hub's sign-in screen. The hub sends the player back to this same address. */
   signIn(): void {
+    hubPage = true;
     nextSdk(this.api).signIn?.(HUB_GAME_ID);
   }
 
@@ -418,6 +419,7 @@ export class HubLink {
    * the portal slug.
    */
   exitHub(): void {
+    hubPage = true;
     const sdkNavigates = this.connected;
     this.api.exit('return');
     if (!sdkNavigates) redirectToHub();
@@ -496,6 +498,9 @@ export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS, 
   return link;
 }
 
+/** This page began with a hub visit, or has left for the hub or its sign-in. */
+let hubPage = false;
+
 /**
  * First thing on the page, before anything reads its address: how did this visit begin? After a
  * sign-in the address the player left is put back, and nothing of the sign-in stays in it but the
@@ -503,12 +508,14 @@ export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS, 
  *
  * The browser's Back can bring a page out of its cache just as it was left: without the account that has
  * signed in since, or with a visit that is closed. Its wins would go to the wrong place, and an account
- * is offered this browser's progress only once. So such a page is loaded again.
+ * is offered this browser's progress only once. So such a page is loaded again. One that had nothing to
+ * do with the hub, in a tab without a visit, comes back as it was, with its fight.
  */
 export function beginHubPage(): void {
   beginVisit(HUB_GAME_ID, hubPageUrl());
+  hubPage = hubVisitStarting(HUB_GAME_ID);
   addEventListener('pageshow', (e) => {
-    if (e.persisted) location.reload();
+    if (e.persisted && (hubPage || hubSessionPresent())) location.reload();
   });
 }
 

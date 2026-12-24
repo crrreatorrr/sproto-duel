@@ -382,15 +382,50 @@ describe('what the notice says about the last wins', () => {
   });
 });
 
-describe('the page', () => {
-  it('is loaded again when the browser\'s Back brings it out of its cache: somebody may have signed in since', () => {
+describe('a page that the browser\'s Back brings out of its cache', () => {
+  const KEY = 'hub:sproto:session';
+  afterEach(() => {
+    sessionStorage.removeItem(KEY);
+    history.replaceState(null, '', '/');
+  });
+
+  /** The page begins, `meanwhile` happens, and it comes back. True when it loads again. */
+  function comesBack(meanwhile: () => void = () => {}, persisted = true): boolean {
     const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
+    const listen = vi.spyOn(window, 'addEventListener').mockImplementation(() => {});
     beginHubPage();
-    const show = (persisted: boolean) => dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
-    show(false);
-    expect(reload).not.toHaveBeenCalled();
-    show(true);
-    expect(reload).toHaveBeenCalledTimes(1);
+    const [, back] = listen.mock.calls.find(([type]) => type === 'pageshow') as unknown as [string, (e: { persisted: boolean }) => void];
+    listen.mockRestore();
+    meanwhile();
+    back({ persisted });
+    const loaded = reload.mock.calls.length > 0;
+    reload.mockRestore();
+    return loaded;
+  }
+  const link = () => new HubLink({ signIn: () => {}, exit: () => {} } as unknown as HubSdk);
+
+  it('stays as it was, with its fight, when it had nothing to do with the hub', () => {
+    expect(comesBack()).toBe(false);
+  });
+
+  it('loads again when it began with a hub visit: that visit may be over', () => {
+    sessionStorage.setItem(KEY, '{}');
+    expect(comesBack(() => sessionStorage.removeItem(KEY))).toBe(true);
+    expect(comesBack()).toBe(false);
+    history.replaceState(null, '', '/#t=ticket');
+    expect(comesBack(() => history.replaceState(null, '', '/'))).toBe(true);
+  });
+
+  it('loads again when it had left for the hub or its sign-in, or this tab has a visit by now', () => {
+    vi.spyOn(location, 'assign').mockImplementation(() => {});
+    expect(comesBack(() => link().signIn())).toBe(true);
+    expect(comesBack(() => link().exitHub())).toBe(true);
+    expect(comesBack(() => sessionStorage.setItem(KEY, '{}'))).toBe(true);
+  });
+
+  it('and not when it is simply shown', () => {
+    sessionStorage.setItem(KEY, '{}');
+    expect(comesBack(() => {}, false)).toBe(false);
   });
 });
 

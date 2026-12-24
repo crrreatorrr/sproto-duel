@@ -243,7 +243,9 @@ the account has its own progress, saved here and in the hub's cloud. What follow
 
 - **Sign in** on the main menu (**Create account** for a guest of the plaza) goes to the hub and comes
   back to the same address. With a gauntlet run in progress on this device it asks first. A page that
-  the browser's Back brings out of its cache is loaded again: it would not know who has signed in since.
+  the browser's Back brings out of its cache is loaded again when it began with a hub visit, had left for the
+  hub, or the tab has a visit by now: it would not know who has signed in since. Any other page comes back as
+  it was.
 - **This browser's progress** goes into an account only when the player says yes to the question on
   the main menu, once per account. `importProgress` (`src/campaign/progress.ts`) adds spells, beaten
   characters, the higher number of clears and Practice; a browser that has only the finished Practice asks
