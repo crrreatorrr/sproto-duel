@@ -67,7 +67,7 @@ const PARTY_REASONS: Record<string, string> = {
   // The notice about the ended session says it (src/hub/AccountDesk.ts).
   session_closed: '',
   unauthorized: '',
-  join_timeout: 'The duel did not start in time. Both of you have to be ready.',
+  join_timeout: 'The duel did not start in time. Both of you have to be there and ready.',
   opponent_left: 'Your friend left the room.',
   disconnected: LOST,
 };
