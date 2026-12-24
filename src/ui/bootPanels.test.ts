@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { showCrashPanel } from './CrashPanel';
-import { showHubNotice } from './HubNotice';
+import { showHubNotice, showSessionEnded } from './HubNotice';
 
 const boot = (message: string) => showCrashPanel({ source: 'boot', message, stack: '', count: 1, fatal: true }).querySelector('.note')!.textContent!;
 
@@ -34,6 +34,24 @@ describe('hub notice', () => {
     // One notice at a time, closed by the player.
     expect(document.querySelectorAll('.hub-notice')).toHaveLength(1);
     document.querySelectorAll<HTMLElement>('.hub-notice button')[1].click();
+    expect(document.querySelector('.hub-notice')).toBeNull();
+  });
+
+  it('an ended session: the given words, a sign-in and a close, and the focus stays where it was', () => {
+    const own = document.body.appendChild(document.createElement('button'));
+    own.focus();
+    const actions = { signIn: vi.fn(), closed: vi.fn() };
+    const box = showSessionEnded('Your hub session has ended. <b>x</b>', actions);
+    expect(document.activeElement).toBe(own);
+    expect(box.getAttribute('role')).toBe('status');
+    expect(box.querySelector('p')!.textContent).toBe('Your hub session has ended. <b>x</b>');
+    const [signIn, close] = box.querySelectorAll('button');
+    expect(signIn.textContent).toBe('Sign in');
+    signIn.click();
+    expect(actions.signIn).toHaveBeenCalledTimes(1);
+    expect(actions.closed).not.toHaveBeenCalled();
+    close.click();
+    expect(actions.closed).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.hub-notice')).toBeNull();
   });
 });

@@ -480,6 +480,8 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
 .toast.god-on { border-color: #ffe08a; box-shadow: 0 0 26px rgba(255, 200, 90, 0.45); }
 .toast.god-on b { color: var(--gold); }
 .toast.show { animation: toast 1.8s ease-out forwards; }
+/* An item earned, or what became of an import: a sentence to read. */
+.toast.earned.show { animation-duration: 5s; }
 @keyframes toast {
   0% { opacity: 0; transform: translate(-50%, -8px); }
   10%, 75% { opacity: 1; transform: translate(-50%, 0); }

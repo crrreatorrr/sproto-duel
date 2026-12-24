@@ -389,6 +389,10 @@ export interface MenuHandlers {
   exchangeTickets(tickets: number): Promise<ExchangeView>;
   /** Close the hub session and go back to the Sproto Duel portal. */
   exitHub(): void;
+  /** The main menu's sign-in button ("Sign in", "Create account"). Null or missing: no button. */
+  signInLabel?(): string | null;
+  /** Leave for the hub's sign-in screen and come back here. */
+  signIn?(): void;
   /** Re-read the Ticket balance for the main menu's chip (read only; standalone does nothing). */
   refreshTickets?(): Promise<unknown>;
   /** Owned staffs and the equipped one. Sproto is always owned. */
@@ -515,6 +519,9 @@ function rewardKeys(id: RewardSpellId, style: PadStyle): string {
   const key = CONFIG.controls[id][0].replace(/^Key|^Digit/, '');
   return `${key} · ${CONFIG.gamepad.bindings[id].map((b) => padGlyph(b, style)).join(' / ')}`;
 }
+
+/** The import question ignores every press this long (showImport). */
+const IMPORT_DEAF_MS = 500;
 
 const START_ACTS = new Set(['begin', 'start', 'gauntlet', 'practice', 'again']);
 const OPEN_ACTS = new Set(['settings', 'more', 'howto', 'loadout', 'exchange', 'online', 'versus']);
@@ -780,6 +787,13 @@ export class Menus {
     return true;
   }
 
+  /** A toast is still up: one that must be read waits for it. The times are those of the CSS animation. */
+  get toasting(): boolean {
+    return performance.now() < this.toastUntil;
+  }
+
+  private toastUntil = 0;
+
   /** Short notice at the top of the screen, over menus and the HUD alike (e.g. "God Mode On"). */
   toast(text: string, sub = '', style = ''): void {
     const el = this.toastEl;
@@ -789,6 +803,7 @@ export class Menus {
     el.className = `toast ${style}`;
     void el.offsetWidth; // restart the animation
     el.classList.add('show');
+    this.toastUntil = performance.now() + (style === 'earned' ? 5000 : 1800);
     this.h.uiSound(text === 'Character unlocked' ? 'unlock' : 'toast');
   }
 
@@ -1146,8 +1161,9 @@ export class Menus {
       this.h.pendingShop?.() ? '<button class="story-act" data-act="shop">The terminal is still for sale<small>Buy the computer, or leave it</small></button>' : '',
       this.h.pendingBottle?.() ? '<button class="story-act" data-act="bottle">Time Spirit Potion<small>It will not open here</small></button>' : '',
     ].join('');
+    const signIn = this.h.signInLabel?.();
     const s = this.mount(`<header class="spell-head">${BRAND}<nav aria-label="Game options">
-      ${story}<button data-act="loadout">Loadout</button><button data-act="settings">Settings</button>
+      ${story}${signIn ? `<button data-act="sign-in">${signIn}</button>` : ''}<button data-act="loadout">Loadout</button><button data-act="settings">Settings</button>
       <button data-act="more">More</button><button data-sys="hub">Hub</button></nav></header>
       <section class="spell-hero"><h1></h1><p></p></section>
       <section class="spell-deck" aria-label="Choose a duel">
@@ -1160,6 +1176,7 @@ export class Menus {
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnMain('[data-act="settings"]')));
     this.on(s, '[data-act="more"]', () => this.showMore(returnMain('[data-act="more"]'), true));
     this.on(s, '[data-sys="hub"]', () => this.leaveForHub());
+    this.on(s, '[data-act="sign-in"]', () => this.h.signIn?.());
     this.on(s, '[data-act="shop"]', () => this.h.openShop?.());
     this.on(s, '[data-act="bottle"]', () => this.h.touchBottle?.());
     const select = (mode: GameMode) => {
@@ -1370,7 +1387,7 @@ export class Menus {
     const paintStatus = () => {
       const now = this.h.hubStatus();
       if (now.error) balance.textContent = now.error;
-      else if (!now.connected) balance.textContent = 'Not linked to the hub. Enter Sproto Duel from a portal to exchange.';
+      else if (!now.connected) balance.textContent = `Not linked to the hub. ${now.canSignIn ? 'Sign in from the main menu' : 'Enter Sproto Duel from a portal'} to exchange.`;
       else if (now.balance === null) {
         const left = now.ticketsCapLeft === null ? '' : ` Tickets still earnable today: ${now.ticketsCapLeft}.`;
         balance.textContent = `Linked to the hub.${left} Your Ticket balance shows after a win or an exchange.`;
@@ -1574,6 +1591,40 @@ export class Menus {
     this.on(s, '[data-act="confirm"]', confirm);
     this.on(s, '[data-act="stay"]', cancel);
     this.focus('[data-act="stay"]');
+  }
+
+  /**
+   * Before a sign-in that would leave something behind: `prompt` says what. Cancel has the focus.
+   */
+  confirmSignIn(prompt: string, confirm: () => void): void {
+    this.confirmSheet('Sign in now?', prompt, 'Sign in', confirm, () => {
+      this.showMain();
+      this.focus('[data-act="sign-in"]');
+    }, this.selection);
+  }
+
+  /**
+   * The one question about this browser's progress. It opens by itself and a yes cannot be taken back,
+   * so "Not now" has the focus, and no press counts in the first half second: a click, a tap, Enter,
+   * Esc and the pad all arrive as clicks here. `question` has the account's name in it: text, never HTML.
+   */
+  showImport(text: { question: string; accept: string; decline: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void): void {
+    const s = this.mount(sheet(this.selection, 'Your account', 'Bring your progress?', '', `<p class="rune-note" data-question></p>
+      <p class="rune-note">An unfinished Boss Gauntlet run is not added. Its Continue stays on this device.</p>
+      <button class="sheet-action" data-act="import-add"></button>
+      <button class="sheet-action" data-act="import-not-mine"></button>
+      <button class="sheet-action primary" data-act="import-later" data-back data-autofocus>Not now</button>`, ''), 'import confirm spell-screen');
+    const opened = performance.now();
+    s.addEventListener('click', (e) => {
+      if (performance.now() - opened < IMPORT_DEAF_MS) e.stopImmediatePropagation();
+    }, true);
+    s.querySelector('[data-question]')!.textContent = text.question;
+    s.querySelector('[data-act="import-add"]')!.textContent = text.accept;
+    s.querySelector('[data-act="import-not-mine"]')!.textContent = text.decline;
+    this.on(s, '[data-act="import-add"]', () => answer('add'));
+    this.on(s, '[data-act="import-not-mine"]', () => answer('not-mine'));
+    this.on(s, '[data-act="import-later"]', () => answer('later'));
+    this.focus('[data-act="import-later"]');
   }
 
   showPause(subtitle = '', stages: StageInfo[] = [], restartLabel = 'Restart Match', mode: GameMode = 'quick'): void {
