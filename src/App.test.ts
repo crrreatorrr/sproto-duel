@@ -344,28 +344,6 @@ describe('online rematch offer', () => {
   });
 });
 
-describe('Auto graphics', () => {
-  it('a very slow phone keeps the lower level that helped: the watcher sees real frame times', () => {
-    const { app, game } = fakeApp({
-      mode: 'quick', graphics: { lost: false }, hud: { update: () => {}, setPing: () => {} }, director: { tick: () => {} },
-      audio: { frame: () => {} }, onlineMenuOpen: () => false, tickOnlineScreens: () => {}, touchFrame: () => {}, resultsTimer: 0,
-    });
-    // 4 frames a second, then 7 once it draws less. Both are "0.1 s a frame" to the rest of the game.
-    let fps = 4;
-    const watch = new SlowWatch(), said: string[] = [];
-    Object.assign(game, { simulating: true, cinematicScale: 1, lastTime: 0, advance: (dt: number) => (call('frame', app, dt), true) });
-    (game.renderer as Fake).watchFrameRate = (dt: number, fighting: boolean) => {
-      const v = fighting && watch.frame(dt, fps === 4);
-      if (!v) return;
-      said.push(v);
-      fps = 7;
-    };
-    const animate = (Game.prototype as unknown as { animate: (now: number) => boolean }).animate;
-    for (let now = 0, i = 0; i < 1000; i++) animate.call(game as unknown as Game, (now += 1000 / fps));
-    expect(said).toEqual(['slow']);
-  });
-});
-
 describe('clearing the Boss Gauntlet (its item on the hub)', () => {
   const memory = () => {
     const map = new Map<string, string>();
@@ -473,5 +451,27 @@ describe('Sign in', () => {
     const busy = (over: Fake) => Object.getOwnPropertyDescriptor(App.prototype, 'busy')!.get!.call({ state: 'menu', onlineSession: null, ...over });
     expect(busy({})).toBe(false);
     for (const over of [{ state: 'playing' }, { state: 'paused' }, { onlineSession: {} }]) expect(busy(over)).toBe(true);
+  });
+});
+
+describe('Auto graphics', () => {
+  it('a very slow phone keeps the lower level that helped: the watcher sees real frame times', () => {
+    const { app, game } = fakeApp({
+      mode: 'quick', graphics: { lost: false }, hud: { update: () => {}, setPing: () => {} }, director: { tick: () => {} },
+      audio: { frame: () => {} }, onlineMenuOpen: () => false, tickOnlineScreens: () => {}, touchFrame: () => {}, resultsTimer: 0,
+    });
+    // 4 frames a second, then 7 once it draws less. Both are "0.1 s a frame" to the rest of the game.
+    let fps = 4;
+    const watch = new SlowWatch(), said: string[] = [];
+    Object.assign(game, { simulating: true, cinematicScale: 1, lastTime: 0, advance: (dt: number) => (call('frame', app, dt), true) });
+    (game.renderer as Fake).watchFrameRate = (dt: number, fighting: boolean) => {
+      const v = fighting && watch.frame(dt, fps === 4);
+      if (!v) return;
+      said.push(v);
+      fps = 7;
+    };
+    const animate = (Game.prototype as unknown as { animate: (now: number) => boolean }).animate;
+    for (let now = 0, i = 0; i < 1000; i++) animate.call(game as unknown as Game, (now += 1000 / fps));
+    expect(said).toEqual(['slow']);
   });
 });
