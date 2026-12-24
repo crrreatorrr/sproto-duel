@@ -110,8 +110,9 @@ export const campaignProgressModel: ProgressModel<CampaignProgress> = {
 };
 
 /**
- * The account's progress with this browser's added, or null when there is nothing to add. Everything
- * the account has stays.
+ * The account's progress with this browser's added, or null when there is nothing worth asking about.
+ * Everything the account has stays. Finished practice goes along, but is no reason to ask: an account
+ * can do this once, and a browser with nothing else on it would use that up.
  *
  * `merge` must not be used here. It takes the higher `forgets`, which is a count of one owner's own
  * "Forget learned spells": a browser whose player forgot once more would wipe the account's spells.
@@ -133,8 +134,8 @@ export function importProgress(device: CampaignProgress, account: CampaignProgre
     forgets: own.forgets,
     practiceDone: own.practiceDone || mine.practiceDone,
   };
-  const same = !fresh.length && next.clears === own.clears && next.defeated.length === own.defeated.length && next.practiceDone === own.practiceDone;
-  return same ? null : next;
+  const won = fresh.length || next.clears > own.clears || next.defeated.length > own.defeated.length;
+  return won ? next : null;
 }
 
 /** What `importProgress` adds, in short lines for the question: "2 spells", "3 characters". */
@@ -148,7 +149,6 @@ export function importSummary(device: CampaignProgress, account: CampaignProgres
     ...lines(next.defeated.length - own.defeated.length, 'character'),
     // The better record of the two, not a sum.
     ...(next.clears > own.clears ? lines(next.clears, 'gauntlet clear') : []),
-    ...(next.practiceDone !== own.practiceDone ? ['Practice done'] : []),
   ];
 }
 

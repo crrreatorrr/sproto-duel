@@ -130,7 +130,7 @@ describe('adding this browser\'s progress to an account', () => {
         expect(learnedSpells(after)).toEqual(REWARD_SPELLS.filter((id) => own.includes(id) || mine.includes(id)));
         expect(after.defeated).toEqual(FIGHTER_IDS.filter((id) => account.defeated.includes(id) || device.defeated.includes(id)));
         expect(after.clears).toBe(Math.max(account.clears, device.clears));
-        expect(after.practiceDone).toBe(account.practiceDone || device.practiceDone);
+        expect(after.practiceDone).toBe(account.practiceDone || (next !== null && device.practiceDone));
         expect(after.forgets).toBe(account.forgets);
         // The store merges the result into the account's copy: nothing is lost there either.
         expect(campaignProgressModel.merge(account, after)).toEqual(after);
@@ -157,7 +157,18 @@ describe('adding this browser\'s progress to an account', () => {
   it('says in short lines what it would add', () => {
     const [a, b, c] = REWARD_SPELLS;
     const device = save({ clears: 2, defeated: FIGHTER_IDS.slice(0, 1), spells: { [a]: 0, [b]: 0, [c]: 0 }, practiceDone: true });
-    expect(importSummary(device, save({ clears: 1, spells: { [a]: 0 } }))).toEqual(['2 spells', '1 character', '2 gauntlet clears', 'Practice done']);
+    expect(importSummary(device, save({ clears: 1, spells: { [a]: 0 } }))).toEqual(['2 spells', '1 character', '2 gauntlet clears']);
+  });
+
+  it('finished practice goes along, but is no reason to ask: an account can do this only once', () => {
+    const practised = save({ practiceDone: true });
+    expect(importProgress(practised, save())).toBeNull();
+    expect(importSummary(practised, save())).toEqual([]);
+    expect(importProgress(save(), save())).toBeNull();
+    // One boss beaten is.
+    const won = save({ practiceDone: true, defeated: FIGHTER_IDS.slice(0, 1), spells: { [REWARD_SPELLS[0]]: 0 } });
+    expect(importProgress(won, save())).toEqual(won);
+    expect(importSummary(won, save())).toEqual(['1 spell', '1 character']);
   });
 });
 
