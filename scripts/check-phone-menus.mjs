@@ -11,11 +11,12 @@
  * - no key names or clicks in the texts;
  * - the room code and its button stay above the on-screen keyboard;
  * - the feedback window's buttons and texts are big enough, and clear of the notch;
+ * - the notice that the hub session has ended does too, and leaves the main menu's Start button free;
  * - the page itself never scrolls, the canvas follows a rotation, Auto graphics picks Medium, and
  *   changing the graphics level over and over leaves no textures behind and no arena half switched.
  *
  *   npm run build:server-sim && node scripts/check-phone-menus.mjs
- *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback", "graphics": only those)
+ *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback", "notice", "graphics": only those)
  *   PHONE_SIZE=667x375                            # only this size
  *   PHONE_PORT=4196                               # the Vite dev server's port
  *   PHONE_SHOTS=/some/folder                      # keep a screenshot of every screen there
@@ -103,6 +104,11 @@ try {
       await page.evaluate(() => window.__phone.openFeedback());
       await page.screenshot({ path: path.join(shots, `${s.name}-feedback.png`) });
       problems.push(...(await page.evaluate((insets) => window.__phone.auditFeedback(insets), s.insets)).map((f) => `${s.name} feedback: ${f}`));
+    }
+    if (!only || only === 'notice') {
+      await page.evaluate(() => window.__phone.openNotice());
+      await page.screenshot({ path: path.join(shots, `${s.name}-notice.png`) });
+      problems.push(...(await page.evaluate((insets) => window.__phone.auditNotice(insets), s.insets)).map((f) => `${s.name} notice: ${f}`));
     }
     console.log(`${s.name}: ${names.length} screens`);
   }
@@ -259,6 +265,25 @@ async function install() {
       view.dispatchEvent(new Event('resize'));
       field.blur();
       if (Math.round(m.root.getBoundingClientRect().height) !== innerHeight) out.push('the menus stay small after the keyboard went');
+      return out;
+    },
+    /** The corner notice over the main menu, with the longer of the SDK's two texts. */
+    async openNotice() {
+      const { showSessionEnded } = await import('/src/ui/HubNotice.ts');
+      main('gauntlet')();
+      this.notice = showSessionEnded('Your hub session has ended. Your progress is kept on this device until you sign in. Sign in again to keep earning rewards.', { signIn: noop, closed: noop });
+    },
+    auditNotice(insets) {
+      const out = [];
+      const box = this.notice.getBoundingClientRect();
+      for (const el of [this.notice, ...this.notice.querySelectorAll('button')]) {
+        const r = el.getBoundingClientRect();
+        if (r.height < 39.5) out.push(`${label(el)} is ${Math.round(r.height)} px high`);
+        if (r.left < insets.left || r.right > innerWidth - insets.right || r.top < insets.top || r.bottom > innerHeight - insets.bottom) out.push(`${label(el)} is outside the safe area (${at(r)})`);
+      }
+      const start = m.root.querySelector('.rune-launch').getBoundingClientRect();
+      if (start.left < box.right && start.right > box.left && start.top < box.bottom && start.bottom > box.top) out.push(`covers the Start button (${at(box)})`);
+      this.notice.remove();
       return out;
     },
     /** The hub's feedback window, for a player who is signed in (a stand-in hub: nothing is sent). */

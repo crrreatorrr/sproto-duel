@@ -520,9 +520,6 @@ function rewardKeys(id: RewardSpellId, style: PadStyle): string {
   return `${key} · ${CONFIG.gamepad.bindings[id].map((b) => padGlyph(b, style)).join(' / ')}`;
 }
 
-/** The import question ignores every press this long (showImport). */
-const IMPORT_DEAF_MS = 500;
-
 const START_ACTS = new Set(['begin', 'start', 'gauntlet', 'practice', 'again']);
 const OPEN_ACTS = new Set(['settings', 'more', 'howto', 'loadout', 'exchange', 'online', 'versus']);
 const LEAVE_ACTS = new Set(['menu', 'quit', 'leave']);
@@ -1603,6 +1600,9 @@ export class Menus {
     }, this.selection);
   }
 
+  /** The import question ignores every press this long. */
+  private static readonly IMPORT_DEAF_MS = 500;
+
   /**
    * The one question about this browser's progress. It opens by itself and a yes cannot be taken back,
    * so "Not now" has the focus, and no press counts in the first half second: a click, a tap, Enter,
@@ -1616,7 +1616,7 @@ export class Menus {
       <button class="sheet-action primary" data-act="import-later" data-back data-autofocus>Not now</button>`, ''), 'import confirm spell-screen');
     const opened = performance.now();
     s.addEventListener('click', (e) => {
-      if (performance.now() - opened < IMPORT_DEAF_MS) e.stopImmediatePropagation();
+      if (performance.now() - opened < Menus.IMPORT_DEAF_MS) e.stopImmediatePropagation();
     }, true);
     s.querySelector('[data-question]')!.textContent = text.question;
     s.querySelector('[data-act="import-add"]')!.textContent = text.accept;
