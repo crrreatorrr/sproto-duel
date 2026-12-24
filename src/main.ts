@@ -3,7 +3,8 @@ import type { FeedbackHandle } from '@metaverse/hub-sdk';
 import { App } from './App';
 import { Game } from './core/Game';
 import { Campaign } from './campaign/Campaign';
-import { connectHub, reloadLinks } from './hub/link';
+import { beginHubPage, connectHub, reloadLinks } from './hub/link';
+import { AccountDesk } from './hub/AccountDesk';
 import { HUB_GAME_ID } from './hub/config';
 import { hubVisitStarting } from '@metaverse/hub-sdk';
 import { crashGuard } from './core/crash';
@@ -26,6 +27,8 @@ crashGuard.onFatal((report) => showCrashPanel(report));
 setSimVersion(__DUEL_SIM_VERSION__);
 
 async function boot() {
+  // First: after a sign-in this puts back the address the player left, which the rest reads.
+  beginHubPage();
   const container = document.getElementById('game')!;
   const ui = document.getElementById('ui')!;
   const loading = document.createElement('div');
@@ -64,15 +67,19 @@ async function boot() {
   if (account) await game.assets.loadProp(staffModelPath(peekSavedStaff()));
   loading.remove();
   const app = new App(game, campaign, hub);
+  const desk = new AccountDesk(app, hub, campaign, attached);
+  game.onFrame(() => desk.frame());
   // UI sounds and menu music: fetched now, decoded at the first gesture (audio.unlock).
   app.audio.prefetchBoot();
   game.start();
+  // Items from the other games (looks only): their models load now, with the menu up.
+  whenIdle(() => app.looks.start(), 0);
   // Boot stopped waiting for the sign-in: say that this visit is not linked, and how to link it.
   if (hub.late) {
-    const actions = { reload: () => location.reload(), toHub: () => hub.exitHub() };
-    showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions);
+    const actions = { reload: () => app.leavePage('reload'), toHub: () => app.leavePage('hub') };
+    showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions, campaign.stored);
     void hub.late.then((signedIn) => {
-      if (signedIn) showHubNotice('answered', actions);
+      if (signedIn) showHubNotice('answered', actions, campaign.stored);
     });
   }
   // Files that failed to load at boot are placeholders: fetch them again once the menu is up, at
@@ -81,6 +88,7 @@ async function boot() {
     const got = await game.assets.retryFailed();
     if (!got) return;
     useRecovered(game, got);
+    app.looks.refresh();
     // The title was drawn without its wizard: build it now.
     if (got.models.has('wizardPlayer') && app.state === 'menu' && app.menus.current === 'main') app.toMenu();
   };

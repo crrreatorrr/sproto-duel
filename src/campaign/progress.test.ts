@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { SAVE_MAX_BYTES, type KeyValue, type ProgressCloud, type SaveResult } from '@metaverse/hub-sdk';
 import { Campaign } from './Campaign';
 import { BOSSES, bossFighters } from './levels';
-import { FIGHTER_IDS, LEGACY_CAMPAIGN_KEY, LEGACY_SETTINGS_KEY, PROGRESS_KEY, campaignProgressModel, type CampaignProgress } from './progress';
+import {
+  FIGHTER_IDS,
+  LEGACY_CAMPAIGN_KEY,
+  LEGACY_SETTINGS_KEY,
+  PROGRESS_KEY,
+  campaignProgressModel,
+  importProgress,
+  importSummary,
+  learnedSpells,
+  type CampaignProgress,
+} from './progress';
 import { REWARD_SPELLS } from '../spells/rewardCatalog';
 
 const disk = (seed: Record<string, string> = {}): KeyValue & { values: Map<string, string> } => {
@@ -71,6 +81,97 @@ describe('campaign progress model', () => {
   });
 });
 
+describe('adding this browser\'s progress to an account', () => {
+  const save = (patch: Partial<CampaignProgress> = {}): CampaignProgress => ({ ...campaignProgressModel.empty(), ...patch });
+
+  /** Saves of every shape, the same ones each run. */
+  function generated(count: number): CampaignProgress[] {
+    let seed = 7;
+    const roll = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    return Array.from({ length: count }, () => {
+      const forgets = roll(4);
+      return campaignProgressModel.normalize({
+        clears: roll(4),
+        forgets,
+        defeated: FIGHTER_IDS.filter(() => roll(2)),
+        // Learned at any count up to the owner's: some still known, some forgotten.
+        spells: Object.fromEntries(REWARD_SPELLS.filter(() => roll(3)).map((id) => [id, roll(forgets + 1)])),
+        practiceDone: roll(2) === 1,
+      });
+    });
+  }
+
+  it('keeps the account\'s spells when this browser forgot more often, which merge would wipe', () => {
+    const account = save({ clears: 1, defeated: [...FIGHTER_IDS], spells: Object.fromEntries(REWARD_SPELLS.map((id) => [id, 0])) });
+    const device = save({ clears: 2, forgets: 1, spells: { [REWARD_SPELLS[0]]: 0 } });
+    expect(learnedSpells(campaignProgressModel.merge(account, device))).toEqual([]);
+    const next = importProgress(device, account)!;
+    expect(learnedSpells(next)).toEqual([...REWARD_SPELLS]);
+    expect(next).toEqual({ ...account, clears: 2 });
+  });
+
+  it('teaches a spell the account forgot, and leaves out one this browser forgot', () => {
+    const [first, second] = REWARD_SPELLS;
+    const account = save({ forgets: 3, spells: { [first]: 1 } });
+    expect(learnedSpells(importProgress(save({ spells: { [first]: 0 } }), account)!)).toEqual([first]);
+    expect(importProgress(save({ forgets: 1, spells: { [second]: 0 } }), account)).toBeNull();
+  });
+
+  it('over many saves: the account keeps everything, only finished things cross, and a second time adds nothing', () => {
+    const saves = generated(60);
+    let added = 0;
+    for (const device of saves) {
+      const untouched = JSON.stringify(device);
+      for (const account of saves) {
+        const next = importProgress(device, account);
+        const own = learnedSpells(account), mine = learnedSpells(device);
+        const after = next ?? account;
+        // The account keeps all it had, and its own count of forgets.
+        expect(learnedSpells(after)).toEqual(REWARD_SPELLS.filter((id) => own.includes(id) || mine.includes(id)));
+        expect(after.defeated).toEqual(FIGHTER_IDS.filter((id) => account.defeated.includes(id) || device.defeated.includes(id)));
+        expect(after.clears).toBe(Math.max(account.clears, device.clears));
+        expect(after.practiceDone).toBe(account.practiceDone || (next !== null && device.practiceDone));
+        expect(after.forgets).toBe(account.forgets);
+        // The store merges the result into the account's copy: nothing is lost there either.
+        expect(campaignProgressModel.merge(account, after)).toEqual(after);
+        if (next) {
+          added++;
+          expect(Object.keys(next).sort()).toEqual(Object.keys(campaignProgressModel.empty()).sort());
+          expect(importProgress(device, next)).toBeNull();
+          expect(importSummary(device, account).length).toBeGreaterThan(0);
+        } else {
+          expect(after).toEqual(account);
+          expect(importSummary(device, account)).toEqual([]);
+        }
+      }
+      expect(JSON.stringify(device)).toBe(untouched);
+    }
+    expect(added).toBeGreaterThan(1000);
+  });
+
+  it('adds nothing else that a save may carry, such as Tickets, items or the place in a run', () => {
+    const device = { ...save({ clears: 1 }), next: 4, tickets: 500, relics: ['tinubu_crown'], items: ['duel_warlock_robe'], story: { paidInFull: true } };
+    expect(importProgress(device, save())).toEqual(save({ clears: 1 }));
+  });
+
+  it('says in short lines what it would add', () => {
+    const [a, b, c] = REWARD_SPELLS;
+    const device = save({ clears: 2, defeated: FIGHTER_IDS.slice(0, 1), spells: { [a]: 0, [b]: 0, [c]: 0 }, practiceDone: true });
+    expect(importSummary(device, save({ clears: 1, spells: { [a]: 0 } }))).toEqual(['2 spells', '1 character', '2 gauntlet clears']);
+  });
+
+  it('finished practice goes along, but is no reason to ask: an account can do this only once', () => {
+    const practised = save({ practiceDone: true });
+    expect(importProgress(practised, save())).toBeNull();
+    expect(importSummary(practised, save())).toEqual([]);
+    expect(importProgress(save(), save())).toBeNull();
+    // One boss beaten is.
+    const won = save({ practiceDone: true, defeated: FIGHTER_IDS.slice(0, 1), spells: { [REWARD_SPELLS[0]]: 0 } });
+    expect(importProgress(won, save())).toEqual(won);
+    expect(importSummary(won, save())).toEqual(['1 spell', '1 character']);
+  });
+});
+
 describe('campaign progress per hub account', () => {
   it('starts a new account empty on a browser that already has progress, and keeps accounts apart', async () => {
     const browser = disk();
@@ -127,7 +228,8 @@ describe('campaign progress per hub account', () => {
     expect(saves[0].data).toMatchObject({ clears: 1 });
   });
 
-  it('never moves device progress into an account, before or after it attaches', async () => {
+  // Until the player says yes: hub/oneLogin.test.ts has the question itself.
+  it('moves no device progress into an account by itself, before or after it attaches', async () => {
     const browser = disk();
     const server = hub();
     const c = campaign(browser);

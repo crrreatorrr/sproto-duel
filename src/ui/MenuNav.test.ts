@@ -102,4 +102,47 @@ describe('focus moves', () => {
     expect(document.activeElement).toBe(b);
     expect(heard).toHaveBeenCalledTimes(1);
   });
+
+  /** The notice about the hub session (HubNotice.ts) is above the menus, not in them. */
+  const withNotice = () => {
+    document.body.innerHTML = '<div id="m"><div class="menu-screen"><button>Top</button><button class="primary">Start</button></div></div><div class="hub-notice"><button>Sign in</button><button>Keep playing</button></div>';
+    const [top, start, signIn, keep] = [...document.querySelectorAll<HTMLElement>('button')];
+    const place = (el: HTMLElement, left: number, y: number) => {
+      vi.spyOn(el, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, y, 80, 40));
+      el.scrollIntoView = () => {};
+    };
+    place(signIn, 0, 0);
+    place(keep, 100, 0);
+    place(top, 0, 100);
+    place(start, 0, 200);
+    return { nav: new MenuNav(document.getElementById('m')!), top, start, signIn, keep };
+  };
+  const key = (code: string) => new KeyboardEvent('keydown', { code, cancelable: true });
+
+  it('reaches the notice over the menus, presses its buttons and comes back', () => {
+    const { nav, top, start, signIn, keep } = withNotice();
+    const pressed = vi.fn();
+    signIn.addEventListener('click', pressed);
+    top.focus();
+    nav.key(key('ArrowUp'));
+    expect(document.activeElement).toBe(signIn);
+    nav.key(key('ArrowRight'));
+    expect(document.activeElement).toBe(keep);
+    nav.key(key('ArrowLeft'));
+    nav.key(key('Enter'));
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(signIn);
+    nav.key(key('ArrowDown'));
+    expect(document.activeElement).toBe(top);
+    // Past the last button the menu starts over, not the notice.
+    start.focus();
+    nav.key(key('ArrowDown'));
+    expect(document.activeElement).toBe(top);
+  });
+  it('but the notice never gets the focus by itself', () => {
+    const { nav, start } = withNotice();
+    nav.key(key('ArrowDown'));
+    expect(document.activeElement).toBe(start);
+  });
 });

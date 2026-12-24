@@ -1,24 +1,29 @@
 #!/usr/bin/env node
 /**
  * Every menu on a phone, in Chromium with touch, a phone's pixel density and a notch: starts the real
- * game (Vite dev server, SwiftShader WebGL), opens each screen at three phone sizes and checks that
+ * game (Vite dev server, SwiftShader WebGL), opens each screen at five phone sizes and checks that
  * it can be read and used with a thumb:
  *
  * - every control is at least 40 px high, clear of the notch and home bar, and not covered (after
  *   scrolling to it), and the screen's main button shows without scrolling;
+ * - the question about this browser's progress shows all its text and answers without scrolling, on
+ *   small phones held upright too;
  * - no text is under 12 px, cut off sideways or shortened with dots; text fields are 16 px or more
  *   (iOS zooms into smaller ones);
  * - no key names or clicks in the texts;
  * - the room code and its button stay above the on-screen keyboard;
  * - the feedback window's buttons and texts are big enough, and clear of the notch;
+ * - the notice that the hub session has ended does too, covers no control of any screen and leaves the
+ *   main menu's Start button in view;
  * - the page itself never scrolls, the canvas follows a rotation, Auto graphics picks Medium, and
  *   changing the graphics level over and over leaves no textures behind and no arena half switched.
  *
  *   npm run build:server-sim && node scripts/check-phone-menus.mjs
- *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback", "graphics": only those)
+ *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback", "notice", "graphics": only those)
  *   PHONE_SIZE=667x375                            # only this size
  *   PHONE_PORT=4196                               # the Vite dev server's port
  *   PHONE_SHOTS=/some/folder                      # keep a screenshot of every screen there
+ *   PHONE_GPU=1                                   # draw on this computer's graphics chip, not in software (macOS)
  *
  * Screenshots otherwise go to a temporary folder that is deleted when everything passes.
  */
@@ -38,6 +43,12 @@ const SIZES = [
   { name: '667x375', width: 667, height: 375, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { name: '844x390', width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } },
   { name: '390x844', width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } },
+  // The smallest phone, both ways up.
+  { name: '568x320', width: 568, height: 320, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+  { name: '320x568', width: 320, height: 568, insets: { top: 20, right: 0, bottom: 0, left: 0 } },
+  // Between the two, for the screens that open by themselves.
+  { name: '375x667', width: 375, height: 667, insets: { top: 20, right: 0, bottom: 0, left: 0 }, screens: ['import', 'import-adding'] },
+  { name: '360x640', width: 360, height: 640, insets: { top: 24, right: 0, bottom: 0, left: 0 }, screens: ['import', 'import-adding'] },
 ].filter((s) => !process.env.PHONE_SIZE || s.name === process.env.PHONE_SIZE);
 if (!SIZES.length) throw new Error(`No such size: ${process.env.PHONE_SIZE}`);
 
@@ -48,11 +59,14 @@ const vite = await createServer({
   logLevel: 'warn',
 });
 await vite.listen();
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] });
+const browser = await chromium.launch({
+  args: [...(process.env.PHONE_GPU ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--mute-audio'],
+});
 const problems = [];
 try {
   const context = await browser.newContext({
-    viewport: { width: SIZES[0].width, height: SIZES[0].height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    // Auto graphics picks its level from the window the game starts in: always the same one.
+    viewport: { width: 667, height: 375 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
   });
   const page = await context.newPage();
@@ -76,6 +90,8 @@ try {
 
   const names = (await page.evaluate(() => window.__phone.names())).filter((n) => n.includes(only));
   for (const s of SIZES) {
+    const shown = s.screens ? names.filter((n) => s.screens.includes(n)) : names;
+    if (s.screens && !shown.length) continue;
     await size(s);
     // The browser tells the game about the new size a little later, on a busy machine a lot later.
     const canvas = await page.evaluate(async ([w, h]) => {
@@ -89,7 +105,7 @@ try {
       return fits(now()) ? null : now();
     }, [s.width, s.height]);
     if (canvas) problems.push(`${s.name}: the canvas is ${canvas.join(' x ')}`);
-    for (const name of names) {
+    for (const name of shown) {
       await page.evaluate((n) => window.__phone.show(n), name);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const file = path.join(shots, `${s.name}-${name}`);
@@ -98,13 +114,19 @@ try {
       for (const f of found) problems.push(`${s.name} ${name}: ${f}`);
       if (await page.evaluate(() => window.__phone.toEnd())) await page.screenshot({ path: `${file}-end.png` });
     }
+    console.log(`${s.name}: ${shown.length} screens`);
+    if (s.screens) continue;
     if (!only) problems.push(...(await page.evaluate(() => window.__phone.typing())).map((f) => `${s.name} ${f}`));
     if (!only || only === 'feedback') {
       await page.evaluate(() => window.__phone.openFeedback());
       await page.screenshot({ path: path.join(shots, `${s.name}-feedback.png`) });
       problems.push(...(await page.evaluate((insets) => window.__phone.auditFeedback(insets), s.insets)).map((f) => `${s.name} feedback: ${f}`));
     }
-    console.log(`${s.name}: ${names.length} screens`);
+    if (!only || only === 'notice') {
+      await page.evaluate(() => window.__phone.openNotice());
+      await page.screenshot({ path: path.join(shots, `${s.name}-notice.png`) });
+      problems.push(...(await page.evaluate((insets) => window.__phone.auditNotice(insets), s.insets)).map((f) => `${s.name} notice: ${f}`));
+    }
   }
 } finally {
   await browser.close();
@@ -132,22 +154,62 @@ async function install() {
   };
   const settings = (tab) => () => m.showSettings(noop, tab);
   const main = (mode) => () => { m.showMain(); press(`[data-mode="${mode}"]`); };
-  /** Open a screen with some of the App's answers replaced. */
+  /** Open a screen with some of the App's answers replaced until the next one opens: an open menu can ask again with every frame. */
+  let restore = noop;
+  const held = (over, fn) => () => {
+    const was = { ...m.h };
+    Object.assign(m.h, over);
+    restore = () => Object.assign(m.h, was);
+    fn();
+  };
+  /** The same, only while it opens. */
   const given = (over, fn) => () => {
     const was = { ...m.h };
     Object.assign(m.h, over);
     try { fn(); } finally { Object.assign(m.h, was); }
   };
+  // The longest sentence about an ended session (src/hub/AccountDesk.ts).
+  const ENDED = 'Your hub session has ended, and this browser does not keep progress: what you win now is gone when you leave the page. Sign in to keep what you win.';
+  // The longest texts a row can have (src/hub/sharedItems.ts).
+  const item = (id, name, status, can, line) => ({ id, name, status, can, line, saving: false });
+  const itemsMenu = {
+    load: async () => {}, toggle: async () => '',
+    view: () => ({
+      loading: false, retry: true, note: 'The hub did not answer. This is your last list.',
+      rows: [
+        item('a', 'Marina Anchor', 'worn', 'remove', 'Your staff looks like the Anchor. Your boss skin holds no staff, so it does not show now.'),
+        item('b', 'The Gavel', 'owned', 'wear', 'Your staff looks like the Gavel.'),
+        item('c', 'Warlock Robe', 'owned', null, 'You earned it here. Use it in the plaza, Sproto Open World, Sproto Coop Battle and Sproto Fighter.'),
+        item('d', 'Duelist', 'worn', null, 'Shown with your name. Titles are chosen in the plaza.'),
+        item('e', 'The Remote', 'locked', null, 'Finish the campaign in Sproto Arcade.'),
+      ],
+    }),
+  };
   const screens = {
     'main-quick': main('quick'), 'main-gauntlet': main('gauntlet'), 'main-versus': main('versus'), 'main-online': main('online'), 'main-practice': main('practice'),
     'main-saved': given({ gauntletStatus: () => ({ canContinue: true, next: BOSSES[1], nextIndex: 1, clears: 0 }), pendingShop: () => true, pendingBottle: () => true }, main('gauntlet')),
     loadout: () => m.showLoadout(),
+    'loadout-items': given({ items: () => itemsMenu }, () => m.showLoadout()),
+    items: given({ items: () => itemsMenu }, () => m.showItems()),
+    'items-failed': given({ items: () => ({ ...itemsMenu, view: () => ({ rows: null, loading: false, retry: true, note: 'Your items could not be loaded.' }) }) }, () => m.showItems()),
+    'items-ended': given({ items: () => itemsMenu }, () => { m.showItems(); m.sessionEnded(ENDED); }),
     more: () => { m.showMain(); press('[data-act="more"]'); },
     'settings-audio': settings('Audio'), 'settings-controls': settings('Controls'), 'settings-display': settings('Display'), 'settings-progress': settings('Progress'),
     'forget-spells': () => m.confirmSheet('Forget learned spells?', 'This removes all learned boss spells from your saved progress.', 'Forget spells', noop, noop, 'quick'),
+    'main-sign-in': held({ signInLabel: () => 'Create account', pendingShop: () => true, pendingBottle: () => true }, main('gauntlet')),
+    'sign-in-run': () => m.confirmSignIn('Your Boss Gauntlet run (fight 3 of 5) stays on this device. An account plays its own run. You find this one here again when you play without signing in.', noop),
+    import: () => m.showImport({ question: 'Add progress from this device to Archmage of the North? 5 spells, 7 characters, 3 gauntlet clears, Practice done. You can do this once for each game. If you choose Not mine, we will not ask again on this device.', accept: 'Add it', adding: 'Adding…', decline: 'Not mine', later: 'Ask me later' }, noop),
+    'import-adding': () => {
+      screens.import();
+      // It ignores presses in its first half second.
+      performance.now = () => Performance.prototype.now.call(performance) + 1000;
+      press('[data-act="import-add"]');
+      delete performance.now;
+    },
     controller: () => m.showControls({ main: true, hub: true, reopen: noop }),
     howto: () => m.showHowTo(noop),
     exchange: () => m.showExchange(noop),
+    'exchange-ended': () => { m.showExchange(noop); m.sessionEnded(ENDED); m.root.querySelector('.exchange-result').textContent = 'Not confirmed. Your Tickets show whether it went through.'; },
     'versus-join': () => m.showVersusJoin({ p1: 'Touch', p2: null, pads: 0 }, { start: noop, back: noop }),
     'versus-ready': () => m.showVersusJoin({ p1: 'Touch', p2: 'Controller 1', pads: 1 }, { start: noop, back: noop }),
     ...Object.fromEntries(BOSSES.map((b, i) => [`boss-${i + 1}`, () => boss(i, i === 0 ? { beginNote: 'Replaces your save at fight 3' } : {})])),
@@ -155,6 +217,13 @@ async function install() {
     pause: paused(() => m.showPause('Round 2 · 1 to 0')),
     'pause-boss': paused(() => m.showPause('Fight 2 of 5', [{ index: 1, name: 'Bazaar Tycoon', who: 'Bitcoin Obama' }, { index: 0, name: 'Tantrum', who: 'The Midget', down: true }], 'Restart Fight', 'gauntlet')),
     'exit-confirm': paused(() => m.showExitConfirm(noop, 'menu')),
+    // Its longest text: for a browser that stores nothing.
+    'exit-confirm-reload': paused(() => {
+      const { progressKept } = m.h;
+      m.h.progressKept = () => false;
+      m.showExitConfirm(noop, 'reload');
+      m.h.progressKept = progressKept;
+    }),
     'online-pause': paused(() => m.showOnlinePause({ resume: noop, forfeit: noop })),
     reveal: () => m.showSpellReveal('carpet', { next: { label: 'Next fight', sub: 'Glowie', action: noop }, menu: noop }),
     'results-quick': () => results({}),
@@ -179,6 +248,9 @@ async function install() {
     names: () => Object.keys(screens),
     show(name) {
       m.toastEl.style.opacity = '';
+      restore();
+      restore = noop;
+      this.open = name;
       screens[name]();
       document.activeElement?.blur?.();
       toTop();
@@ -200,6 +272,10 @@ async function install() {
       const screen = m.root.querySelector('.menu-screen');
       const primary = [...screen.querySelectorAll('button.primary, .rune-launch, .room-code-big, .click-resume')].filter(visible);
       if (primary.length && !primary.some((b) => inside(b.getBoundingClientRect()))) out.push(`the main button ${label(primary[0])} needs scrolling (${at(primary[0].getBoundingClientRect())})`);
+      if (this.open === 'main-sign-in' && !screen.querySelector('[data-act="sign-in"]')) out.push('there is no sign-in button');
+      // Nobody opened this one, and one of its answers cannot be taken back: all of it is in view.
+      if (screen.matches('.import')) for (const b of screen.querySelectorAll('button, .rune-note')) if (!inside(b.getBoundingClientRect())) out.push(`${label(b)} needs scrolling (${at(b.getBoundingClientRect())})`);
+      if (screen.matches('.import') && scrollers().length) out.push('the question needs scrolling');
       for (const el of [...screen.querySelectorAll('button, input, a[href]')].filter(visible)) {
         // A toggle or a slider is pressed on its whole row.
         const target = el.closest('label') ?? el;
@@ -256,6 +332,39 @@ async function install() {
       view.dispatchEvent(new Event('resize'));
       field.blur();
       if (Math.round(m.root.getBoundingClientRect().height) !== innerHeight) out.push('the menus stay small after the keyboard went');
+      return out;
+    },
+    /** The notice about the hub session over the main menu, with its longest text. */
+    async openNotice() {
+      const { showSessionEnded } = await import('/src/ui/HubNotice.ts');
+      this.show('main-sign-in');
+      this.notice = showSessionEnded(ENDED, { signIn: noop, closed: noop });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    },
+    /** Its own buttons, then every screen under it: no control may be where the notice is. */
+    async auditNotice(insets) {
+      const out = [];
+      for (const el of [this.notice, ...this.notice.querySelectorAll('button')]) {
+        const r = el.getBoundingClientRect();
+        if (r.height < 39.5) out.push(`${label(el)} is ${Math.round(r.height)} px high`);
+        // The bar itself may run under the notch, its text and buttons may not.
+        if (el !== this.notice && (r.left < insets.left || r.right > innerWidth - insets.right || r.top < insets.top || r.bottom > innerHeight - insets.bottom)) out.push(`${label(el)} is outside the safe area (${at(r)})`);
+      }
+      const start = m.root.querySelector('.rune-launch').getBoundingClientRect();
+      if (start.bottom > innerHeight - insets.bottom) out.push(`the Start button needs scrolling (${at(start)})`);
+      for (const name of Object.keys(screens).filter((n) => n !== 'tap-to-resume')) {
+        this.show(name);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const box = this.notice.getBoundingClientRect();
+        for (const el of [...m.root.querySelectorAll('.menu-screen :is(button, input, a[href])')].filter(visible)) {
+          const target = el.closest('label') ?? el;
+          target.scrollIntoView({ block: 'nearest' });
+          const r = target.getBoundingClientRect();
+          if (r.left < box.right - 1 && r.right > box.left + 1 && r.top < box.bottom - 1 && r.bottom > box.top + 1) out.push(`covers ${label(target)} on ${name} (${at(r)})`);
+          else if (r.top < box.bottom - 1 || r.bottom > innerHeight + 1) out.push(`${label(target)} on ${name} cannot be reached (${at(r)})`);
+        }
+      }
+      this.notice.remove();
       return out;
     },
     /** The hub's feedback window, for a player who is signed in (a stand-in hub: nothing is sent). */

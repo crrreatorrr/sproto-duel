@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../config';
+import type { GamepadInput } from '../core/Gamepad';
 import { CONTROLS_STORAGE_KEY, applyControlPrefs, defaultControlPrefs } from '../input/controlPrefs';
+import { showHubNotice } from './HubNotice';
 import { Menus, loadSettings, type MenuHandlers } from './Menus';
 
 const noop = () => {};
@@ -327,5 +329,132 @@ describe('Controller Settings', () => {
     expect(m.current).toBe('more');
     expect(m.back()).toBe(true);
     expect(m.current).toBe('pause');
+  });
+});
+
+describe('the notice about the hub session, above the menus', () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  /** The notice's buttons side by side at the top, everything else in one column below. */
+  function withNotice(over: Partial<MenuHandlers> = {}) {
+    const t = setup(over);
+    const reload = vi.fn();
+    showHubNotice('slow-reload', { reload, toHub: noop });
+    const [press, keep] = [...document.querySelectorAll<HTMLElement>('.hub-notice button')];
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.closest('.hub-notice')) return new DOMRect(this === keep ? 100 : 0, 0, 80, 40);
+      return new DOMRect(0, 100 + 50 * [...t.root.querySelectorAll('*')].indexOf(this), 80, 40);
+    });
+    Element.prototype.scrollIntoView = () => {};
+    const key = (code: string) => t.m.nav.key(new KeyboardEvent('keydown', { code, cancelable: true }));
+    const results = () => t.m.showResults({ title: 'Victory', subtitle: '', victory: true, names: ['You', 'Rival'], rounds: ['win'], player: stats, enemy: stats });
+    return { ...t, reload, press, key, results };
+  }
+
+  it('keys: a button of it that had the focus in the pause menu has it neither in the fight nor on the results', () => {
+    const { m, root, reload, press, key, results } = withNotice();
+    m.showPause();
+    key('ArrowUp');
+    expect(document.activeElement).toBe(press);
+    // Esc: back to the fight, where Enter skips a practice lesson.
+    m.hide();
+    expect(document.activeElement).toBe(document.body);
+    results();
+    key('Enter');
+    expect(root.contains(document.activeElement)).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('controller: A on the results presses their own button', () => {
+    const { m, root, reload, press, results } = withNotice();
+    let down = '';
+    const held = (b: readonly string[]) => b.includes(down);
+    const pad = { update: noop, menuDevice: 'gamepad', justActivated: false, style: 'xbox', move: { x: 0, y: 0 }, isDown: held, wasPressed: held } as unknown as GamepadInput;
+    const frames = (b = '') => {
+      for (down of [b, '', '']) m.nav.update(pad, 1 / 60);
+    };
+    m.showPause();
+    frames();
+    frames('up');
+    expect(document.activeElement).toBe(press);
+    m.hide();
+    frames();
+    results();
+    frames();
+    expect(document.activeElement).toBe(root.querySelector('button.primary'));
+    frames('a');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('and it lets go of the focus when any other screen opens', () => {
+    const { m, press } = withNotice();
+    for (const [name, show] of screens(m)) {
+      press.focus();
+      expect(document.activeElement).toBe(press);
+      show();
+      expect(document.activeElement, name).not.toBe(press);
+    }
+  });
+
+  const leave = (root: HTMLElement, act: string) => root.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!.click();
+
+  it('its way to the hub, and its reload, ask first in a fight on hold, from any of its screens', () => {
+    const { m, h, root } = setup({ inFight: () => 'local', reload: () => h.calls.push('reload') });
+    for (const [to, title, button] of [['hub', 'Return to Hub?', 'Leave for the Hub'], ['reload', 'Reload the game?', 'Reload']] as const) {
+      h.calls.length = 0;
+      m.showPause('Fight 1');
+      leave(root, 'settings');
+      m.leavePage(to);
+      expect(m.current).toBe('exit-confirm');
+      expect(root.textContent).toContain(title);
+      expect(root.querySelector('[data-act="leave"]')!.textContent).toBe(button);
+      expect(document.activeElement).toBe(root.querySelector('[data-act="stay"]'));
+      leave(root, 'stay');
+      expect(m.current).toBe('pause');
+      expect(root.textContent).toContain('Fight 1');
+      expect(h.calls).toEqual([]);
+      m.leavePage(to);
+      leave(root, 'leave');
+      expect(h.calls).toEqual([to === 'hub' ? 'toHub' : 'reload']);
+    }
+  });
+
+  it('online, both are a forfeit and say so', () => {
+    const { m, h, root } = setup({ inFight: () => 'online', reload: () => h.calls.push('reload') });
+    m.showOnlinePause({ resume: noop, forfeit: noop });
+    m.leavePage('reload');
+    expect(root.textContent).toMatch(/counts as a forfeit/);
+    expect(root.querySelector('[data-act="leave"]')!.textContent).toBe('Forfeit and Reload');
+    leave(root, 'stay');
+    expect(m.current).toBe('online-pause');
+    m.leavePage('hub');
+    expect(root.querySelector('[data-act="leave"]')!.textContent).toBe('Forfeit and Leave');
+  });
+
+  it('outside a fight they go at once', () => {
+    const { m, h } = setup({ inFight: () => null, reload: () => h.calls.push('reload') });
+    m.showMain();
+    m.leavePage('reload');
+    m.leavePage('hub');
+    expect(h.calls).toEqual(['reload', 'toHub']);
+  });
+
+  it('the question does not call progress kept that only this page has', () => {
+    let kept = true;
+    const { m, root } = setup({ inFight: () => 'local', progressKept: () => kept });
+    const says = (to: 'hub' | 'reload' | 'menu') => {
+      if (to === 'menu') m.showExitConfirm(noop, to);
+      else m.leavePage(to);
+      return root.querySelector('.rune-note')!.textContent;
+    };
+    for (const to of ['hub', 'reload', 'menu'] as const) expect(says(to)).toMatch(/ are kept\./);
+    kept = false;
+    for (const to of ['hub', 'reload'] as const) {
+      expect(says(to)).toMatch(/gone when you leave the page/);
+      expect(says(to)).not.toMatch(/ are kept/);
+    }
+    // The main menu is still this page.
+    expect(says('menu')).toMatch(/ are kept\./);
   });
 });

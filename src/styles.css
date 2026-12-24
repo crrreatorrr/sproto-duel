@@ -469,6 +469,30 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
 .title-staff.swap { animation: title-staff-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes title-staff-pop { from { opacity: 0; transform: scale(0.7); } }
 
+/* The notice about the hub session (HubNotice.ts). Over a menu: a bar at the top, and the menus take the
+   room below it, so that it covers no control. */
+.hub-notice {
+  position: fixed; z-index: 60; top: calc(96px + var(--safe-t)); right: calc(12px + var(--safe-r)); max-width: min(320px, calc(100vw - 24px));
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border: 1px solid #5b4b8a; border-radius: 10px;
+  background: rgba(21, 18, 37, 0.94); color: #f2eefc; font: 14px/1.35 system-ui, sans-serif;
+}
+.hub-notice p { flex: 1 0 100%; margin: 0; }
+.hub-notice button { padding: 5px 12px; border: 1px solid #8f6bff; border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.hub-notice button:is(:focus-visible, .pad-focus) { outline: 2px solid #fff3d5; outline-offset: 2px; }
+body:has(> #ui.menu-open) > .hub-notice {
+  inset: 0 0 auto; max-width: none; align-items: center; justify-content: flex-end; border-width: 0 0 1px; border-radius: 0; background: #151225;
+  padding: calc(6px + var(--safe-t)) calc(14px + var(--safe-r)) 6px calc(14px + var(--safe-l));
+}
+@media (min-width: 480px) { body:has(> #ui.menu-open) > .hub-notice p { flex: 1 1 250px; } }
+body:has(> .hub-notice) > #ui.menu-open .menus { top: var(--notice-h, 0px); --safe-t: 0px; }
+body:has(> .hub-notice) > #ui.menu-open .toast { top: max(92px + var(--safe-t), var(--notice-h, 0px) + 12px); }
+/* In a fight on a touch screen it would cover the spell buttons: it waits for the next menu. */
+@media (pointer: coarse) {
+  body:has(> #ui:not(.menu-open)) > .hub-notice { display: none; }
+}
+/* The on-screen keyboard is up: what is left goes to the field and its button. */
+body:has(> #ui > .menus.typing) > .hub-notice { display: none; }
+
 /* Toast (god mode on/off), shown over menus and the HUD. */
 .toast {
   position: absolute; left: 50%; top: calc(92px + var(--safe-t)); transform: translate(-50%, -8px); z-index: 5; opacity: 0; pointer-events: none;
@@ -480,6 +504,8 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
 .toast.god-on { border-color: #ffe08a; box-shadow: 0 0 26px rgba(255, 200, 90, 0.45); }
 .toast.god-on b { color: var(--gold); }
 .toast.show { animation: toast 1.8s ease-out forwards; }
+/* An item earned, or what became of an import: a sentence to read. */
+.toast.earned.show { animation-duration: 5s; }
 @keyframes toast {
   0% { opacity: 0; transform: translate(-50%, -8px); }
   10%, 75% { opacity: 1; transform: translate(-50%, 0); }
@@ -732,6 +758,18 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
   .plate.staged .plate-powers { flex-wrap: nowrap; overflow: hidden; }
   .hud .plate-partner.staged .plate-powers { display: none; }
 }
+/* Phones leave the bosses' epithets out, but not the title the player wears (Items): it goes next to
+   the name, or under it where the plate is about 70 px wide. */
+@media (max-width: 760px), (max-height: 520px) {
+  .plate-left .plate-id { gap: 5px; }
+  .plate-left .plate-title:not(:empty) { display: block; font-size: 11px; letter-spacing: 0; }
+}
+@media (max-width: 480px) {
+  .plate-left .plate-id { flex-direction: column; align-items: flex-start; gap: 0; }
+  .plate-left .plate-title:not(:empty) { max-width: 100%; }
+}
+/* On the narrowest ones three letters of it would be left. */
+@media (max-width: 340px) { .plate-left .plate-title:not(:empty) { display: none; } }
 /* Very short (380 px and under): the rivals' ult bars and the partner's stage line go too. */
 @media (max-height: 380px) {
   .hud-top { top: 4px; }
@@ -999,6 +1037,23 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
 .menus button.char-pick.locked { opacity: 0.55; border-style: dashed; }
 .menus button.char-pick.locked .staff-orb { box-shadow: none; }
 .staff-ranked, .staff-lock { margin: 0; font-size: 13px; letter-spacing: 0.04em; color: var(--gold); }
+/* Items from the other games (Loadout > Items). */
+.items-panel { grid-template-columns: minmax(0, 1fr); }
+.menu-panel .items-note { color: var(--gold); }
+.menu-panel .items-note:empty { display: none; }
+.item-list { display: grid; gap: 8px; }
+.menus button.item-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px;
+  padding: 9px 12px; text-align: left; text-transform: none; letter-spacing: 0.02em; white-space: normal;
+}
+.item-row b { font-size: 16px; letter-spacing: 0.05em; }
+.item-row em { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-dim); }
+.item-row small { grid-column: 1 / -1; font-size: 14px; line-height: 1.25; color: var(--ink-dim); }
+.menus button.item-row.worn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.item-row.worn em { color: var(--accent); }
+.menus button.item-row[aria-disabled='true'] { cursor: default; }
+.menus button.item-row.locked { border-style: dashed; }
+.item-row.locked b { color: var(--ink-dim); }
 .menu-actions { display: grid; gap: 10px; }
 .menu-actions.row { grid-auto-flow: column; grid-auto-columns: 1fr; }
 .menu-screen.howto .menu-actions, .menu-screen.settings .menu-actions {

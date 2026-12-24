@@ -1,9 +1,10 @@
-import { createHubSdk, HubSdkError, type HubRealtime, type HubSdk, type InitResult, type RealtimeOptions, type RelicId } from '@metaverse/hub-sdk';
-import { HUB_EXIT_SLUG, HUB_GAME_ID, TICKETS_PER_VERSE } from './config';
+import { createHubSdk, HubSdkError, hubVisitStarting, type HubRealtime, type HubSdk, type InitResult, type RealtimeOptions, type RelicId } from '@metaverse/hub-sdk';
+import { HUB_EXIT_SLUG, HUB_GAME_ID, TICKETS_PER_VERSE, TINUBU_RELIC } from './config';
 import { openGuestRealtime } from './guestSession';
 import { planDuelWin, type DuelWin } from './report';
 import { nakamaUrl } from './nakamaUrl';
 import { pageServerKey } from './serverKey';
+import { announceEarned, beginVisit, canSignInHere, nextSdk, type EarnedItem, type SessionEnd } from './sdkNext';
 
 export interface HubStatus {
   connected: boolean;
@@ -11,6 +12,8 @@ export interface HubStatus {
   ticketsCapLeft: number | null;
   /** Set when the portal ticket could not be redeemed. Standalone play leaves this null. */
   error: string | null;
+  /** The main menu offers a sign-in (`HubLink.signInLabel`), so texts may point to it. */
+  canSignIn?: boolean;
 }
 
 export type ExchangeView =
@@ -52,6 +55,8 @@ export class HubLink {
   connected = false;
   /** The hub account playing this visit, or null when standalone. Progress is saved under it. */
   playerId: string | null = null;
+  /** The whole answer of `init` for this visit, or null when standalone. */
+  init: InitResult | null = null;
   ranked = false;
   /**
    * Relics from the hub init result for this visit. Empty when the visit is standalone.
@@ -66,12 +71,49 @@ export class HubLink {
    * after all, false if it refuses. This visit stays standalone either way (see `reloadLinks`).
    */
   late: Promise<boolean> | null = null;
+  /** Told about each item the hub says a boss win gave, with its name from the hub's catalog (SDK 0.17.0). */
+  onEarned: (item: EarnedItem) => void = () => {};
 
   constructor(private readonly api: HubSdk = createBrowserSdk()) {}
 
   /** The SDK behind this visit (the feedback window sends through it). */
   get sdk(): HubSdk {
     return this.api;
+  }
+
+  /**
+   * How this page's hub session ended, or null: it is live, there was none, or the SDK cannot say
+   * (0.16.1). The visit stays the account's: `connected`, `playerId` and its progress do not change.
+   * Only earning stops, and after a sign-out (`savesContinue` false) the cloud save too. `atLoad`: it
+   * was over before this page loaded, so this visit is standalone.
+   */
+  get ended(): SessionEnd | null {
+    // A sign-in that came too late for this page: the session is not the one being played.
+    if (this.late) return null;
+    const state = nextSdk(this.api).sessionState?.();
+    return state?.status === 'ended' ? { savesContinue: state.savesContinue, atLoad: state.atLoad } : null;
+  }
+
+  /** The SDK has a sign-in that comes back to the game (0.17.0). */
+  get hasSignIn(): boolean {
+    return canSignInHere(this.api);
+  }
+
+  /**
+   * The main menu's sign-in button, or null for none: an account is playing, or there is no such
+   * sign-in. A guest of the plaza keeps everything by making an account.
+   */
+  get signInLabel(): 'Sign in' | 'Create account' | null {
+    if (!this.hasSignIn) return null;
+    if (!this.connected || this.ended) return 'Sign in';
+    const account = (this.init as { account?: { guest?: boolean } } | null)?.account;
+    return account?.guest ? 'Create account' : null;
+  }
+
+  /** Leaves for the hub's sign-in screen. The hub sends the player back to this same address. */
+  signIn(): void {
+    hubPage = true;
+    nextSdk(this.api).signIn?.(HUB_GAME_ID);
   }
 
   private rt: HubRealtime | null = null;
@@ -106,7 +148,8 @@ export class HubLink {
    * `sproto.standalone_session` (`ranked` 0, no wager). Created once. The socket opens on connect.
    */
   openOnlineRealtime(make: (sdk: HubSdk, opts: Omit<RealtimeOptions, 'getToken'>) => HubRealtime | null): HubRealtime | null {
-    if (this.connected) return this.realtime(make);
+    // After a sign-out the SDK has no login left to play with: that player is a guest too.
+    if (this.connected && this.ended?.savesContinue !== false) return this.realtime(make);
     this.guestRt ??= openGuestRealtime({ serverUrl: nakamaUrl(), serverKey: pageServerKey() });
     return this.guestRt;
   }
@@ -130,6 +173,7 @@ export class HubLink {
 
   attach(session: InitResult | null): void {
     this.connected = session !== null;
+    this.init = session;
     // Only a live hub session names the account: a standalone profile's id is not one.
     this.playerId = session?.playerId || null;
     this.ranked = session?.ranked ?? false;
@@ -140,6 +184,7 @@ export class HubLink {
 
   fail(err: unknown): void {
     this.connected = false;
+    this.init = null;
     this.playerId = null;
     this.ranked = false;
     this.relics = [];
@@ -152,6 +197,7 @@ export class HubLink {
       balance: this.balance,
       ticketsCapLeft: this.ticketsCapLeft,
       error: this.error,
+      canSignIn: this.signInLabel !== null,
     };
   }
 
@@ -205,13 +251,14 @@ export class HubLink {
   /**
    * Report a finished duel. Losses and standalone visits do nothing.
    * This never calls earnTickets. A story-boss gauntlet win posts `sproto.boss_defeated`
-   * (the hub pays 20 T once per boss per UTC day and may grant Tinubu's Crown).
+   * (the hub pays 20 T once per boss per UTC day and may grant a Relic, the Archmage's Crown).
    * After that event, the shown balance is refreshed. When the hub returns `tickets` (SDK 0.7.1)
    * the toast says what the win paid, or that it paid none today; without it, a Ticket toast
    * appears only when the balance rose.
    * The match id is assigned once per fight (`beginFight`, or the first report of this win)
    * and the operation id is `sproto.boss_defeated:<id>`. A second call for that fight does not post.
    * On a queued error the SDK has already saved that id and resends it on the next init.
+   * A refusal because of a Ticket cap says which Relic and items the win gave all the same.
    * A replay log is kept on `lastReplay` under that same match id.
    */
   async onDuelWin(win: Omit<DuelWin, 'matchId' | 'ranked'> & { matchId?: string }, notify: Notify = () => {}): Promise<void> {
@@ -230,23 +277,30 @@ export class HubLink {
      * server did not say, which is read as nothing paid: no Ticket toast at all.
      */
     let paid: number | undefined;
+    let items: string[] = [];
     for (const call of calls) {
       try {
         if (call.kind === 'event') {
           const reported = await this.api.reportEvent(call.eventId, call.data, call.key);
           eventPosted = true;
-          if (reported.granted === 'tinubu_crown') crown = true;
+          if (reported.granted === TINUBU_RELIC) crown = true;
+          items = itemIds(reported.granted_items);
           if (typeof reported.tickets === 'number') paid = reported.tickets;
         } else {
           await this.api.submitScore(call.boardId, call.value, call.meta);
         }
       } catch (err) {
         const cap = err instanceof HubSdkError ? TICKET_CAP_TEXT[err.code] : undefined;
+        if (cap && call.kind === 'event') {
+          const given = (err as HubSdkError).details as { relic_granted?: unknown; granted_items?: unknown } | undefined;
+          if (given?.relic_granted === TINUBU_RELIC) crown = true;
+          items = itemIds(given?.granted_items);
+        }
         const message = cap
           // The SDK's outbox keeps the event and sends it again on the next init, on the same key.
           // (A score goes straight to the hub and is not kept.)
           ?? (call.kind === 'event' && stillQueued(err)
-            ? 'Not confirmed yet: it is sent again next time you open Sproto Duel from the hub'
+            ? `Not confirmed yet: it is sent again ${this.ended ? 'when you sign in' : 'next time you open Sproto Duel signed in'}`
             : err instanceof Error
               ? err.message
               : String(err));
@@ -276,11 +330,13 @@ export class HubLink {
       sub = sub ? `${line} · ${sub}` : line;
     }
     if (crown) {
-      if (!this.relics.includes('tinubu_crown')) this.relics = [...this.relics, 'tinubu_crown'];
-      sub = sub ? `${sub} · Tinubu's Crown` : "Tinubu's Crown";
-      if (!title) title = "Tinubu's Crown";
+      if (!this.relics.includes(TINUBU_RELIC)) this.relics = [...this.relics, TINUBU_RELIC];
+      sub = sub ? `${sub} · ${CROWN_NAME}` : CROWN_NAME;
+      if (!title) title = CROWN_NAME;
     }
     if (title) notify(title, sub);
+    // Named from the hub's catalog, once per item. A Relic is not in this list, only what is new beside it.
+    if (items.length && this.init) await announceEarned(this.api, this.init, (item) => this.onEarned(item), items);
   }
 
   /**
@@ -317,7 +373,7 @@ export class HubLink {
   /** Spend Tickets for Verse. The server enforces the rate and the daily cap. */
   async exchangeTickets(tickets: number): Promise<ExchangeView> {
     if (!this.connected) {
-      return { ok: false, message: 'Enter from the hub portal to exchange Tickets.' };
+      return { ok: false, message: this.signInLabel ? 'Sign in from the main menu to exchange Tickets.' : 'Enter from the hub portal to exchange Tickets.' };
     }
     if (!Number.isInteger(tickets) || tickets <= 0 || tickets % TICKETS_PER_VERSE !== 0) {
       return { ok: false, message: `Exchange ${TICKETS_PER_VERSE} Tickets at a time (that is 1 Verse).` };
@@ -330,9 +386,13 @@ export class HubLink {
     }
     const operationId = pending?.operationId ?? `sproto:exchange:${randomId()}`;
     this.pendingExchange = { tickets, operationId };
+    // Of an earlier try without an answer nobody knows, also when this one is refused.
+    const nothing = pending ? 'Not confirmed. Your Tickets show whether it went through.' : 'Nothing was exchanged.';
     try {
       const result = await this.api.exchange(tickets, operationId);
       this.pendingExchange = null;
+      // The SDK had no session to send it with.
+      if (result.receiptId === 'noop') return { ok: false, message: nothing };
       this.balance = result.ticketsLeft;
       // The hub answers `verse` as the wallet after the exchange. `tickets` is a whole number of
       // Verse (checked above) and the hub debits exactly that, so this is what it bought.
@@ -341,7 +401,8 @@ export class HubLink {
       const message = err instanceof Error ? err.message : String(err);
       if (!stillQueued(err)) {
         this.pendingExchange = null;
-        return { ok: false, message };
+        // Why, and Sign in, are on the same screen as soon as the SDK has found out (Menus.sessionEnded).
+        return { ok: false, message: err instanceof HubSdkError && err.code === 'session_closed' ? nothing : message };
       }
       return { ok: false, message: `Not confirmed (${message}). It may still go through: try again to finish it.` };
     }
@@ -358,11 +419,17 @@ export class HubLink {
    * the portal slug.
    */
   exitHub(): void {
+    hubPage = true;
     const sdkNavigates = this.connected;
     this.api.exit('return');
     if (!sdkNavigates) redirectToHub();
   }
 }
+
+/** The Relic's name as players see it. Its id stays `tinubu_crown`. */
+const CROWN_NAME = "Archmage's Crown";
+
+const itemIds = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
 
 /** The hub's Ticket caps (game.take_ticket_credit): the whole award is refused, with no message of its own. */
 const TICKET_CAP_TEXT: Readonly<Record<string, string>> = {
@@ -371,13 +438,17 @@ const TICKET_CAP_TEXT: Readonly<Record<string, string>> = {
 };
 
 /**
- * The SDK keeps this write in its outbox and sends it again on the next init (vendor/hub-sdk live.js
+ * Whether the SDK keeps this write and sends it again. When the session has ended, SDK 0.17.0 says so
+ * itself (`details.queued`): a reward waits for the next sign-in, an exchange does not. The rest is
+ * worked out here: the SDK keeps it in its outbox and sends it again on the next init (vendor/hub-sdk live.js
  * `finalRefusal`): a network failure, an HTTP error, `rpc_failed`, a retry code (`RETRY_CODES`,
  * including 0.12.0's own request `timeout` and `too_soon`, which have no HTTP status), or a dead
  * session (it waits for the player's next one). Any other HubSdkError is a final refusal and is dropped.
  */
 function stillQueued(err: unknown): boolean {
   if (!(err instanceof HubSdkError)) return true;
+  const queued: unknown = (err.details as { queued?: unknown } | undefined)?.queued;
+  if (typeof queued === 'boolean') return queued;
   if (err.status !== undefined || err.code === 'rpc_failed') return true;
   return ['rate_limited', 'too_soon', 'timeout', 'missing_ticket_key', 'missing_recovery_pepper', 'session_closed', 'unauthorized', 'not_game_session'].includes(err.code);
 }
@@ -387,8 +458,9 @@ function stillQueued(err: unknown): boolean {
  * request gives up on its own after 15 s (`requestTimeoutMs`), and init can make several in a row
  * (redeem, profile, the outbox), so a hung hub could hold the loading screen 30 s or more. Past
  * this the visit plays standalone and says so (main.ts). It is not attached when the answer comes
- * later: by then the player may have won something on this browser's own copy, and what was won
- * there must not move into the account. The late session is kept by the SDK, so a reload links it.
+ * later: by then the player may have won something on this browser's own copy, and that moves into
+ * an account only when the player says yes to the question on the main menu (Campaign.importOffer).
+ * The late session is kept by the SDK, so a reload links it.
  */
 export const HUB_INIT_TIMEOUT_MS = 6_000;
 
@@ -426,14 +498,34 @@ export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS, 
   return link;
 }
 
+/** This page began with a hub visit, or has left for the hub or its sign-in. */
+let hubPage = false;
+
+/**
+ * First thing on the page, before anything reads its address: how did this visit begin? After a
+ * sign-in the address the player left is put back, and nothing of the sign-in stays in it but the
+ * ticket, which `init` takes out.
+ *
+ * The browser's Back can bring a page out of its cache just as it was left: without the account that has
+ * signed in since, or with a visit that is closed. Its wins would go to the wrong place, and an account
+ * is offered this browser's progress only once. So such a page is loaded again. One that had nothing to
+ * do with the hub, in a tab without a visit, comes back as it was, with its fight.
+ */
+export function beginHubPage(): void {
+  beginVisit(HUB_GAME_ID, hubPageUrl());
+  hubPage = hubVisitStarting(HUB_GAME_ID);
+  addEventListener('pageshow', (e) => {
+    if (e.persisted && (hubPage || hubSessionPresent())) location.reload();
+  });
+}
+
 function createBrowserSdk(): HubSdk {
   const serverUrl = nakamaUrl();
   return createHubSdk({
     serverUrl,
     serverKey: NAKAMA_SERVER_KEY,
     hubUrl: hubPageUrl(),
-    // The SDK appends `#from=<game id>`. Replace that with the portal slug.
-    assign: () => redirectToHub(),
+    assign: leaveFor,
   });
 }
 
@@ -446,6 +538,15 @@ function hubPageUrl(): string {
 /** `https://<domain>/hub` + `#from=sproto-duel`, or `/hub/#from=sproto-duel` in dev. */
 function hubExitUrl(): string {
   return `${hubPageUrl()}#from=${HUB_EXIT_SLUG}`;
+}
+
+/**
+ * Where the SDK wants the page to go. Leaving for the plaza is `<hub>/#from=<game id>`: the plaza knows
+ * this game by its portal slug, so that one is rewritten. Any other address (a sign-in) is used as it is.
+ */
+function leaveFor(url: string): void {
+  if (url.endsWith(`#from=${HUB_GAME_ID}`)) return redirectToHub();
+  if (typeof window !== 'undefined') window.location.assign(url);
 }
 
 function redirectToHub(): void {

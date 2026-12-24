@@ -42,6 +42,8 @@ import { HUD } from './ui/HUD';
 import { TitleStaffPreview } from './ui/TitleStaffPreview';
 import { Menus, loadSettings, saveSettings, type MenuAction, type ResultData, type Settings, type StageInfo, type UnsavedReason } from './ui/Menus';
 import { HubLink } from './hub/link';
+import { SharedItems } from './hub/sharedItems';
+import { ItemLooks } from './staff/itemLooks';
 import { equipStaff, isStaffId, SPROTO_STAFF, staffCard, staffModelPath, type StaffId } from './staff/catalog';
 import { getLoadout, setSelectedStaff, setSessionRelics } from './staff/loadout';
 import { REWARD_SPELLS, REWARD_SPELL_INFO, type RewardSpellId } from './spells/rewardCatalog';
@@ -75,6 +77,9 @@ export class App {
   /** A saved win whose Remote check has not played yet. Quitting grants it without the scene. */
   private pendingConnect: { bossId: string; spellNew: boolean } | null = null;
   readonly campaign: Campaign;
+  /** Items from the other games that the player wears here, and how they are drawn (looks only). */
+  readonly items: SharedItems;
+  readonly looks: ItemLooks;
   /** Result of the last gauntlet win, so the results screen knows where "next" leads. */
   private gauntletOutcome: 'next' | 'complete' | null = null;
   /**
@@ -186,6 +191,8 @@ export class App {
   private feedbackRelock = false;
   /** Opens the feedback window from More, loading the feedback adapter on first use. */
   onFeedback: (() => void) | null = null;
+  /** The whole Boss Gauntlet was just cleared and saved (src/hub/AccountDesk.ts asks the hub for its item). */
+  onGauntletClear: (() => void) | null = null;
   /** Hub idempotency id for the fight in progress. One per start, reused if the win handler runs again. */
   private reportMatchId: string | null = null;
 
@@ -195,6 +202,15 @@ export class App {
     // Relics the existing init already returned. No session: the staff cache stays the fallback.
     setSessionRelics(hub.connected ? hub.relics : null);
     this.campaign = campaign;
+    this.items = new SharedItems(hub);
+    this.looks = new ItemLooks(this.items, {
+      player: game.player,
+      assets: game.assets,
+      competitive: () => hub.ranked || this.mode === 'versus' || this.mode === 'online',
+      fighting: () => this.state === 'playing' || this.state === 'paused',
+      preview: (path) => this.titlePreview?.setLook(path),
+    });
+    this.items.changed = () => this.looks.refresh();
     this.settings = loadSettings();
     // God mode is a session-only testing aid: CONFIG.debug.godMode, `?god`, Settings or F9.
     game.setGodMode(CONFIG.debug.godMode || new URLSearchParams(location.search).has('god'));
@@ -267,17 +283,29 @@ export class App {
       hubStatus: () => this.hub.status(),
       exchangeTickets: (tickets) => this.hub.exchangeTickets(tickets),
       exitHub: () => this.hub.exitHub(),
+      signInLabel: () => this.hub.signInLabel,
+      signIn: () => this.signIn(),
       refreshTickets: () => this.hub.refreshBalance(),
       staffRack: () => this.staffRack(),
       selectStaff: (id) => this.selectStaff(id),
       characterRack: () => this.characterRack(),
       selectCharacter: (id) => this.selectCharacter(id),
       titleStage: (slot) => this.showTitleStage(slot),
+      items: () => (this.items.available ? {
+        view: () => this.items.view({ bossSkin: this.currentSkin().id !== DEFAULT_SKIN, thrownObject: !!this.game.player.staff?.boltSkin }),
+        load: () => this.items.load(),
+        toggle: (id) => this.items.toggle(id),
+      } : null),
       inFight: () => (this.state === 'paused' ? (this.mode === 'online' ? 'online' : 'local') : null),
       toHub: () => {
         this.endOnline();
         this.hub.exitHub();
       },
+      reload: () => {
+        this.endOnline();
+        location.reload();
+      },
+      progressKept: () => !this.campaign.onlyOnThisPage,
       controlsChanged: () => this.relabel(),
       uiSound: (kind) => this.audio.ui(kind),
       setMuted: (muted) => this.audio.setMuted(muted),
@@ -466,6 +494,7 @@ export class App {
     this.titlePreview ??= TitleStaffPreview.create(this.game.assets, skin.id === DEFAULT_SKIN ? null : skin);
     this.titlePreviewSkin = skin.id;
     const load = getLoadout();
+    this.titlePreview?.setLook(this.looks.staffPath);
     this.titlePreview?.mount(slot, load.staff);
   }
 
@@ -767,7 +796,7 @@ export class App {
     g.enemyController = null;
     g.enemy.intent.clear();
     this.hud.setViews(2);
-    this.hud.setNames(['P1', 'P2']);
+    this.hud.setNames(['P1', 'P2'], [this.items.title]);
     this.beginMatch(null, VERSUS);
   }
 
@@ -1041,7 +1070,7 @@ export class App {
     this.onlineOutcome = null;
     const ctl = (this.onlineCtl = new this.net!.OnlineController(this.game, this.match, s, this.net!.realScheduler));
     ctl.begin(start);
-    this.hud.setNames(['You', start.names[1 - start.seat] || 'Opponent']);
+    this.hud.setNames(['You', start.names[1 - start.seat] || 'Opponent'], [this.items.title]);
     this.beginMatch(null, ONLINE, !s.isHost, start);
     this.menus.toast(STAY_HINT.title, STAY_HINT.sub);
   }
@@ -1090,7 +1119,7 @@ export class App {
       this.menus.setResultNote(this.outcomeText());
       return;
     }
-    this.openOnline(onlineReason(reason));
+    this.openOnline(onlineReason(reason, this.hub.hasSignIn));
   }
 
   /** The top of the online results as things stand: the verdict, or this side's own score until it comes. */
@@ -1155,7 +1184,7 @@ export class App {
     g.controllers[1] = this.tutorial.source;
     g.practice = true;
     g.ui.classList.add('practice');
-    this.hud.setNames(['You', 'Training Dummy']);
+    this.hud.setNames(['You', 'Training Dummy'], [this.items.title]);
     this.beginMatch(null, PRACTICE);
     this.tutorial.begin();
   }
@@ -1258,7 +1287,7 @@ export class App {
     this.game.simDifficulty = this.settings.quickDifficulty;
     this.dressEnemy(null);
     this.ai.setProfile(this.quickProfile());
-    this.hud.setNames(['You', CONFIG.teams[1].name]);
+    this.hud.setNames(['You', CONFIG.teams[1].name], [this.items.title]);
     this.beginMatch(null);
   }
 
@@ -1355,7 +1384,7 @@ export class App {
     this.leaveVersus();
     this.mode = 'gauntlet';
     this.dressEnemy(boss);
-    const names = ['You', boss.name], titles = ['', boss.title];
+    const names = ['You', boss.name], titles = [this.items.title, boss.title];
     if (boss.partner) names.push(boss.partner.name);
     this.hud.setNames(names, titles);
     this.beginMatch(boss);
@@ -1479,6 +1508,7 @@ export class App {
     } else {
       this.applyStaff(even);
     }
+    this.looks.refresh(true);
     // God mode's stats come back on the player (the menu's background duel fights without them),
     // except where the rules forbid it: then they stay held off, whatever the flag says.
     g.holdGodMode(even);
@@ -1694,7 +1724,37 @@ export class App {
     this.dressEnemy(null);
     this.ai.setProfile(this.quickProfile());
     this.resetAttract();
+    this.looks.refresh();
+    this.looks.fetchTitle();
     this.menus.showMain();
+  }
+
+  /** A fight, or an online search or match: nothing about the account may come up now. */
+  get busy(): boolean {
+    return this.state === 'playing' || this.state === 'paused' || !!this.onlineSession;
+  }
+
+  /**
+   * Sign in, from the main menu or the notice that the session ended: leaves the page and comes back to
+   * the menu. An account has its own gauntlet run, so a run this device would leave behind is named first.
+   */
+  signIn(): void {
+    if (this.busy) return;
+    this.toMenu();
+    const c = this.campaign;
+    const go = () => this.hub.signIn();
+    if (c.onlyOnThisPage) return this.menus.confirmSignIn('This browser does not store your progress. What you won on this visit is gone when you leave the page.', go);
+    if (c.owner().kind === 'account' || !c.canContinue) return go();
+    this.menus.confirmSignIn(`Your Boss Gauntlet run (fight ${c.saved.next + 1} of ${BOSSES.length}) stays on this device. An account plays its own run. You find this one here again when you play without signing in.`, go);
+  }
+
+  /**
+   * "Back to hub" and "Reload" on the notice about the hub session. It can also stand beside a fight that
+   * runs: that one is held, and asked about like from its own menu.
+   */
+  leavePage(to: 'hub' | 'reload'): void {
+    this.pause();
+    this.menus.leavePage(to);
   }
 
   /** Shared by the main menu, boss cards and the gauntlet-complete screen: attract duel behind a menu. */
@@ -1744,8 +1804,11 @@ export class App {
       if (this.godUsed) this.winUnsaved = 'god';
       else {
         const before = new Set(c.defeated);
-        if (c.recordWin() === 'unsaved') this.winUnsaved = 'skipped';
+        const saved = c.recordWin();
+        if (saved === 'unsaved') this.winUnsaved = 'skipped';
         else {
+          // Only a saved clear of the whole gauntlet: a god-mode or skipped run never comes here.
+          if (saved === 'complete' && !this.game.qaMode) this.onGauntletClear?.();
           this.syncLearned();
           const fresh = c.defeated.filter((id) => !before.has(id)).map((id) => skinDef(id)?.name).filter(Boolean);
           if (fresh.length) this.menus.toast('Character unlocked', `${fresh.join(' & ')}: pick in Loadout`);
@@ -1772,7 +1835,7 @@ export class App {
         },
         (title, sub) => {
           setSessionRelics(this.hub.connected ? this.hub.relics : null);
-          this.menus.toast(title, sub, 'tickets');
+          this.menus.toastNext(title, sub, 'tickets');
         },
       );
     }
