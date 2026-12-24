@@ -199,7 +199,7 @@ export class SharedItems {
     const owned = this.inventory!.items.some((item) => item.id === def.id);
     const worn = owned && this.worn[use?.slot ?? (isTitle(def) ? SLOT_TITLE : '')] === def.id;
     const line = !owned ? def.howTo : use ? this.about(def, hidden) : isTitle(def)
-      ? `${worn ? 'Shown under your name. ' : ''}Titles are chosen in the plaza.`
+      ? `${worn ? 'Shown with your name. ' : ''}Titles are chosen in the plaza.`
       : this.elsewhere(def);
     return { id: def.id, name: def.name, line, status: worn ? 'worn' : owned ? 'owned' : 'locked', can: !owned || !use?.slot || this.ended ? null : worn ? 'remove' : 'wear', saving: this.saving === def.id };
   }

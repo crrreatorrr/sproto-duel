@@ -148,7 +148,7 @@ async function install() {
         item('a', 'Marina Anchor', 'worn', 'remove', 'Your staff looks like the Anchor. Your boss skin holds no staff, so it does not show now.'),
         item('b', 'The Gavel', 'owned', 'wear', 'Your staff looks like the Gavel.'),
         item('c', 'Warlock Robe', 'owned', null, 'You earned it here. Use it in the plaza, Sproto Open World, Sproto Coop Battle and Sproto Fighter.'),
-        item('d', 'Duelist', 'worn', null, 'Shown under your name. Titles are chosen in the plaza.'),
+        item('d', 'Duelist', 'worn', null, 'Shown with your name. Titles are chosen in the plaza.'),
         item('e', 'The Remote', 'locked', null, 'Finish the campaign in Sproto Arcade.'),
       ],
     }),

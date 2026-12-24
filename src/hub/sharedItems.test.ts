@@ -173,7 +173,7 @@ describe('the list', () => {
     expect(rows).toEqual([
       { id: 'marina_anchor', name: 'Marina Anchor', line: 'Your staff looks like the Anchor.', status: 'owned', can: 'wear', saving: false },
       { id: 'duel_warlock_robe', name: 'Warlock Robe', line: 'You earned it here. Use it in the plaza and Sproto Open World.', status: 'owned', can: null, saving: false },
-      { id: 'fighter_duelist_title', name: 'Duelist', line: 'Shown under your name. Titles are chosen in the plaza.', status: 'worn', can: null, saving: false },
+      { id: 'fighter_duelist_title', name: 'Duelist', line: 'Shown with your name. Titles are chosen in the plaza.', status: 'worn', can: null, saving: false },
       { id: 'arc_the_remote', name: 'The Remote', line: 'How to get The Remote.', status: 'locked', can: null, saving: false },
     ]);
   });
