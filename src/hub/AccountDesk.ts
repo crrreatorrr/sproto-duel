@@ -1,9 +1,9 @@
+import { announceEarned, IMPORT_TEXT, SESSION_ENDED_TEXT, type ImportOffer } from '@metaverse/hub-sdk';
 import type { Campaign } from '../campaign/Campaign';
-import type { Menus } from '../ui/Menus';
+import type { ImportText, Menus } from '../ui/Menus';
 import { showSessionEnded } from '../ui/HubNotice';
-import type { HubLink } from './link';
-import { GAUNTLET_ITEM, GauntletItem } from './robe';
-import { announceEarned, importResultText, importText, newItems, sessionEndedText, type ImportOffer, type ImportResult } from './sdkNext';
+import type { HubLink, SessionEnd } from './link';
+import { GAUNTLET_ITEM, GauntletItem, withoutRobe } from './robe';
 
 /** What the desk needs of the App. */
 export interface DeskApp {
@@ -18,10 +18,18 @@ export interface DeskApp {
 const NOT_KEPT = 'Your hub session has ended, and this browser does not keep progress: what you win now is gone when you leave the page. Sign in to keep what you win.';
 
 /**
- * What one login for every game shows in Duel's menus (SDK 0.17.0): the question about this browser's
- * progress, the notice that the hub session has ended, and items the hub confirmed. All of it waits
- * until no fight, online search or feedback window is up. Without a hub session, and with SDK 0.16.1,
- * nothing here ever shows.
+ * The words every game shows when a session ends. `saved`: the last win has reached the cloud. That saves
+ * go on does not say so: the connection can be down.
+ */
+const endedText = (ended: SessionEnd, saved: boolean): string => SESSION_ENDED_TEXT[ended.savesContinue && saved ? 'saved' : ended.atLoad ? 'loaded' : 'device'];
+
+/** The words every game shows for the import question, and Duel's own while the answer is on its way: that can take seconds. */
+const importText = (offer: ImportOffer): ImportText => ({ ...IMPORT_TEXT, question: IMPORT_TEXT.question(offer), adding: 'Adding…' });
+
+/**
+ * What one login for every game shows in Duel's menus: the question about this browser's progress, the
+ * notice that the hub session has ended, and items the hub confirmed. All of it waits until no fight,
+ * online search or feedback window is up. Without a hub session nothing here ever shows.
  *
  * When the session ends on an open page the campaign stays attached to the account: calling
  * `release()` there would put new wins into this browser's own copy, and an account that has already
@@ -64,8 +72,8 @@ export class AccountDesk {
   /** What a report from an earlier visit won while this page's `init` ran. The gauntlet's own item has its own news. */
   private async waited(say: (title: string, sub: string) => void): Promise<void> {
     const { init, sdk } = this.hub;
-    const items = init ? newItems(init).filter((id) => id !== GAUNTLET_ITEM) : [];
-    if (init && items.length) await announceEarned(sdk, init, (item) => say('New item', item.text), items);
+    const items = (init?.newItems ?? []).filter((id) => id !== GAUNTLET_ITEM);
+    if (init) await announceEarned(sdk, withoutRobe(init), (item) => say('New item', item.text), items);
   }
 
   /** Once per rendered frame. */
@@ -96,7 +104,7 @@ export class AccountDesk {
       const saved = ended.savesContinue && this.inCloud();
       // The SDK's other sentences say that this device keeps the progress.
       if (saved === null) this.ended ??= '';
-      else this.ended = saved || this.campaign.stored ? sessionEndedText(ended, saved) : NOT_KEPT;
+      else this.ended = saved || this.campaign.stored ? endedText(ended, saved) : NOT_KEPT;
     }
     const onScreen = app.menus.sessionEnded(this.ended);
     const want = !this.ended || onScreen || app.feedbackOpen || this.closed.has(this.ended) ? '' : this.ended;
@@ -138,8 +146,8 @@ export class AccountDesk {
   private async answer(offer: ImportOffer, choice: 'add' | 'not-mine' | 'later'): Promise<void> {
     const { menus } = this.app;
     if (choice === 'add') {
-      const result = await offer.accept().catch((): ImportResult => 'failed');
-      this.news.push(['Your progress', importResultText(result)]);
+      const result = await offer.accept().catch(() => 'failed' as const);
+      this.news.push(['Your progress', IMPORT_TEXT[result]]);
       if (menus.current !== 'import') return;
     } else if (choice === 'not-mine') {
       void offer.decline().catch((err) => console.warn('[hub] "Not mine" was not kept', err));

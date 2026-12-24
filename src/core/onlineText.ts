@@ -3,9 +3,7 @@ import type { OutcomeMsg } from '../net/protocol';
 
 const NO_ANSWER = 'The duel server did not answer. Try again in a moment.';
 const LOST = 'Lost the connection to the server.';
-const VISIT_OVER = 'Your hub visit has ended. Enter again from the hub.';
-/** The same where the game has its own Sign in (SDK 0.17.0). */
-const SIGN_IN_AGAIN = 'Your hub session has ended. Sign in again, or enter from the hub.';
+const VISIT_OVER = 'Your hub session has ended. Sign in again, or enter from the hub.';
 
 /** What an online match that ended without a result says on the online menu, by server or SDK code. */
 const ONLINE_REASONS: Record<string, string> = {
@@ -41,15 +39,12 @@ const ONLINE_REASONS: Record<string, string> = {
   rejoin_failed: 'Could not get back into the match after the connection dropped.',
 };
 
-/**
- * Plain words for an end code. One nobody wrote words for goes to the console, never to the player.
- * `canSignIn`: a player can sign in from the game (`HubLink.hasSignIn`).
- */
-export function onlineReason(code: string, canSignIn = false): string {
+/** Plain words for an end code. One nobody wrote words for goes to the console, never to the player. */
+export function onlineReason(code: string): string {
   // The SDK wraps a refused join: `match_rejected:<the server's reason>`.
   const key = code.replace(/^match_rejected:/, '');
   const words = Object.hasOwn(ONLINE_REASONS, key) ? ONLINE_REASONS[key] : null;
-  if (words) return words === VISIT_OVER && canSignIn ? SIGN_IN_AGAIN : words;
+  if (words) return words;
   console.warn(`[online] ended: ${code}`);
   return 'Something went wrong with Online Duel. Try again.';
 }

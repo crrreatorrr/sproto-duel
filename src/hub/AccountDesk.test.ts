@@ -1,40 +1,34 @@
 // @vitest-environment happy-dom
 /**
- * The desk and the gauntlet's item on doubles of what SDK 0.17.0 adds, so that these run with the
- * vendored 0.16.1 too. oneLogin.test.ts plays the same through on the SDK's own mock hub.
+ * The desk and the gauntlet's item on doubles of the hub's answers. oneLogin.test.ts plays the same
+ * through on the SDK's own mock hub.
  */
-import { HubSdkError, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
+import { HubSdkError, IMPORT_TEXT, SESSION_ENDED_TEXT, type HubSdk, type HubSessionState, type ImportOffer, type InitResult } from '@metaverse/hub-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campaign } from '../campaign/Campaign';
 import { BOSSES } from '../campaign/levels';
+import type { ImportText } from '../ui/Menus';
 import { AccountDesk, type DeskApp } from './AccountDesk';
 import { beginHubPage, HubLink } from './link';
 import { GAUNTLET_ITEM, NOT_CONFIRMED } from './robe';
-import type { EarnedItem, HubSessionState, ImportOffer } from './sdkNext';
 
 const sdk = vi.hoisted(() => ({
-  goals: true,
   /** What the hub does with a report: the ids it answers, or null when the answer is lost. */
   granted: [] as string[],
   reports: 0,
   owned: [] as string[],
 }));
 
-vi.mock('./sdkNext', async (original) => ({
-  ...(await original<typeof import('./sdkNext')>()),
-  canReportGoals: () => sdk.goals,
-  reportGauntlet: async () => {
+vi.mock('@metaverse/hub-sdk', async (original) => ({
+  ...(await original<typeof import('@metaverse/hub-sdk')>()),
+  reportGoal: async () => {
     sdk.reports++;
     return sdk.granted;
   },
-  announceEarned: async (_api: HubSdk, init: InitResult & { newItems?: string[] }, show: (item: EarnedItem) => void, granted: string[]) => {
+  announceEarned: async (_api: HubSdk, init: InitResult, show: (item: { text: string }) => void, granted: string[]) => {
     const before = init.items?.filter((id) => !init.newItems?.includes(id));
-    for (const id of granted) if (sdk.owned.includes(id) && !before?.includes(id)) show({ def: { id, name: 'Robe' }, text: 'You earned Robe.' });
+    for (const id of granted) if (sdk.owned.includes(id) && !before?.includes(id)) show({ text: 'You earned Robe.' });
   },
-  sessionEndedText: (ended: { savesContinue: boolean; atLoad?: boolean }, saved: boolean) =>
-    (ended.savesContinue && saved ? 'Ended, saved.' : ended.atLoad ? 'Signed out before.' : 'Ended, kept here.'),
-  importResultText: (result: string) => `Result: ${result}.`,
-  importText: (offer: ImportOffer) => ({ question: `Add to ${offer.accountName}?`, accept: 'Add it', adding: 'Adding…', decline: 'Not mine', later: 'Not now' }),
 }));
 
 const disk = () => {
@@ -74,6 +68,7 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true, sto
   }
   const toasts: string[] = [];
   const questions: ((choice: 'add' | 'not-mine' | 'later') => void)[] = [];
+  const texts: ImportText[] = [];
   /** `end`: the open screen says the end of the session itself. `told`: what the desk last gave it. */
   const screenSays = { end: false, told: undefined as string | null | undefined };
   const app = {
@@ -92,8 +87,9 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true, sto
         screenSays.told = text;
         return screenSays.end && text !== null;
       },
-      showImport: (_text: unknown, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
+      showImport: (text: ImportText, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
         app.menus.current = 'import';
+        texts.push(text);
         questions.push(answer);
       },
     },
@@ -107,7 +103,7 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true, sto
   };
   await run();
   return {
-    app, link, campaign, desk, toasts, questions, run, screenSays,
+    app, link, campaign, desk, toasts, questions, texts, run, screenSays,
     end: (next: HubSessionState) => { state = next; },
     inventory: (next: () => Promise<unknown>) => { inventory = next; },
     cloud: (next: () => Promise<void>) => { cloud = next; },
@@ -123,7 +119,7 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true, sto
 }
 
 beforeEach(() => {
-  Object.assign(sdk, { goals: true, granted: [], reports: 0, owned: [] });
+  Object.assign(sdk, { granted: [], reports: 0, owned: [] });
   document.body.innerHTML = '';
   localStorage.clear();
 });
@@ -186,6 +182,14 @@ describe('the item for clearing the Boss Gauntlet', () => {
     expect(sdk.reports).toBe(0);
   });
 
+  it('that `init` itself brought is told also when the hub could not read the list of items', async () => {
+    sdk.owned = [GAUNTLET_ITEM];
+    const t = await setup({ items: [], newItems: [GAUNTLET_ITEM] });
+    await t.clear();
+    expect(t.toasts).toEqual(['New item|You earned Robe.']);
+    expect(sdk.reports).toBe(0);
+  });
+
   it('any other item that `init` itself brought is told too, once', async () => {
     sdk.owned = ['pet_a', 'pet_b'];
     const t = await setup({ items: ['staff_starter', 'pet_a', 'pet_b'], newItems: ['pet_b'] });
@@ -200,17 +204,11 @@ describe('the item for clearing the Boss Gauntlet', () => {
     expect(t.toasts).toEqual(['New item|You earned a new item. You find it in the plaza.']);
   });
 
-  it('a hub without items promises nothing, and neither does an SDK without goals', async () => {
+  it('a hub without items promises nothing', async () => {
     const t = await setup();
     t.inventory(async () => { throw new HubSdkError('unsupported', 'unsupported'); });
     await t.clear();
     expect(t.toasts).toEqual([]);
-    sdk.goals = false;
-    sdk.reports = 0;
-    const old = await setup();
-    await old.clear();
-    expect(old.toasts).toEqual([]);
-    expect(sdk.reports).toBe(0);
   });
 
   it('without an account nothing is sent or said', async () => {
@@ -242,21 +240,21 @@ describe('the end of the session', () => {
     const box = () => document.querySelector('.hub-notice');
     expect(box()).toBeNull();
     t.app.busy = true;
-    t.end({ status: 'ended', savesContinue: true });
+    t.end({ status: 'ended', reason: 'expired', savesContinue: true });
     await t.run();
     expect(box()).toBeNull();
     t.app.busy = false;
     await t.run();
-    expect(box()!.textContent).toContain('Ended, saved.');
+    expect(box()!.textContent).toContain(SESSION_ENDED_TEXT.saved);
     box()!.querySelector('button')!.click();
     expect(t.app.signIn).toHaveBeenCalledTimes(1);
     box()!.querySelectorAll('button')[1].click();
     await t.run();
     expect(box()).toBeNull();
     // Later the login is gone too: that is news.
-    t.end({ status: 'ended', savesContinue: false });
+    t.end({ status: 'ended', reason: 'signed_out', savesContinue: false });
     await t.run();
-    expect(box()!.textContent).toContain('Ended, kept here.');
+    expect(box()!.textContent).toContain(SESSION_ENDED_TEXT.device);
     expect(t.campaign.owner()).toEqual({ kind: 'account', playerId: 'p1' });
   });
 });
@@ -272,15 +270,15 @@ describe('what the notice says about the last wins', () => {
     // The store sends a win only after a while, and is "synced" until then.
     t.campaign.markPracticeDone();
     expect(t.campaign.sync()).toBe('synced');
-    t.end({ status: 'ended', savesContinue: true });
+    t.end({ status: 'ended', reason: 'expired', savesContinue: true });
     t.desk.frame();
     expect(said()).toBeNull();
     await t.run();
-    expect(said()).toBe('Ended, kept here.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.device);
     t.cloud(async () => {});
     await t.campaign.flush();
     await t.run();
-    expect(said()).toBe('Ended, saved.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.saved);
     // The next fight's win is asked about anew.
     t.app.busy = true;
     await t.run();
@@ -290,7 +288,7 @@ describe('what the notice says about the last wins', () => {
     t.desk.frame();
     expect(said()).toBeNull();
     await t.run();
-    expect(said()).toBe('Ended, kept here.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.device);
   });
 
   it('nothing is said while the save is on its way, and a notice that is up does not flicker', async () => {
@@ -301,30 +299,30 @@ describe('what the notice says about the last wins', () => {
     t.cloud(slow);
     t.campaign.markPracticeDone();
     void t.campaign.flush();
-    t.end({ status: 'ended', savesContinue: true });
+    t.end({ status: 'ended', reason: 'expired', savesContinue: true });
     await t.run();
     expect(said()).toBeNull();
     answer(false);
     await t.run();
-    expect(said()).toBe('Ended, kept here.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.device);
     // Tried again: until that is through, the wins are still only here.
     void t.campaign.flush();
     await t.run();
-    expect(said()).toBe('Ended, kept here.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.device);
     t.cloud(async () => {});
     answer(true);
     await t.run();
-    expect(said()).toBe('Ended, saved.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.saved);
     t.cloud(slow);
     void t.campaign.flush();
     await t.run();
-    expect(said()).toBe('Ended, saved.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.saved);
   });
 
   it('each sentence can be closed for good, also when the connection comes and goes', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const t = await setup();
-    t.end({ status: 'ended', savesContinue: true });
+    t.end({ status: 'ended', reason: 'expired', savesContinue: true });
     const closed: (string | null)[] = [];
     for (const online of [true, false, true, false]) {
       t.cloud(online ? async () => {} : offline);
@@ -335,50 +333,50 @@ describe('what the notice says about the last wins', () => {
       await t.run();
       expect(said()).toBeNull();
     }
-    expect(closed).toEqual(['Ended, saved.', 'Ended, kept here.', null, null]);
+    expect(closed).toEqual([SESSION_ENDED_TEXT.saved, SESSION_ENDED_TEXT.device, null, null]);
   });
 
   it('the menus get the same sentence: a screen that shows it needs no notice', async () => {
     const t = await setup();
     expect(t.screenSays.told).toBeNull();
     t.screenSays.end = true;
-    t.end({ status: 'ended', savesContinue: true });
+    t.end({ status: 'ended', reason: 'expired', savesContinue: true });
     // Known to be over at once, "saved" a moment later.
     t.desk.frame();
     expect([t.screenSays.told, said()]).toEqual(['', null]);
     await t.run();
-    expect([t.screenSays.told, said()]).toEqual(['Ended, saved.', null]);
+    expect([t.screenSays.told, said()]).toEqual([SESSION_ENDED_TEXT.saved, null]);
     t.screenSays.end = false;
     await t.run();
-    expect(said()).toBe('Ended, saved.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.saved);
     // The feedback window covers the screen. The screen keeps its sentence, the notice steps aside.
     t.app.feedbackOpen = true;
     await t.run();
-    expect([t.screenSays.told, said()]).toEqual(['Ended, saved.', null]);
+    expect([t.screenSays.told, said()]).toEqual([SESSION_ENDED_TEXT.saved, null]);
   });
 
   it('a browser that stores nothing keeps nothing until the next sign-in, and that is said', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const t = await setup({ stored: false });
-    t.end({ status: 'ended', savesContinue: true });
+    t.end({ status: 'ended', reason: 'expired', savesContinue: true });
     await t.run();
-    expect(said()).toBe('Ended, saved.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.saved);
     t.cloud(offline);
     t.campaign.markPracticeDone();
     await t.campaign.flush();
     await t.run();
     expect(said()).toMatch(/does not keep progress/);
     const later = await setup({ stored: false, signedIn: false });
-    later.end({ status: 'ended', savesContinue: false, atLoad: true });
+    later.end({ status: 'ended', reason: 'signed_out', savesContinue: false, atLoad: true });
     await later.run();
     expect(said()).toMatch(/does not keep progress/);
   });
 
   it('a page that loaded after the sign-out has its own sentence', async () => {
     const t = await setup({ signedIn: false });
-    t.end({ status: 'ended', savesContinue: false, atLoad: true });
+    t.end({ status: 'ended', reason: 'signed_out', savesContinue: false, atLoad: true });
     await t.run();
-    expect(said()).toBe('Signed out before.');
+    expect(said()).toBe(SESSION_ENDED_TEXT.loaded);
   });
 });
 
@@ -451,6 +449,7 @@ describe('the question about this browser\'s progress', () => {
       vi.spyOn(Campaign.prototype, 'importOffer').mockResolvedValue(o);
       const t = await setup();
       expect(t.questions).toHaveLength(1);
+      expect(t.texts[0]).toMatchObject({ question: IMPORT_TEXT.question(o), accept: IMPORT_TEXT.accept, adding: 'Adding…', decline: IMPORT_TEXT.decline, later: IMPORT_TEXT.later });
       t.questions[0](choice);
       await t.run();
       expect(t.app.menus.current).toBe('main');
@@ -488,7 +487,7 @@ describe('the question about this browser\'s progress', () => {
       await t.run();
       said.push(...t.toasts);
     }
-    expect(said).toEqual(['imported', 'pending', 'failed'].map((result) => `Your progress|Result: ${result}.`));
+    expect(said).toEqual([IMPORT_TEXT.imported, IMPORT_TEXT.pending, IMPORT_TEXT.failed].map((text) => `Your progress|${text}`));
   });
 
   it('stays open while the account is asked, and then says so on the main menu', async () => {
@@ -500,13 +499,13 @@ describe('the question about this browser\'s progress', () => {
     expect([t.app.menus.current, t.toasts]).toEqual(['import', []]);
     done('imported');
     await t.run();
-    expect([t.app.menus.current, t.toasts]).toEqual(['main', ['Your progress|Result: imported.']]);
+    expect([t.app.menus.current, t.toasts]).toEqual(['main', [`Your progress|${IMPORT_TEXT.imported}`]]);
   });
 
   it('an answer that throws closes the question too: adding says that it failed', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const broken = async () => { throw new Error('storage'); };
-    for (const [choice, said] of [['add', ['Your progress|Result: failed.']], ['not-mine', []]] as const) {
+    for (const [choice, said] of [['add', [`Your progress|${IMPORT_TEXT.failed}`]], ['not-mine', []]] as const) {
       vi.spyOn(Campaign.prototype, 'importOffer').mockResolvedValue(offer({ accept: broken, decline: broken }));
       const t = await setup();
       t.questions[0](choice);

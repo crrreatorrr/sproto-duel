@@ -10,8 +10,8 @@ export function ticketChipText(status: Pick<HubStatus, 'connected' | 'balance'>)
 }
 
 /** The chip's tooltip and accessible label. */
-export function ticketChipLabel(status: Pick<HubStatus, 'connected' | 'balance' | 'canSignIn'>): string {
-  if (!status.connected) return `Tickets: not linked to the hub. ${status.canSignIn ? 'Sign in to see them.' : 'Enter Sproto Duel from its portal.'}`;
+export function ticketChipLabel(status: Pick<HubStatus, 'connected' | 'balance'>): string {
+  if (!status.connected) return 'Tickets: not linked to the hub. Sign in to see them.';
   if (status.balance === null) return 'Tickets: checking your balance';
   return `Tickets: ${ticketChipText(status)}`;
 }

@@ -9,10 +9,13 @@
  *
  * A list that did not load is `failed` and the last good one stays. It is never shown as empty.
  */
+import {
+  equipText, ITEM_TEXT, readLook, usableHere,
+  type EquipResponse, type HubSdk, type Inventory, type ItemDef, type Look,
+} from '@metaverse/hub-sdk';
 import type { BoltLook } from '../spells/boltLook';
 import { HUB_GAME_ID } from './config';
 import type { HubLink } from './link';
-import { equipText, itemsInit, itemsSdk, itemText, readLook, usableHere, type EquipResult, type Inventory, type ItemDef, type ItemsSdk, type Look } from './sdkItems';
 
 export const SLOT_STAFF = 'staff_look';
 export const SLOT_BOLT = 'bolt';
@@ -35,6 +38,9 @@ export interface WornLook {
 
 /** The refusals that say all there is to know. After any other the hub is asked what is worn and owned now. */
 const SETTLED: ReadonlySet<unknown> = new Set(['bad_slot', 'stale_seq', 'no_session', 'session_closed', 'unauthorized', 'unsupported', 'rate_limited']);
+
+/** The answer of `equipItem`, or the code it was refused with. */
+type EquipResult = Partial<EquipResponse> & { code?: unknown };
 
 export interface ItemRow {
   id: string;
@@ -77,17 +83,17 @@ export class SharedItems {
   private worn: Look;
 
   constructor(private readonly hub: Pick<HubLink, 'connected' | 'sdk' | 'init'>) {
-    this.worn = hub.connected ? readLook(itemsInit(hub.init).worn) : {};
+    this.worn = hub.connected ? readLook(hub.init?.worn) : {};
   }
 
-  /** The hub and the SDK have items. Without them there is no Items button. A list that is here stays reachable. */
+  /** The hub has items. Without them there is no Items button. A list that is here stays reachable. */
   get available(): boolean {
     return this.inventory !== null || this.sdk() !== null;
   }
 
   /** The player said they are 18 or older. Anything but a clear yes is a no. */
   get matureOk(): boolean {
-    return (this.inventory ? this.inventory.matureOk : itemsInit(this.hub.init).account?.matureOk) === true;
+    return (this.inventory ? this.inventory.matureOk : this.hub.init?.account?.matureOk) === true;
   }
 
   /** A title is worn and its name is not known yet. */
@@ -123,7 +129,7 @@ export class SharedItems {
 
   private async fetch(): Promise<void> {
     this.set('loading');
-    // An answer older than a change made meanwhile is the SDK's to hold back (0.17.0 does).
+    // The SDK never answers with a list from before a change that the hub has confirmed.
     this.take(await this.ask());
   }
 
@@ -149,7 +155,7 @@ export class SharedItems {
     return change;
   }
 
-  private async change(sdk: ItemsSdk, slot: string, id: string | null): Promise<EquipResult> {
+  private async change(sdk: HubSdk, slot: string, id: string | null): Promise<EquipResult> {
     this.set(this.inventory ? 'ready' : 'idle');
     let result: EquipResult;
     try {
@@ -182,7 +188,7 @@ export class SharedItems {
     const loading = this.state === 'loading';
     const retry = this.state === 'failed' && !this.ended;
     if (!this.inventory) {
-      return { rows: null, loading, retry, note: itemText(this.state === 'failed' ? 'failed' : 'loading') };
+      return { rows: null, loading, retry, note: ITEM_TEXT[this.state === 'failed' ? 'failed' : 'loading'] };
     }
     const rows = [...this.inventory.defs.values()]
       .filter((def) => (usableHere(def, HUB_GAME_ID, false) || isTitle(def) || def.id === OWN_REWARD) && this.mayShow(def) && def.status === 'live')
@@ -239,13 +245,12 @@ export class SharedItems {
   }
 
   private get ended(): boolean {
-    return itemsSdk(this.hub.sdk).sessionState?.().status === 'ended';
+    return this.hub.sdk.sessionState?.().status === 'ended';
   }
 
-  private sdk(): ItemsSdk | null {
-    if (!this.hub.connected) return null;
-    const sdk = itemsSdk(this.hub.sdk);
-    return sdk.supports?.('items.v1') === true && sdk.getInventory && sdk.equipItem ? sdk : null;
+  private sdk(): HubSdk | null {
+    const { connected, sdk } = this.hub;
+    return connected && sdk.supports?.('items.v1') ? sdk : null;
   }
 
   /** The list, or null when there is none to trust: no answer, no session behind it, an empty catalog, or no item at all, because every account has some. */

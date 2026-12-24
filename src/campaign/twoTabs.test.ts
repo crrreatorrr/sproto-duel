@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import * as sdk from '@metaverse/hub-sdk';
 import type { KeyValue, ProgressCloud } from '@metaverse/hub-sdk';
 import { Campaign } from './Campaign';
 import { BOSSES } from './levels';
@@ -192,8 +191,7 @@ describe('gauntlet run in two tabs', () => {
     expect(d.values.get(`${PROGRESS_KEY}-run`)).toBe('3');
   });
 
-  // Needs the import of hub SDK 0.17.0: skipped until that is vendored.
-  it.skipIf(!('IMPORT_TEXT' in sdk))('adding this browser\'s progress in one tab moves no run and undoes nothing in the others', async () => {
+  it('adding this browser\'s progress in one tab moves no run and undoes nothing in the others', async () => {
     let saved: Record<string, unknown> | null = null, writes = 0, decision: 'imported' | null = null;
     const hub = {
       loadSave: async () => ({ data: saved, updatedAt: writes }),

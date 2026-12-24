@@ -47,12 +47,10 @@ describe('online end reasons', () => {
       warn.mockRestore();
     }
   });
-  it('a session that is over: Sign in only where the game has it', () => {
+  it('a session that is over: Sign in brings it back', () => {
     for (const code of ['session_closed', 'unauthorized', 'match_rejected:session_closed']) {
-      expect(onlineReason(code)).toBe('Your hub visit has ended. Enter again from the hub.');
-      expect(onlineReason(code, true)).toBe('Your hub session has ended. Sign in again, or enter from the hub.');
+      expect(onlineReason(code)).toBe('Your hub session has ended. Sign in again, or enter from the hub.');
     }
-    expect(onlineReason('match_ended', true)).toBe(onlineReason('match_ended'));
   });
   it('reads the server\'s reason inside a refused join', () => {
     expect(onlineReason('match_rejected:version_mismatch')).toBe(onlineReason('version_mismatch'));

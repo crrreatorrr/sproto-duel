@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
-import * as sdkMock from '@metaverse/hub-sdk/mock';
-import { createHubSdk, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
+import { createHubSdk, equipText, ITEM_TEXT, type EquipResponse, type HubSdk, type InitResult, type Inventory, type ItemDef, type WornRow } from '@metaverse/hub-sdk';
+import { createMockHub, type MockHub } from '@metaverse/hub-sdk/mock';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Menus, loadSettings, type MenuHandlers } from '../ui/Menus';
-import { equipText, itemText, type EquipAnswer, type Inventory, type ItemDef } from './sdkItems';
 import { SharedItems, SLOT_BOLT, SLOT_STAFF, SLOT_TITLE } from './sharedItems';
 
 type Slots = Record<string, string | null>;
 
 const def = (id: string, name: string, sort: number, uses: ItemDef['uses'], more: Partial<ItemDef> = {}): ItemDef =>
-  ({ id, name, howTo: `How to get ${name}.`, uses, mature: false, status: 'live', sort, ...more });
+  ({ id, name, type: 'wearable', sourceGame: 'hub', howTo: `How to get ${name}.`, art: {}, uses, maxQty: 1, accountBound: true, mature: false, signedInOnly: false, status: 'live', sort, ...more });
 const look = (slot: string, text: string) => ({ slot, kind: 'look' as const, text });
+const row = (target: WornRow['target'], slots: Slots): WornRow => ({ target, slots, seq: 0, updatedAt: 0 });
 
 /** Rows as the hub's catalog has them, and some that must not be listed. */
 const CATALOG = [
@@ -18,7 +18,7 @@ const CATALOG = [
   def('marina_anchor', 'Marina Anchor', 160, { sproto: look('staff_look', 'Your staff looks like the Anchor.') }),
   def('pb_gavel', 'The Gavel', 220, { sproto: look('staff_look', 'Your staff looks like the Gavel.') }, { mature: true }),
   def('fighter_duelist_title', 'Duelist', 260, { hub: look('title', 'Under your name.') }),
-  def('duel_warlock_robe', 'Warlock Robe', 230, { hub: look('body', 'A robe.'), openworld: look('body', 'A robe.') }),
+  def('duel_warlock_robe', 'Warlock Robe', 230, { hub: look('body', 'A robe.'), 'sproto-open-world': look('body', 'A robe.') }),
   def('tinubu_crown', "Archmage's Crown", 10, { hub: look('head', 'A crown.') }),
   def('next_staff', 'Next Staff', 5, { sproto: look('staff_look', 'Not out yet.') }, { status: 'unreleased' }),
   def('old_staff', 'Old Staff', 6, { sproto: look('staff_look', 'Gone.') }, { status: 'retired' }),
@@ -47,18 +47,19 @@ class PretendHub {
     return out;
   }
 
-  save(slot: string, id: string | null): EquipAnswer {
+  save(slot: string, id: string | null): EquipResponse {
     this.slots = { ...this.slots, [slot]: id };
-    return { ok: true, slots: this.slots };
+    return { ok: true, v: 1, ...row('sproto', this.slots) };
   }
 
   inventory(): Inventory {
     return {
+      catalogVersion: 'test',
       defs: new Map(this.catalog.map((d) => [d.id, d])),
-      targetNames: { hub: 'the plaza', openworld: 'Sproto Open World', sproto: 'Sproto Duel' },
+      targetNames: { hub: 'the plaza', 'sproto-open-world': 'Sproto Open World', sproto: 'Sproto Duel' },
       matureOk: this.matureOk as boolean,
-      items: this.owned.map((id) => ({ id })),
-      worn: { game: { slots: this.slots } },
+      items: this.owned.map((id) => ({ id, qty: 1, acquiredAt: null, from: 'event' })),
+      worn: { hub: row('hub', {}), game: row('sproto', this.slots) },
       shown: this.shown(),
     };
   }
@@ -86,6 +87,11 @@ class PretendHub {
   }
 }
 
+const later = () => {
+  let done!: () => void;
+  const wait = new Promise<void>((resolve) => { done = resolve; });
+  return { wait, done };
+};
 const coded = (code: string) => Object.assign(new Error(code), { code });
 const status = (items: SharedItems) => Object.fromEntries((items.view().rows ?? []).map((r) => [r.id, r.status]));
 const rowOf = (items: SharedItems, id: string) => items.view().rows!.find((r) => r.id === id)!;
@@ -102,15 +108,13 @@ describe('what is worn', () => {
     expect(hub.asked).toBe(0);
   });
 
-  it('is nothing without a hub session, and there are no items with an SDK or a hub that has none', () => {
+  it('is nothing without a hub session, and there are no items on a hub that has none', () => {
     const init = { worn: { [SLOT_STAFF]: 'marina_anchor' } } as unknown as InitResult;
     const hub = new PretendHub();
     const alone = new SharedItems({ connected: false, init, sdk: hub.sdk as unknown as HubSdk });
     expect([alone.look(false), alone.available]).toEqual([NOTHING, false]);
-    const old = new SharedItems({ connected: true, init: { playerId: 'p' } as InitResult, sdk: {} as HubSdk });
+    const old = new SharedItems({ connected: true, init: { playerId: 'p' } as InitResult, sdk: { ...hub.sdk, supports: () => false } as unknown as HubSdk });
     expect([old.look(false), old.available, old.title]).toEqual([NOTHING, false, '']);
-    const without = new SharedItems({ connected: true, init: null, sdk: { ...hub.sdk, supports: () => false } as unknown as HubSdk });
-    expect(without.available).toBe(false);
     expect(hub.visit().available).toBe(true);
   });
 
@@ -199,7 +203,7 @@ describe('the list', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     hub.onGet = () => answer(hub);
     const items = await hub.opened();
-    expect(items.view()).toEqual({ rows: null, loading: false, retry: true, note: itemText('failed') });
+    expect(items.view()).toEqual({ rows: null, loading: false, retry: true, note: ITEM_TEXT.failed });
     expect(items.look(false).staff).toBe('marina_anchor');
     hub.onGet = null;
     await items.load();
@@ -306,11 +310,6 @@ describe('putting an item on', () => {
 });
 
 describe('the Items screen, opened while something is under way', () => {
-  const later = () => {
-    let done!: () => void;
-    const wait = new Promise<void>((resolve) => { done = resolve; });
-    return { wait, done };
-  };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const screen = () => ({
     note: document.querySelector('.items-note')!.textContent,
@@ -331,7 +330,7 @@ describe('the Items screen, opened while something is under way', () => {
     void items.load();
     menus(items).showItems();
     await settle();
-    expect(screen()).toEqual({ note: itemText('loading'), rows: {} });
+    expect(screen()).toEqual({ note: ITEM_TEXT.loading, rows: {} });
     done();
     await settle();
     expect(screen().note).toBe('');
@@ -359,11 +358,8 @@ describe('the Items screen, opened while something is under way', () => {
   });
 });
 
-/** The SDK's own pretend hub came with 0.17.0. With the vendored 0.16.1 these tests wait for it. */
-const createMockHub = (sdkMock as unknown as { createMockHub?: () => any }).createMockHub;
-
-describe.skipIf(!createMockHub)("against the SDK's own mock hub", () => {
-  async function visit(hub: any): Promise<{ items: SharedItems; sdk: any }> {
+describe("against the SDK's own mock hub", () => {
+  async function visit(hub: MockHub): Promise<{ items: SharedItems; sdk: HubSdk }> {
     const page = hub.page('sproto', { hash: await hub.enter('sproto') });
     const sdk = createHubSdk(page.env);
     const init = await sdk.init('sproto');
@@ -371,7 +367,7 @@ describe.skipIf(!createMockHub)("against the SDK's own mock hub", () => {
   }
 
   it('wears the Anchor and The Remote, and has them on the next visit', async () => {
-    const hub = createMockHub!();
+    const hub = createMockHub();
     hub.player().give('marina_anchor');
     hub.player().give('arc_the_remote');
     const { items } = await visit(hub);
@@ -384,7 +380,7 @@ describe.skipIf(!createMockHub)("against the SDK's own mock hub", () => {
   });
 
   it('lists the real catalog: the 18+ Gavel only after a yes, no other Duel items', async () => {
-    const hub = createMockHub!();
+    const hub = createMockHub();
     const ids = async () => {
       const { items } = await visit(hub);
       await items.load();
@@ -396,7 +392,7 @@ describe.skipIf(!createMockHub)("against the SDK's own mock hub", () => {
   });
 
   it('The Remote and the title worn in the plaza count here', async () => {
-    const hub = createMockHub!();
+    const hub = createMockHub();
     for (const id of ['arc_the_remote', 'fighter_duelist_title']) hub.player().give(id);
     await hub.plaza().rpc('loadout.equip', { v: 1, target: 'hub', slot: 'held', itemId: 'arc_the_remote', seq: 1 });
     await hub.plaza().rpc('loadout.equip', { v: 1, target: 'hub', slot: 'title', itemId: 'fighter_duelist_title', seq: 2 });
@@ -408,8 +404,40 @@ describe.skipIf(!createMockHub)("against the SDK's own mock hub", () => {
     expect([items.look(false).bolt, items.title]).toEqual([null, 'Duelist']);
   });
 
+  it('a slow answer from before a change does not undo it', async () => {
+    const hub = createMockHub();
+    hub.player().give('marina_anchor');
+    const page = hub.page('sproto', { hash: await hub.enter('sproto') });
+    const client = page.env.client!;
+    const read = later(), sent = later();
+    let slow = false;
+    const rpc: typeof client.rpc = async (id, ...rest) => {
+      const answer = await client.rpc(id, ...rest);
+      if (slow && id === 'inventory.get') {
+        slow = false;
+        read.done();
+        await sent.wait;
+      }
+      return answer as never;
+    };
+    const sdk = createHubSdk({ ...page.env, client: { ...client, rpc } });
+    const items = new SharedItems({ connected: true, init: await sdk.init('sproto'), sdk });
+    await items.load();
+    slow = true;
+    const list = items.load();
+    await read.wait;
+    const change = items.toggle('marina_anchor');
+    // The hub has the change before its older answer gets here.
+    await vi.waitFor(() => expect(hub.calls('loadout.equip')).toHaveLength(1));
+    sent.done();
+    expect(await change).toBe('');
+    await list;
+    expect(items.look(false).staff).toBe('marina_anchor');
+    expect(rowOf(items, 'marina_anchor').status).toBe('worn');
+  });
+
   it('a lost answer, a refusal and an ended session', async () => {
-    const hub = createMockHub!();
+    const hub = createMockHub();
     hub.player().give('marina_anchor');
     hub.player().give('arc_the_remote');
     const { items, sdk } = await visit(hub);
@@ -418,16 +446,16 @@ describe.skipIf(!createMockHub)("against the SDK's own mock hub", () => {
     expect(await items.toggle('marina_anchor')).toBe('');
     hub.fail('loadout.equip', { error: 'rate_limited', status: 429 });
     expect(await items.toggle('arc_the_remote')).toBe(equipText({ code: 'rate_limited' }));
-    await sdk.rpc('session.close');
+    await sdk.rpc!('session.close');
     expect(await items.toggle('marina_anchor')).toBe('');
-    expect(sdk.sessionState().status).toBe('ended');
+    expect(sdk.sessionState!().status).toBe('ended');
     expect(items.look(false)).toEqual({ staff: 'marina_anchor', bolt: null });
     await items.load();
     expect(items.view().rows!.map((r) => r.can)).toEqual([null, null, null, null]);
   });
 
   it('an old hub has no items', async () => {
-    const hub = (createMockHub as any)({ features: [] });
+    const hub = createMockHub({ features: [] });
     expect((await visit(hub)).items.available).toBe(false);
   });
 });
