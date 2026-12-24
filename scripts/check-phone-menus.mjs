@@ -271,6 +271,7 @@ async function install() {
     async openNotice() {
       const { showSessionEnded } = await import('/src/ui/HubNotice.ts');
       main('gauntlet')();
+      m.toastEl.style.opacity = '';
       this.notice = showSessionEnded('Your hub session has ended. Your progress is kept on this device until you sign in. Sign in again to keep earning rewards.', { signIn: noop, closed: noop });
     },
     auditNotice(insets) {

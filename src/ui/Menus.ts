@@ -1611,9 +1611,9 @@ export class Menus {
   showImport(text: { question: string; accept: string; decline: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void): void {
     const s = this.mount(sheet(this.selection, 'Your account', 'Bring your progress?', '', `<p class="rune-note" data-question></p>
       <p class="rune-note">An unfinished Boss Gauntlet run is not added. Its Continue stays on this device.</p>
-      <button class="sheet-action" data-act="import-add"></button>
+      <div class="import-answers"><button class="sheet-action" data-act="import-add"></button>
       <button class="sheet-action" data-act="import-not-mine"></button>
-      <button class="sheet-action primary" data-act="import-later" data-back data-autofocus>Not now</button>`, ''), 'import confirm spell-screen');
+      <button class="sheet-action primary" data-act="import-later" data-back data-autofocus>Not now</button></div>`, ''), 'import confirm spell-screen');
     const opened = performance.now();
     s.addEventListener('click', (e) => {
       if (performance.now() - opened < Menus.IMPORT_DEAF_MS) e.stopImmediatePropagation();
