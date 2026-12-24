@@ -232,7 +232,8 @@ the account has its own progress, saved here and in the hub's cloud. What follow
 0.17.0: with an older one there is no Sign in button, no question, no notice and no item.
 
 - **Sign in** on the main menu (**Create account** for a guest of the plaza) goes to the hub and comes
-  back to the same address. With a gauntlet run in progress on this device it asks first.
+  back to the same address. With a gauntlet run in progress on this device it asks first. A page that
+  the browser's Back brings out of its cache is loaded again: it would not know who has signed in since.
 - **This browser's progress** goes into an account only when the player says yes to the question on
   the main menu, once per account. `importProgress` (`src/campaign/progress.ts`) adds spells, beaten
   characters, the higher number of clears and Practice. It never uses the store's `merge`: that takes

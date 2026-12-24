@@ -490,9 +490,16 @@ export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS, 
  * First thing on the page, before anything reads its address: how did this visit begin? After a
  * sign-in the address the player left is put back, and nothing of the sign-in stays in it but the
  * ticket, which `init` takes out.
+ *
+ * The browser's Back can bring a page out of its cache just as it was left: without the account that has
+ * signed in since, or with a visit that is closed. Its wins would go to the wrong place, and an account
+ * is offered this browser's progress only once. So such a page is loaded again.
  */
 export function beginHubPage(): void {
   beginVisit(HUB_GAME_ID, hubPageUrl());
+  addEventListener('pageshow', (e) => {
+    if (e.persisted) location.reload();
+  });
 }
 
 function createBrowserSdk(): HubSdk {

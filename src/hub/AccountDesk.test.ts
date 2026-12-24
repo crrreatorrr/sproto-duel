@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campaign } from '../campaign/Campaign';
 import { BOSSES } from '../campaign/levels';
 import { AccountDesk, type DeskApp } from './AccountDesk';
-import { HubLink } from './link';
+import { beginHubPage, HubLink } from './link';
 import { GAUNTLET_ITEM, NOT_CONFIRMED } from './robe';
 import type { EarnedItem, HubSessionState, ImportOffer } from './sdkNext';
 
@@ -27,8 +27,9 @@ vi.mock('./sdkNext', async (original) => ({
     sdk.reports++;
     return sdk.granted;
   },
-  announceEarned: async (_api: HubSdk, init: InitResult, show: (item: EarnedItem) => void, granted: string[]) => {
-    for (const id of granted) if (sdk.owned.includes(id) && !init.items?.includes(id)) show({ def: { id, name: 'Robe' }, text: 'You earned Robe.' });
+  announceEarned: async (_api: HubSdk, init: InitResult & { newItems?: string[] }, show: (item: EarnedItem) => void, granted: string[]) => {
+    const before = init.items?.filter((id) => !init.newItems?.includes(id));
+    for (const id of granted) if (sdk.owned.includes(id) && !before?.includes(id)) show({ def: { id, name: 'Robe' }, text: 'You earned Robe.' });
   },
   sessionEndedText: (saved: boolean) => (saved ? 'Ended, saved.' : 'Ended, kept here.'),
   importText: (offer: ImportOffer) => ({ question: `Add to ${offer.accountName}?`, accept: 'Add it', decline: 'Not mine' }),
@@ -45,20 +46,27 @@ const flush = async () => {
 interface Setup {
   /** `init().items`; undefined for a hub without items. */
   items?: string[];
+  /** `init().newItems`: what a report that waited won while `init` ran. */
+  newItems?: string[];
   signedIn?: boolean;
 }
 
-async function setup({ items = ['staff_starter'], signedIn = true }: Setup = {}, screen = 'main') {
+async function setup({ items = ['staff_starter'], newItems, signedIn = true }: Setup = {}, screen = 'main') {
   let state: HubSessionState = signedIn ? { status: 'live' } : { status: 'none' };
   let inventory: () => Promise<unknown> = async () => ({ defs: new Map(), items: sdk.owned.map((id) => ({ id })) });
+  /** Runs before each answer of the cloud save: it can fail, or take its time. */
+  let cloud: () => Promise<void> = async () => {};
   const api = { sessionState: () => state, getInventory: () => inventory() } as unknown as HubSdk;
   const link = new HubLink(api);
   const campaign = new Campaign({ storage: disk(), pushDelayMs: 0 });
   let attached: Promise<void> = Promise.resolve();
   if (signedIn) {
-    link.attach({ playerId: 'p1', ranked: false, relics: [], effects: {}, ticketsCapLeft: 0, serverTime: 0, items } as InitResult);
+    link.attach({ playerId: 'p1', ranked: false, relics: [], effects: {}, ticketsCapLeft: 0, serverTime: 0, items, ...(newItems ? { newItems } : {}) } as InitResult);
     let data: Record<string, unknown> | null = null;
-    attached = campaign.attach({ loadSave: async () => ({ data, updatedAt: 0 }), writeSave: async (d) => ({ data: (data = d), updatedAt: 1 }) }, 'p1');
+    attached = campaign.attach({
+      loadSave: async () => { await cloud(); return { data, updatedAt: 0 }; },
+      writeSave: async (d) => { await cloud(); return { data: (data = d), updatedAt: 1 }; },
+    }, 'p1');
   }
   const toasts: string[] = [];
   const questions: ((choice: 'add' | 'not-mine' | 'later') => void)[] = [];
@@ -91,6 +99,7 @@ async function setup({ items = ['staff_starter'], signedIn = true }: Setup = {},
     app, link, campaign, desk, toasts, questions, run,
     end: (next: HubSessionState) => { state = next; },
     inventory: (next: () => Promise<unknown>) => { inventory = next; },
+    cloud: (next: () => Promise<void>) => { cloud = next; },
     clear: async () => {
       campaign.startNew();
       for (let i = 0; i < BOSSES.length; i++) {
@@ -105,6 +114,7 @@ async function setup({ items = ['staff_starter'], signedIn = true }: Setup = {},
 beforeEach(() => {
   Object.assign(sdk, { goals: true, granted: [], reports: 0, owned: [] });
   document.body.innerHTML = '';
+  localStorage.clear();
 });
 afterEach(() => void vi.restoreAllMocks());
 
@@ -203,6 +213,18 @@ describe('the end of the session', () => {
     await t.run();
     expect(box()!.textContent).toContain('Ended, kept here.');
     expect(t.campaign.owner()).toEqual({ kind: 'account', playerId: 'p1' });
+  });
+});
+
+describe('the page', () => {
+  it('is loaded again when the browser\'s Back brings it out of its cache: somebody may have signed in since', () => {
+    const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
+    beginHubPage();
+    const show = (persisted: boolean) => dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    show(false);
+    expect(reload).not.toHaveBeenCalled();
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
