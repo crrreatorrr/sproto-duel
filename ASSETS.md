@@ -158,6 +158,14 @@ point (`Wizard.castPoint`), the deterministic gameplay origin. Measured so far: 
 Check a new file with `await __duel.qa.runAll('anim.')` (rigged preferred, clips found, root
 pinned, sockets on their bones, swaps leak nothing) and `runAll('muzzles.')`.
 
+### Items worn as the staff (`models/staffs/look_*.glb`)
+
+`look_marina_anchor.glb` and `look_the_gavel.glb` are drawn in place of the equipped staff's model when the
+player wears the Marina Anchor or The Gavel. They are placeholders made in code, not with Higgsfield:
+`node tools/item-staffs/build.mjs` writes both. A better model can take their place under the same name if
+it keeps a staff's measures: the grip at the origin, the shaft along +Y from y -1.09 to about 0.8, the
+middle of the head at y 0.65 to 0.72 (there the spells leave and glow), and under 10,000 triangles.
+
 ### Shrinking files
 
 Generated GLBs are often heavy. Before dropping them in:

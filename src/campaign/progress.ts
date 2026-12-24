@@ -1,11 +1,14 @@
-import { createProgressStore, type KeyValue, type ProgressModel, type ProgressStore } from '@metaverse/hub-sdk';
+import { createProgressStore, type KeyValue, type ProgressModel, type ProgressStoreOptions } from '@metaverse/hub-sdk';
+import type { ProgressImport, ProgressStoreNext } from '../hub/sdkNext';
 import { BOSSES, bossFighters } from './levels';
 import { REWARD_SPELLS, isRewardSpell, type RewardSpellId } from '../spells/rewardCatalog';
 
 /**
  * What Sproto Duel's player has earned, kept in one hub progress store (SDK 0.8.0
  * `createProgressStore`). Play outside a hub session keeps it in this browser; a hub account keeps
- * its own copy here and in its cloud save, so it follows the account to any device.
+ * its own copy here and in its cloud save, so it follows the account to any device. This browser's
+ * progress goes into an account only when the player says yes to the question on the main menu, once
+ * per account (SDK 0.17.0): `importProgress` says what is added.
  *
  * Everything here only moves forward, so two tabs, two devices and the cloud combine with `merge`
  * in any order without one overwriting the other:
@@ -106,6 +109,51 @@ export const campaignProgressModel: ProgressModel<CampaignProgress> = {
   },
 };
 
+/**
+ * The account's progress with this browser's added, or null when there is nothing worth asking about.
+ * Everything the account has stays. Finished practice goes along, but is no reason to ask: an account
+ * can do this once, and a browser with nothing else on it would use that up.
+ *
+ * `merge` must not be used here. It takes the higher `forgets`, which is a count of one owner's own
+ * "Forget learned spells": a browser whose player forgot once more would wipe the account's spells.
+ * So the account keeps its count, and each spell learned on this browser is learned at that count.
+ *
+ * The run Continue resumes at, the story, the equipped staff, the skin worn and the settings are not
+ * in this progress and are never added. No field here means "already paid": the hub pays boss wins and
+ * the gauntlet's item by its own records.
+ */
+export function importProgress(device: CampaignProgress, account: CampaignProgress): CampaignProgress | null {
+  const mine = campaignProgressModel.normalize(device);
+  const own = campaignProgressModel.normalize(account);
+  const known = learnedSpells(own);
+  const fresh = learnedSpells(mine).filter((id) => !known.includes(id));
+  const next: CampaignProgress = {
+    clears: Math.max(own.clears, mine.clears),
+    defeated: canonicalFighters([...own.defeated, ...mine.defeated]),
+    spells: { ...own.spells, ...Object.fromEntries(fresh.map((id) => [id, own.forgets])) },
+    forgets: own.forgets,
+    practiceDone: own.practiceDone || mine.practiceDone,
+  };
+  const won = fresh.length || next.clears > own.clears || next.defeated.length > own.defeated.length;
+  return won ? next : null;
+}
+
+/** What `importProgress` adds, in short lines for the question: "2 spells", "3 characters". */
+export function importSummary(device: CampaignProgress, account: CampaignProgress): string[] {
+  const own = campaignProgressModel.normalize(account);
+  const next = importProgress(device, own);
+  if (!next) return [];
+  const lines = (n: number, what: string) => (n > 0 ? [`${n} ${what}${n === 1 ? '' : 's'}`] : []);
+  return [
+    ...lines(learnedSpells(next).length - learnedSpells(own).length, 'spell'),
+    ...lines(next.defeated.length - own.defeated.length, 'character'),
+    // The better record of the two, not a sum.
+    ...(next.clears > own.clears ? lines(next.clears, 'gauntlet clear') : []),
+  ];
+}
+
+const campaignImport: ProgressImport<CampaignProgress> = { from: importProgress, summary: importSummary };
+
 function readJson(storage: KeyValue, key: string): Record<string, unknown> | null {
   try {
     const raw = storage.getItem(key);
@@ -153,9 +201,9 @@ export interface CampaignStoreOptions {
   retryDelayMs?: number;
 }
 
-export function createCampaignStore(options: CampaignStoreOptions = {}): ProgressStore<CampaignProgress> {
+export function createCampaignStore(options: CampaignStoreOptions = {}): ProgressStoreNext<CampaignProgress> {
   const key = options.key ?? PROGRESS_KEY;
-  return createProgressStore({
+  const store: ProgressStoreOptions<CampaignProgress> & { import: ProgressImport<CampaignProgress> } = {
     key,
     model: campaignProgressModel,
     storage: options.storage,
@@ -164,5 +212,8 @@ export function createCampaignStore(options: CampaignStoreOptions = {}): Progres
     pushDelayMs: options.pushDelayMs,
     retryDelayMs: options.retryDelayMs,
     onError: (err) => console.warn('[progress] cloud save', err),
-  });
+    // Only SDK 0.17.0 reads this.
+    import: campaignImport,
+  };
+  return createProgressStore<CampaignProgress>(store);
 }

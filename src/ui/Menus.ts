@@ -2,6 +2,8 @@ import type { GameMode } from '../App';
 import { BRAND, MODES, MODE_ORDER, seal, sheet } from './spellMenu';
 import { CONFIG, type Difficulty } from '../config';
 import type { ExchangeView, HubStatus } from '../hub/link';
+import type { ItemRow, ItemsView } from '../hub/sharedItems';
+import { itemText } from '../hub/sdkItems';
 import { padGlyph, type InputDevice, type PadButton, type PadStyle } from '../core/Gamepad';
 import {
   ACTION_LABELS, DEADZONE_MAX, DEADZONE_MIN, applyControlPrefs, bindKey, bindPad, clearKey, defaultControlPrefs,
@@ -19,6 +21,7 @@ import { ARENA_NAMES, BOSSES, bossDisplayName, type BossDef, type BossFighter } 
 import { bossPortraitHtml, bossStyleVars } from '../campaign/portrait';
 import { ticketChipLabel, ticketChipText } from './ticketChip';
 import type { MenuCue } from '../audio/uiSounds';
+import type { ImportText } from '../hub/sdkNext';
 import { GRAPHICS_LABEL, GRAPHICS_SETTINGS, QUALITY, graphicsLabel, resolveLevel, type GraphicsSetting } from '../render/quality';
 import { touchOnly } from '../input/touchOnly';
 import { followKeyboard } from './keyboard';
@@ -347,6 +350,15 @@ export interface VersusJoinView {
   pads: number;
 }
 
+/** What the Items screen needs (src/hub/sharedItems.ts). */
+export interface ItemsMenu {
+  view(): ItemsView;
+  /** Ask the hub again. Never rejects. */
+  load(): Promise<void>;
+  /** Put the item on, or take it off when it is worn. Resolves with what to say, '' when it is saved. */
+  toggle(id: string): Promise<string>;
+}
+
 export interface MenuHandlers {
   /** Quick Duel against the Rival at Settings.quickDifficulty. */
   start(): void;
@@ -389,6 +401,10 @@ export interface MenuHandlers {
   exchangeTickets(tickets: number): Promise<ExchangeView>;
   /** Close the hub session and go back to the Sproto Duel portal. */
   exitHub(): void;
+  /** The main menu's sign-in button ("Sign in", "Create account"). Null or missing: no button. */
+  signInLabel?(): string | null;
+  /** Leave for the hub's sign-in screen and come back here. */
+  signIn?(): void;
   /** Re-read the Ticket balance for the main menu's chip (read only; standalone does nothing). */
   refreshTickets?(): Promise<unknown>;
   /** Owned staffs and the equipped one. Sproto is always owned. */
@@ -409,6 +425,8 @@ export interface MenuHandlers {
   selectCharacter?(id: string): void;
   /** The loadout preview slot (App fills it). */
   titleStage?(slot: HTMLElement): void;
+  /** The player's items from the other games. Null, or missing: the Loadout has no Items button. */
+  items?(): ItemsMenu | null;
   /**
    * A fight is going on behind the menu: 'local' (paused), 'online' (a live match that never
    * pauses), or null. Main Menu and Hub ask before leaving one.
@@ -416,6 +434,10 @@ export interface MenuHandlers {
   inFight?(): 'local' | 'online' | null;
   /** Leave for the hub from any menu (an online search or match is closed first). Defaults to exitHub. */
   toHub?(): void;
+  /** Load the page again (an online search or match is closed first). */
+  reload?(): void;
+  /** False while there is progress that only this page has: leaving it loses that. */
+  progressKept?(): boolean;
   /** Controller settings changed the bindings: relabel what shows them (the HUD). */
   controlsChanged?(): void;
 }
@@ -516,8 +538,15 @@ function rewardKeys(id: RewardSpellId, style: PadStyle): string {
   return `${key} · ${CONFIG.gamepad.bindings[id].map((b) => padGlyph(b, style)).join(' / ')}`;
 }
 
+/** One row of the Items screen. A row that does nothing when pressed is still a button, so a pad can reach its text. */
+function itemRowHtml(row: ItemRow): string {
+  const idle = row.can === null || row.saving;
+  const mark = row.saving ? 'Saving…' : row.can === 'wear' ? 'Wear' : row.can === 'remove' ? 'Take off' : itemText(row.status);
+  return `<button type="button" class="item-row ${row.status}" data-item="${escapeHtml(row.id)}" aria-pressed="${row.status === 'worn'}"${idle ? ' aria-disabled="true"' : ''}><b>${escapeHtml(row.name)}</b><em>${mark}</em><small>${escapeHtml(row.line)}</small></button>`;
+}
+
 const START_ACTS = new Set(['begin', 'start', 'gauntlet', 'practice', 'again']);
-const OPEN_ACTS = new Set(['settings', 'more', 'howto', 'loadout', 'exchange', 'online', 'versus']);
+const OPEN_ACTS = new Set(['settings', 'more', 'howto', 'loadout', 'items', 'exchange', 'online', 'versus']);
 const LEAVE_ACTS = new Set(['menu', 'quit', 'leave']);
 
 /**
@@ -528,6 +557,7 @@ export function buttonCue(btn: HTMLElement): MenuCue {
   const act = btn.dataset.act ?? '';
   const sys = btn.dataset.sys ?? '';
   const screen = btn.closest('.menu-screen');
+  if (btn.getAttribute('aria-busy') === 'true') return 'click';
   if (btn.getAttribute('aria-disabled') === 'true') return 'error';
   if (btn.dataset.staff !== undefined) return btn.classList.contains('equipped') ? 'equip' : 'error';
   if (btn.dataset.category !== undefined || btn.dataset.mode !== undefined) return 'tab';
@@ -780,6 +810,13 @@ export class Menus {
     return true;
   }
 
+  /** A toast is still up: one that must be read waits for it. The times are those of the CSS animation. */
+  get toasting(): boolean {
+    return performance.now() < this.toastUntil;
+  }
+
+  private toastUntil = 0;
+
   /** Short notice at the top of the screen, over menus and the HUD alike (e.g. "God Mode On"). */
   toast(text: string, sub = '', style = ''): void {
     const el = this.toastEl;
@@ -789,7 +826,15 @@ export class Menus {
     el.className = `toast ${style}`;
     void el.offsetWidth; // restart the animation
     el.classList.add('show');
+    this.toastUntil = performance.now() + (style === 'earned' ? 5000 : 1800);
     this.h.uiSound(text === 'Character unlocked' ? 'unlock' : 'toast');
+  }
+
+  /** A notice that comes by itself, whenever the hub answers: one that must be read stays, and this one follows. */
+  toastNext(text: string, sub = '', style = ''): void {
+    const left = this.toastUntil - performance.now();
+    if (left > 0 && this.toastEl.classList.contains('earned')) setTimeout(() => this.toastNext(text, sub, style), left);
+    else this.toast(text, sub, style);
   }
 
   /** Keep the Settings checkbox in step when god mode is toggled elsewhere (F9, "99"). */
@@ -798,7 +843,26 @@ export class Menus {
     if (box) box.checked = on;
   }
 
+  /** The end of the hub session, as `sessionEnded` was last told. */
+  private ended: string | null = null;
+  /** Redraws an open screen that says so itself and has its own Sign in: Items and Exchange. */
+  private onEnded: (() => void) | null = null;
+
+  /**
+   * From the account desk, on every frame: null while the hub session has not ended, else the sentence for
+   * it ('' until that is known). True when the open screen says it, so that no notice has to.
+   */
+  sessionEnded(text: string | null): boolean {
+    if (text !== this.ended) {
+      this.ended = text;
+      this.onEnded?.();
+    }
+    return text !== null && this.onEnded !== null;
+  }
+
   hide(): void {
+    this.nav.leaveNotice();
+    this.onEnded = null;
     this.endReveal();
     this.pauseOpen = false;
     this.endCapture();
@@ -809,11 +873,13 @@ export class Menus {
   }
 
   private mount(html: string, cls: string): HTMLElement {
+    this.nav.leaveNotice();
     this.endReveal();
     this.endCapture();
     this.bossIntro = null;
+    this.onEnded = null;
     // The Loadout's notices ("Character locked") are about its own buttons: they go with it.
-    if (this.current === 'loadout') this.toastEl.classList.remove('show');
+    if (this.current === 'loadout' && !this.toastEl.classList.contains('earned')) this.toastEl.classList.remove('show');
     this.root.innerHTML = `<div class="menu-screen ${cls}">${html}</div>`;
     this.root.classList.add('open');
     // The HUD steps aside behind every menu (pause, its settings...), except the click-to-resume hint.
@@ -886,7 +952,7 @@ export class Menus {
 
   private bindSys(s: HTMLElement, o: SysOptions): void {
     this.on(s, '[data-sys="main"]', () => this.goMain(o.reopen));
-    this.on(s, '[data-sys="hub"]', () => this.goHub(o.reopen));
+    this.on(s, '[data-sys="hub"]', () => this.leavePage('hub', o.reopen));
     this.on(s, '[data-sys="controls"]', () => this.showControls({ main: true, hub: true, ...o, controls: false }));
     s.querySelectorAll<HTMLButtonElement>('[data-sys="fullscreen"]').forEach((btn) => {
       // The request runs inside this click (or the key that pressed it): browsers need the gesture.
@@ -916,15 +982,23 @@ export class Menus {
     else this.h.quit();
   }
 
-  /** Hub from any screen: a fight in progress asks first. */
-  private goHub(reopen: () => void): void {
+  /** The pause menu as it was opened last. */
+  private reopenPause: () => void = () => {};
+
+  /**
+   * Hub from any screen, and both ways out that the notice about the hub session has (HubNotice.ts):
+   * a fight in progress asks first. Keep Fighting is `reopen`.
+   */
+  leavePage(to: 'hub' | 'reload', reopen = this.reopenPause): void {
     const fight = this.h.inFight?.() ?? null;
-    if (fight) this.showExitConfirm(reopen, 'hub', fight === 'online');
-    else this.leaveForHub();
+    if (fight) this.showExitConfirm(reopen, to, fight === 'online');
+    else this.leave(to);
   }
 
-  private leaveForHub(): void {
-    if (this.h.toHub) this.h.toHub();
+  private leave(to: 'hub' | 'reload' | 'menu'): void {
+    if (to === 'menu') this.h.quit();
+    else if (to === 'reload') this.h.reload?.();
+    else if (this.h.toHub) this.h.toHub();
     else this.h.exitHub();
   }
 
@@ -1159,7 +1233,8 @@ export class Menus {
     this.on(s, '[data-act="loadout"]', () => this.showLoadout());
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnMain('[data-act="settings"]')));
     this.on(s, '[data-act="more"]', () => this.showMore(returnMain('[data-act="more"]'), true));
-    this.on(s, '[data-sys="hub"]', () => this.leaveForHub());
+    this.on(s, '[data-sys="hub"]', () => this.leave('hub'));
+    this.paintSignIn();
     this.on(s, '[data-act="shop"]', () => this.h.openShop?.());
     this.on(s, '[data-act="bottle"]', () => this.h.touchBottle?.());
     const select = (mode: GameMode) => {
@@ -1197,6 +1272,30 @@ export class Menus {
     this.focus('[data-mode][aria-pressed="true"]');
   }
 
+  /**
+   * The sign-in button of the open main menu, as it should be now: a session can end while the menu is up.
+   * Only the button changes, so the focus stays where the player has it.
+   */
+  paintSignIn(): void {
+    const nav = this.screen?.querySelector('.spell-head nav');
+    if (!nav) return;
+    const label = this.h.signInLabel?.() ?? '';
+    const old = nav.querySelector<HTMLButtonElement>('[data-act="sign-in"]');
+    if ((old?.textContent ?? '') === label) return;
+    if (old && label) old.textContent = label;
+    else if (old) {
+      const focused = document.activeElement === old;
+      old.remove();
+      if (focused) this.focus('[data-mode][aria-pressed="true"]');
+    } else {
+      const button = document.createElement('button');
+      button.dataset.act = 'sign-in';
+      button.textContent = label;
+      button.addEventListener('click', () => this.h.signIn?.());
+      nav.querySelector('[data-act="loadout"]')!.before(button);
+    }
+  }
+
   private focus(selector: string): void {
     this.screen?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
   }
@@ -1222,13 +1321,68 @@ export class Menus {
 
   showLoadout(): void {
     const s = this.mount(`<div class="menu-panel loadout-panel"><h2>Loadout</h2>${this.characterRackHtml()}
-      ${this.staffRackHtml(false)}<div class="menu-actions"><button class="primary" data-act="back">Back</button></div></div>
+      ${this.staffRackHtml(false)}<div class="menu-actions">${this.h.items?.() ? '<button data-act="items">Items</button>' : ''}<button class="primary" data-act="back">Back</button></div></div>
       <div class="title-slot" data-title-slot></div>`, 'loadout');
     this.bindCharacter(s);
     this.bindStaff(s);
     this.h.titleStage?.(s.querySelector<HTMLElement>('[data-title-slot]')!);
     this.sysBar(s, { main: true, hub: true, reopen: () => this.showLoadout() });
+    this.on(s, '[data-act="items"]', () => this.showItems());
     this.on(s, '[data-act="back"]', () => { this.showMain(); this.focus('[data-act="loadout"]'); });
+  }
+
+  /**
+   * The player's items from the other games: what each does here, or how to get it. Pressing an owned
+   * one puts it on or takes it off; the row changes once the hub has saved that. A list that did not
+   * load is said to be that, with Try again, and is never shown as an empty one. When the hub session has
+   * ended, the screen says so by itself and offers Sign in: nothing can be changed any more.
+   */
+  showItems(): void {
+    const items = this.h.items?.();
+    if (!items) return this.showLoadout();
+    const s = this.mount(`<div class="menu-panel loadout-panel items-panel"><h2>Items</h2>
+      <p class="note">Won in the Sproto games. Only you see them, and they never change a fight.</p>
+      <p class="note items-note" role="status"></p>
+      <div class="item-list" data-item-list></div>
+      <div class="menu-actions"><button data-act="retry" hidden>Try again</button><button data-act="sign-in" hidden>Sign in</button><button class="primary" data-act="back" data-autofocus>Back</button></div></div>
+      <div class="title-slot" data-title-slot></div>`, 'items loadout');
+    this.sysBar(s, { main: true, hub: true, reopen: () => this.showItems() });
+    this.h.titleStage?.(s.querySelector<HTMLElement>('[data-title-slot]')!);
+    const list = s.querySelector<HTMLElement>('[data-item-list]')!;
+    const note = s.querySelector<HTMLElement>('.items-note')!;
+    const retry = s.querySelector<HTMLButtonElement>('[data-act="retry"]')!;
+    const signIn = s.querySelector<HTMLButtonElement>('[data-act="sign-in"]')!;
+    let drawn = '';
+    /** `say`: what became of the last press. It stays until the next one. */
+    const paint = (say = '') => {
+      if (!s.isConnected) return;
+      const view = items.view();
+      note.textContent = this.ended || say || view.note;
+      note.classList.toggle('err', !this.ended && say !== '');
+      signIn.hidden = this.ended === null;
+      const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.item : undefined;
+      const html = (view.rows ?? []).map(itemRowHtml).join('');
+      if (html !== drawn) list.innerHTML = drawn = html;
+      if (focused) [...list.querySelectorAll<HTMLElement>('[data-item]')].find((b) => b.dataset.item === focused)?.focus({ preventScroll: true });
+      const lostFocus = document.activeElement === retry;
+      retry.hidden = !view.retry;
+      if (retry.hidden && lostFocus) this.focus('[data-act="back"]');
+    };
+    const load = () => {
+      void items.load().then(() => paint());
+      paint();
+    };
+    list.addEventListener('click', (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLElement>('[data-item]');
+      if (!button || button.getAttribute('aria-disabled') === 'true') return;
+      void items.toggle(button.dataset.item!).then(paint);
+      paint();
+    });
+    this.on(s, '[data-act="retry"]', load);
+    this.on(s, '[data-act="sign-in"]', () => this.h.signIn?.());
+    this.onEnded = () => paint();
+    this.on(s, '[data-act="back"]', () => { this.showLoadout(); this.focus('[data-act="items"]'); });
+    load();
   }
 
   /** The lower-frequency actions remain available without crowding the selection and pause screens. */
@@ -1342,7 +1496,7 @@ export class Menus {
       : 'Press A again (or Fight) to start, B to unjoin Player 2. Start pauses from either side.';
   }
 
-  /** Tickets to Verse. The rate is fixed; the daily cap is enforced by the hub. */
+  /** Tickets to Verse. The rate is fixed; the daily cap is enforced by the hub. After the end of the hub session it offers Sign in instead. */
   showExchange(back: () => void = () => this.showMain()): void {
     const rate = CONFIG.hub.ticketsPerVerse;
     const cap = CONFIG.hub.verseDailyCap;
@@ -1358,6 +1512,7 @@ export class Menus {
         <p class="exchange-result" role="status"></p>
         <div class="menu-actions">
           <button class="primary" data-act="confirm">Exchange</button>
+          <button data-act="sign-in" hidden>Sign in</button>
           <button data-act="back" data-back>Back</button>
         </div>
       </div>`, 'exchange');
@@ -1367,10 +1522,16 @@ export class Menus {
     const result = s.querySelector('.exchange-result')!;
     const slider = s.querySelector<HTMLInputElement>('[data-verse]')!;
     const output = s.querySelector('output')!;
+    const confirm = s.querySelector<HTMLButtonElement>('[data-act="confirm"]')!;
+    const signIn = s.querySelector<HTMLButtonElement>('[data-act="sign-in"]')!;
+    let exchanging = false;
     const paintStatus = () => {
       const now = this.h.hubStatus();
-      if (now.error) balance.textContent = now.error;
-      else if (!now.connected) balance.textContent = 'Not linked to the hub. Enter Sproto Duel from a portal to exchange.';
+      confirm.disabled = exchanging || this.ended !== null;
+      signIn.hidden = this.ended === null;
+      if (this.ended) balance.textContent = this.ended;
+      else if (now.error) balance.textContent = now.error;
+      else if (!now.connected) balance.textContent = `Not linked to the hub. ${now.canSignIn ? 'Sign in from the main menu' : 'Enter Sproto Duel from a portal'} to exchange.`;
       else if (now.balance === null) {
         const left = now.ticketsCapLeft === null ? '' : ` Tickets still earnable today: ${now.ticketsCapLeft}.`;
         balance.textContent = `Linked to the hub.${left} Your Ticket balance shows after a win or an exchange.`;
@@ -1385,16 +1546,18 @@ export class Menus {
     };
     paintStatus();
     paintCost();
+    this.onEnded = paintStatus;
+    this.on(s, '[data-act="sign-in"]', () => this.h.signIn?.());
     slider.addEventListener('input', paintCost);
     this.on(s, '[data-act="back"]', back);
     this.on(s, '[data-act="confirm"]', () => {
-      const button = s.querySelector<HTMLButtonElement>('[data-act="confirm"]')!;
       const tickets = Number(slider.value) * rate;
-      button.disabled = true;
+      exchanging = true;
+      paintStatus();
       result.className = 'exchange-result';
       result.textContent = 'Exchanging…';
       void this.h.exchangeTickets(tickets).then((view) => {
-        button.disabled = false;
+        exchanging = false;
         paintStatus();
         if (view.ok) {
           result.className = 'exchange-result ok';
@@ -1576,6 +1739,55 @@ export class Menus {
     this.focus('[data-act="stay"]');
   }
 
+  /**
+   * Before a sign-in that would leave something behind: `prompt` says what. Cancel has the focus.
+   */
+  confirmSignIn(prompt: string, confirm: () => void): void {
+    this.confirmSheet('Sign in now?', prompt, 'Sign in', confirm, () => {
+      this.showMain();
+      this.focus('[data-act="sign-in"]');
+    }, this.selection);
+  }
+
+  /** The import question ignores every press this long. */
+  private static readonly IMPORT_DEAF_MS = 500;
+
+  /**
+   * The one question about this browser's progress. It opens by itself and a yes cannot be taken back,
+   * so the answer that only closes it has the focus, and no press counts in the first half second: a click, a tap, Enter,
+   * Esc and the pad all arrive as clicks here. `question` has the account's name in it: text, never HTML.
+   * After "Add it" the screen says "Adding…" and takes no press until the caller closes it.
+   */
+  showImport(text: ImportText, answer: (choice: 'add' | 'not-mine' | 'later') => void): void {
+    const s = this.mount(sheet(this.selection, 'Your account', 'Bring your progress?', '', `<p class="rune-note" data-question></p>
+      <p class="rune-note">An unfinished Boss Gauntlet run is not added. Its Continue stays on this device.</p>`,
+      // In the foot, below the text that scrolls: on a small phone too, all three are in view.
+      `<button class="sheet-action" data-act="import-add"></button>
+      <button class="sheet-action" data-act="import-not-mine"></button>
+      <button class="sheet-action primary" data-act="import-later" data-back data-autofocus></button>`), 'import confirm spell-screen');
+    const opened = performance.now();
+    let adding = false;
+    s.addEventListener('click', (e) => {
+      if (adding || performance.now() - opened < Menus.IMPORT_DEAF_MS) e.stopImmediatePropagation();
+    }, true);
+    s.querySelector('[data-question]')!.textContent = text.question;
+    s.querySelector('[data-act="import-add"]')!.textContent = text.accept;
+    s.querySelector('[data-act="import-not-mine"]')!.textContent = text.decline;
+    s.querySelector('[data-act="import-later"]')!.textContent = text.later;
+    this.on(s, '[data-act="import-add"]', (e) => {
+      adding = true;
+      const add = e.currentTarget as HTMLElement;
+      add.textContent = text.adding;
+      add.setAttribute('aria-busy', 'true');
+      // Not `disabled`: the focus would be lost.
+      for (const b of s.querySelectorAll('.sheet-foot button')) b.setAttribute('aria-disabled', 'true');
+      answer('add');
+    });
+    this.on(s, '[data-act="import-not-mine"]', () => answer('not-mine'));
+    this.on(s, '[data-act="import-later"]', () => answer('later'));
+    this.focus('[data-act="import-later"]');
+  }
+
   showPause(subtitle = '', stages: StageInfo[] = [], restartLabel = 'Restart Match', mode: GameMode = 'quick'): void {
     this.sessionMode = mode;
     const line = (st: StageInfo) => {
@@ -1593,7 +1805,7 @@ export class Menus {
     const s = this.mount(sheet(mode, `${MODES[mode].name} · Offline`, 'Paused', `<p class="pause-sub">${escapeHtml(subtitle)}</p>`, stages.map(line).join('') + actions, footer), 'pause spell-screen');
     if (!this.pauseOpen) this.h.uiSound('pause');
     this.pauseOpen = true;
-    const reopen = () => this.showPause(subtitle, stages, restartLabel, mode);
+    const reopen = (this.reopenPause = () => this.showPause(subtitle, stages, restartLabel, mode));
     const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
     this.on(s, '[data-act="mute"]', (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
@@ -1612,22 +1824,28 @@ export class Menus {
   }
 
   /**
-   * Return to Hub or Main Menu mid-fight asks first: leaving ends this fight with no result (the
+   * Return to Hub, Reload or Main Menu mid-fight asks first: leaving ends this fight with no result (the
    * main menu's Return to Hub leaves at once). Online, leaving is a forfeit.
    */
-  showExitConfirm(back: () => void, to: 'hub' | 'menu' = 'hub', online = false): void {
-    const where = to === 'hub' ? 'the Hub' : 'the Main Menu';
+  showExitConfirm(back: () => void, to: 'hub' | 'menu' | 'reload' = 'hub', online = false): void {
+    const [title, leave] = {
+      hub: ['Return to Hub?', 'Leave for the Hub'],
+      menu: ['Quit to Main Menu?', 'Leave for the Main Menu'],
+      reload: ['Reload the game?', 'Reload'],
+    }[to];
+    const kept = to === 'menu' || (this.h.progressKept?.() ?? true);
     const note = online
       ? 'Leaving counts as a forfeit: the match is lost. 0 Tickets either way.'
-      : 'This fight ends here and counts for nothing. Saved gauntlet progress, learned spells and your staff are kept.';
+      : `This fight ends here and counts for nothing. ${kept
+        ? 'Saved gauntlet progress, learned spells and your staff are kept.'
+        : 'This browser does not store your progress. What you won on this visit is gone when you leave the page.'}`;
     const mode = online ? 'online' : this.sessionMode;
-    const title = to === 'hub' ? 'Return to Hub?' : 'Quit to Main Menu?';
     const s = this.mount(sheet(mode, MODES[mode].name, title, '', `<p class="rune-note">${note}</p>
       <button class="primary sheet-action" data-act="stay" data-back data-autofocus>Keep Fighting</button>
-      <button class="sheet-action" data-act="leave">${online ? 'Forfeit and Leave' : `Leave for ${where}`}</button>`, ''), 'exit-confirm spell-screen');
+      <button class="sheet-action" data-act="leave">${online ? `Forfeit and ${to === 'reload' ? 'Reload' : 'Leave'}` : leave}</button>`, ''), 'exit-confirm spell-screen');
     this.focus('[data-act="stay"]');
     this.on(s, '[data-act="stay"]', back);
-    this.on(s, '[data-act="leave"]', () => (to === 'hub' ? this.leaveForHub() : this.h.quit()));
+    this.on(s, '[data-act="leave"]', () => this.leave(to));
   }
 
   /** The five-step gauntlet ladder: cleared, current and locked fights. */
@@ -2126,7 +2344,7 @@ export class Menus {
     const s = this.mount(sheet('online', 'Online Duel · Live', 'Duel menu', '<p>The fight keeps going while this is open.</p>',
       '<button class="primary sheet-action" data-act="resume" data-autofocus>Return to duel</button><button class="sheet-action" data-act="settings">Settings</button><button class="sheet-action" data-act="forfeit">Forfeit duel</button><button class="sheet-action" data-act="quit" data-sys-main>Main menu</button>',
       `<button data-act="return">${this.keyHint('Esc')}Return to duel</button><button data-act="more">More</button>`), 'online-pause spell-screen');
-    const reopen = () => this.showOnlinePause(h);
+    const reopen = (this.reopenPause = () => this.showOnlinePause(h));
     const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
     this.on(s, '[data-act="resume"], [data-act="return"]', h.resume);
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnTo('settings')));

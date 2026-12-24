@@ -28,6 +28,7 @@ import { registerVersusScenarios } from './versusScenarios';
 import { registerNetScenarios } from './netScenarios';
 import { campaignSoak, soak, type CampaignSoakOptions } from './soak';
 import { registerSimScenarios } from './simScenarios';
+import { registerItemScenarios } from './itemScenarios';
 import * as simProbe from './simProbe';
 import { CONFIG, type Difficulty } from '../config';
 import { BOSSES } from '../campaign/levels';
@@ -62,6 +63,7 @@ export function installDevTools(game: Game, app: App): void {
   registerVersusScenarios(qa, game, app);
   registerNetScenarios(qa, game, app);
   registerSimScenarios(qa, game, app);
+  registerItemScenarios(qa, game, app);
   const qaApi = Object.assign(qa, {
     /**
      * Balance probes on the shipping simulation (src/sim-core), no rendering, deterministic:

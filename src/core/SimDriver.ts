@@ -20,6 +20,7 @@ import type { Game } from './Game';
 import { events, type DamageKind, type GameEvents } from './events';
 import type { SpellId } from '../spells/types';
 import type { RewardSpellId } from '../spells/rewardCatalog';
+import { boltLookColor } from '../spells/boltLook';
 import type { SimHazardView } from '../spells/BossPowers';
 import { feel } from './feel';
 import { sampleSimInput, simPressCounters } from './simInput';
@@ -299,7 +300,7 @@ export class SimDriver {
         break;
       case 'impact': {
         const owner = w;
-        const color = owner ? (e.s === 'blast' ? owner.team.blast : owner.staff?.boltColor || owner.team.spell) : 0xffffff;
+        const color = owner ? (e.s === 'blast' ? owner.team.blast : boltLookColor(owner.boltLook, owner.staff?.boltColor || owner.team.spell)) : 0xffffff;
         if (e.s === 'stun') {
           const c = owner ? owner.team.stun : 0xffffff;
           fx.impact(pos, null, c, 1.2);
