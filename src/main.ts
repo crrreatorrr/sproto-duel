@@ -5,6 +5,7 @@ import { Game } from './core/Game';
 import { Campaign } from './campaign/Campaign';
 import { beginHubPage, connectHub } from './hub/link';
 import { AccountDesk, showNotLinked } from './hub/AccountDesk';
+import { loadParty } from './hub/partyStart';
 import { HUB_GAME_ID } from './hub/config';
 import { hubVisitStarting } from '@metaverse/hub-sdk';
 import { crashGuard } from './core/crash';
@@ -56,6 +57,7 @@ async function boot() {
   const game = await arena;
   loading.textContent = 'Signing in to the hub…';
   const hub = await hubPromise;
+  const startParty = loadParty(hub);
   // A live session: the account's own progress, synced with its cloud save. Otherwise this browser's.
   const attached = hub.connected && hub.playerId ? campaign.attach(hub.sdk, hub.playerId) : (campaign.release(), Promise.resolve());
   // The equipped staff and the skin belong to the account too (App reads them as it starts).
@@ -69,6 +71,7 @@ async function boot() {
   const app = new App(game, campaign, hub);
   const desk = new AccountDesk(app, hub, campaign, attached);
   game.onFrame(() => desk.frame());
+  startParty(app, game);
   // UI sounds and menu music: fetched now, decoded at the first gesture (audio.unlock).
   app.audio.prefetchBoot();
   game.start();

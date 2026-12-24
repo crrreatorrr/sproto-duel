@@ -11,7 +11,7 @@
  * - `answered`: the sign-in finished late; a reload links it.
  *
  * `showSessionEnded` is the same box with the words for the end of a session, the SDK's own and the same in
- * every game, or for a refused sign-in.
+ * every game, or for a refused sign-in. `showPartyCard` is the same box for the party that goes somewhere else.
  */
 export type HubNoticeKind = 'slow' | 'slow-reload' | 'answered';
 
@@ -36,7 +36,12 @@ export function showSessionEnded(text: string, actions: { signIn: () => void; cl
   return noticeBox(text, ['Sign in', actions.signIn], actions.closed, parent);
 }
 
-function noticeBox(message: string, [action, act]: [string, () => void], closed: () => void, parent: HTMLElement): HTMLElement {
+/** The player's party goes to another game (src/hub/party.ts). */
+export function showPartyCard(text: string, actions: { go: () => void; stay: () => void }, parent: HTMLElement = document.body): HTMLElement {
+  return noticeBox(text, ['Go', actions.go], actions.stay, parent, 'Stay here');
+}
+
+function noticeBox(message: string, [action, act]: [string, () => void], closed: () => void, parent: HTMLElement, close = 'Keep playing'): HTMLElement {
   const doc = parent.ownerDocument;
   parent.querySelector(':scope > .hub-notice')?.remove();
   const box = doc.createElement('div');
@@ -55,7 +60,7 @@ function noticeBox(message: string, [action, act]: [string, () => void], closed:
   box.append(
     text,
     button(action, act),
-    button('Keep playing', () => {
+    button(close, () => {
       box.remove();
       closed();
     }),

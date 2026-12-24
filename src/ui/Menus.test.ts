@@ -120,6 +120,25 @@ describe('Menus escapes server and user strings', () => {
     expectNoInjected(menus.root);
     expect(menus.root.querySelector('.pause-sub')!.textContent).toBe(p);
   });
+
+  it("the room of a party: the friend's name is literal, Ready is said once, and Back is Leave", () => {
+    const p = PAYLOADS[1];
+    const pressed: string[] = [];
+    menus.showPartyWait(p, { alone: () => void pressed.push('alone') });
+    expectNoInjected(menus.root);
+    expect(menus.back()).toBe(true);
+    menus.showPartyRoom({ friend: p, here: false, ready: false }, { ready: () => void pressed.push('ready'), leave: () => void pressed.push('leave') });
+    expectNoInjected(menus.root);
+    const seats = () => [...menus.root.querySelectorAll('.accept-seats li')].map((li) => li.textContent);
+    expect(seats()).toEqual(['YouNot ready', `${p}On the way`]);
+    const ready = menus.root.querySelector<HTMLButtonElement>('[data-act="ready"]')!;
+    ready.click();
+    menus.setPartyRoom({ friend: p, here: true, ready: true });
+    ready.click();
+    expect(seats()).toEqual(['YouReady', `${p}In the room`]);
+    expect(menus.back()).toBe(true);
+    expect(pressed).toEqual(['alone', 'ready', 'leave']);
+  });
 });
 
 describe('Character rack', () => {

@@ -37,7 +37,67 @@ const ONLINE_REASONS: Record<string, string> = {
   rt_disconnected: LOST,
   rt_closed: LOST,
   rejoin_failed: 'Could not get back into the match after the connection dropped.',
+  place_taken: 'This duel goes on in another window or on another device.',
 };
+
+const NOT_IN = 'Could not get you into the duel with your party. Reload the page to try again.';
+const NOT_THERE = 'Lost the connection on the way to your party. Reload the page to try again.';
+
+/** What a trip with the party that did not end in its duel says, by the hub's or the SDK's code. The last three can also end the wait in the room. */
+const PARTY_REASONS: Record<string, string> = {
+  room_ended: "Your party's duel is over.",
+  match_ended: "Your party's duel is over.",
+  match_not_found: "Your party's duel is over.",
+  match_over: 'The duel ran on your page. It cannot go on after a reload.',
+  party_too_small: 'Your friend did not come along.',
+  too_late: 'You came too late for the duel with your party.',
+  removed: 'You are not in the party any more.',
+  not_on_travel: 'You are not on this trip any more.',
+  match_full: 'You have no place in this duel.',
+  already_in_match: 'You are still in another match. Reload the page when it is over.',
+  version_mismatch: 'This page is out of date. Reload it to join your party.',
+  game_unavailable: 'Duels with your party are closed right now.',
+  maintenance: 'Online Duel is down for maintenance. Try again later.',
+  room_failed: NOT_IN,
+  rt_connect_failed: NOT_THERE,
+  rt_disconnected: NOT_THERE,
+  rt_closed: NOT_THERE,
+  rt_timeout: NOT_THERE,
+  timeout: NOT_THERE,
+  // The notice about the ended session says it (src/hub/AccountDesk.ts).
+  session_closed: '',
+  unauthorized: '',
+  join_timeout: 'The duel did not start in time. Both of you have to be ready.',
+  opponent_left: 'Your friend left the room.',
+  disconnected: LOST,
+};
+
+/** Plain words for the end of a trip with the party, '' when something else on the screen says it. */
+export function partyReason(code: string): string {
+  const key = code.replace(/^match_rejected:/, '');
+  if (Object.hasOwn(PARTY_REASONS, key)) return PARTY_REASONS[key];
+  if (Object.hasOwn(ONLINE_REASONS, key)) return ONLINE_REASONS[key];
+  console.warn(`[party] ended: ${code}`);
+  return NOT_IN;
+}
+
+/** Other games' names, as the hub writes them. */
+const GAME_NAMES: Record<string, string> = {
+  hpos10i: 'HPOS10I',
+  nobu: 'NOBU: Saviour Dog',
+  'peoples-bitcoin': "The People's Bitcoin",
+  'sproto-fighter': 'Sproto Fighter',
+  'sproto-arcade': 'Sproto Arcade',
+  'sproto-coop-battle': 'Sproto Coop Battle',
+  'sproto-open-world': 'Sproto Open World',
+  'sproto-racer': 'Sproto Racer',
+};
+
+/** The party's card: where the others go. A game newer than this page has no name here. */
+export function partyGoes(game: string): string {
+  if (game === 'sproto') return 'Your party is starting a new Sproto Duel.';
+  return `Your party is going to ${Object.hasOwn(GAME_NAMES, game) ? GAME_NAMES[game] : 'another game'}.`;
+}
 
 /** Plain words for an end code. One nobody wrote words for goes to the console, never to the player. */
 export function onlineReason(code: string): string {

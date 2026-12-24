@@ -14,12 +14,12 @@
  * - the room code and its button stay above the on-screen keyboard;
  * - the feedback window's buttons and texts are big enough, and clear of the notch;
  * - the notice that the hub session has ended does too, covers no control of any screen and leaves the
- *   main menu's Start button in view;
+ *   main menu's Start button in view; so does the card of a party that goes somewhere else;
  * - the page itself never scrolls, the canvas follows a rotation, Auto graphics picks Medium, and
  *   changing the graphics level over and over leaves no textures behind and no arena half switched.
  *
  *   npm run build:server-sim && node scripts/check-phone-menus.mjs
- *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback", "notice", "graphics": only those)
+ *   node scripts/check-phone-menus.mjs settings   # only screens whose name contains "settings" ("feedback", "notice", "card", "graphics": only those)
  *   PHONE_SIZE=667x375                            # only this size
  *   PHONE_PORT=4196                               # the Vite dev server's port
  *   PHONE_SHOTS=/some/folder                      # keep a screenshot of every screen there
@@ -122,10 +122,11 @@ try {
       await page.screenshot({ path: path.join(shots, `${s.name}-feedback.png`) });
       problems.push(...(await page.evaluate((insets) => window.__phone.auditFeedback(insets), s.insets)).map((f) => `${s.name} feedback: ${f}`));
     }
-    if (!only || only === 'notice') {
-      await page.evaluate(() => window.__phone.openNotice());
-      await page.screenshot({ path: path.join(shots, `${s.name}-notice.png`) });
-      problems.push(...(await page.evaluate((insets) => window.__phone.auditNotice(insets), s.insets)).map((f) => `${s.name} notice: ${f}`));
+    for (const kind of ['notice', 'card']) {
+      if (only && only !== kind) continue;
+      await page.evaluate((k) => window.__phone.openNotice(k), kind);
+      await page.screenshot({ path: path.join(shots, `${s.name}-${kind}.png`) });
+      problems.push(...(await page.evaluate((insets) => window.__phone.auditNotice(insets), s.insets)).map((f) => `${s.name} ${kind}: ${f}`));
     }
   }
 } finally {
@@ -235,6 +236,9 @@ async function install() {
     'online-room': () => m.showOnlineStatus('Room Created', 'Waiting for your opponent. Share the code.', { cancel: noop }, 'ABC234'),
     'online-search': () => m.showSearching({ elapsedS: 42, online: 12, queued: 3, note: 'Still looking. Quiet right now.', rttMs: 48 }, { cancel: noop }),
     'match-found': () => m.showMatchFound({ names: ['Archmage of the North', 'Wizard 4821'], accepted: [true, false], seat: 0, leftS: 7, totalS: 10, rttMs: 48 }, { accept: noop, decline: noop }),
+    'party-wait': () => m.showPartyWait('Getting you into the duel with your party…', { alone: noop }),
+    'party-room': () => m.showPartyRoom({ friend: 'Archmage of the North', here: false, ready: false }, { ready: noop, leave: noop }),
+    'party-room-ready': () => m.showPartyRoom({ friend: 'Archmage of the North', here: true, ready: true }, { ready: noop, leave: noop }),
     'tap-to-resume': () => m.showClickToResume(),
     toast: () => { m.showMain(); m.toast('Controller not supported', 'This browser does not know its buttons. Try an Xbox, PlayStation or Switch Pro controller'); m.toastEl.classList.remove('show'); m.toastEl.style.opacity = 1; },
   };
@@ -334,11 +338,12 @@ async function install() {
       if (Math.round(m.root.getBoundingClientRect().height) !== innerHeight) out.push('the menus stay small after the keyboard went');
       return out;
     },
-    /** The notice about the hub session over the main menu, with its longest text. */
-    async openNotice() {
-      const { showSessionEnded } = await import('/src/ui/HubNotice.ts');
+    /** The notice about the hub session, or the party's card, over the main menu, with its longest text. */
+    async openNotice(kind) {
+      const { showPartyCard, showSessionEnded } = await import('/src/ui/HubNotice.ts');
+      const { partyGoes } = await import('/src/core/onlineText.ts');
       this.show('main-sign-in');
-      this.notice = showSessionEnded(ENDED, { signIn: noop, closed: noop });
+      this.notice = kind === 'card' ? showPartyCard(partyGoes('peoples-bitcoin'), { go: noop, stay: noop }) : showSessionEnded(ENDED, { signIn: noop, closed: noop });
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     },
     /** Its own buttons, then every screen under it: no control may be where the notice is. */

@@ -323,6 +323,33 @@ The client never chooses scope, game, or ranked, and it never sends a secret.
   `VITE_NAKAMA_URL=http://127.0.0.1:7350`, and open it in two browser profiles. A portal visit uses
   its ticket. A direct visit signs in as a guest. Quick Match in both. The result says 0 Tickets.
 
+### Friends and party trips
+
+Only for a player with an account who came from the hub, and only when the hub has friends and parties
+(`friends.v1`, `party.v1`). A guest, a page opened directly and a page without a connection load none of
+it and wait for nothing.
+
+- **Friends** see "in Sproto Duel": the SDK sends its heartbeat every 45 s, over HTTP. No socket is open
+  for it.
+- **Two friends who travel here together** get a duel of their own. In place of the title a short line
+  waits for the hub's word, with **Play alone** when it takes longer than half a second. Then comes a room
+  for the two with **Ready** and **Leave**. The duel starts when both have pressed Ready. Both have 2 minutes
+  to come and then 2 to be ready, or the hub closes the room. A rematch works as after any other duel.
+- Ready is the match's HELLO, so in this room HELLO is not sent on joining. It is sent again after a lost
+  connection. A START that comes before it means that the duel ran before this page was opened: the guest
+  plays on from the next snapshot, the host cannot, because the sim went with its old page.
+- The hub gives a player's place to their newest page and does not tell the older one. A page whose PINGs
+  stay without an answer while the hub answers on the same socket says so and ends.
+- **When the party goes to another game**, a card says where: **Go** or **Stay here**. It shows on menus
+  and pauses, never in an online fight or search, takes no focus, and can be reached by touch, keys and
+  controller like the notice about the session. Go leaves the way Back to hub does. The card comes with
+  the next heartbeat, so up to 45 s late.
+- On a hub that has not listed parties the title is there at once, and the question goes on behind it.
+
+`src/hub/partyStart.ts` decides who gets this, `src/hub/party.ts` (a chunk of its own) is the arrival and
+the card, `App.joinParty` the room's screens and `OnlineSession.joinParty` its protocol.
+`src/hub/party.test.ts` plays it on the SDK's mock hub.
+
 ## Golden Tickets
 
 During every round's fight (Quick Duel and the Boss Gauntlet), a Golden Tickets pickup appears

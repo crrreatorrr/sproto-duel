@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OutcomeMsg, OutcomeStatus } from '../net/protocol';
-import { disputedText, onlineReason, onlineTitle } from './onlineText';
+import { disputedText, onlineReason, onlineTitle, partyGoes, partyReason } from './onlineText';
 
 const outcome = (status: OutcomeStatus, winnerSeat: 0 | 1 | null): OutcomeMsg => ({ status, winnerSeat, reason: '', paid: {} });
 
@@ -54,5 +54,28 @@ describe('online end reasons', () => {
   });
   it('reads the server\'s reason inside a refused join', () => {
     expect(onlineReason('match_rejected:version_mismatch')).toBe(onlineReason('version_mismatch'));
+  });
+});
+
+describe('a trip with the party', () => {
+  it('never shows a raw code, also of a refused join', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const code of ['room_ended', 'match_over', 'match_ended', 'party_too_small', 'too_late', 'version_mismatch', 'game_unavailable', 'room_failed', 'no_session', 'rt_timeout', 'some_new_code', 'constructor']) {
+        expect(partyReason(code)).toMatch(/^[A-Z][^_(]*\.$/);
+        expect(partyReason(`match_rejected:${code}`)).toBe(partyReason(code));
+      }
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('some_new_code'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it('leaves the end of the session to the notice that says it', () => {
+    expect([partyReason('session_closed'), partyReason('unauthorized')]).toEqual(['', '']);
+  });
+  it('names the game, and one that this page does not know neutrally', () => {
+    expect(partyGoes('nobu')).toBe('Your party is going to NOBU: Saviour Dog.');
+    expect(partyGoes('sproto')).toBe('Your party is starting a new Sproto Duel.');
+    for (const unknown of ['new-game', 'constructor']) expect(partyGoes(unknown)).toBe('Your party is going to another game.');
   });
 });
