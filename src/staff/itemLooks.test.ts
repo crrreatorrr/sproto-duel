@@ -129,6 +129,12 @@ describe('ItemLooks: what the player wears, on the player', () => {
   });
 });
 
+// Without this line nothing from the other games is ever drawn on the player, and nothing else fails.
+it('the looks start at boot, once the game is up', () => {
+  const boot = fs.readFileSync(path.join(import.meta.dirname, '../main.ts'), 'utf8').split('async function boot() {')[1].replace(/\/\/.*/g, '');
+  expect(boot.split('game.start();')[1]).toMatch(/whenIdle\(\(\) => app\.looks\.start\(\), 0\);/);
+});
+
 describe('WizardVisual: a look in the hand', () => {
   const staff = equipStaff('duel_staff_sproto', false);
   const visual = () => new WizardVisual(CONFIG.teams[0], null, MODELS.wizardPlayer);
