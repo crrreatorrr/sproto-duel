@@ -732,6 +732,16 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
   .plate.staged .plate-powers { flex-wrap: nowrap; overflow: hidden; }
   .hud .plate-partner.staged .plate-powers { display: none; }
 }
+/* Phones leave the bosses' epithets out, but not the title the player wears (Items): it goes next to
+   the name, or under it where the plate is about 70 px wide. */
+@media (max-width: 760px), (max-height: 520px) {
+  .plate-left .plate-id { gap: 5px; }
+  .plate-left .plate-title:not(:empty) { display: block; font-size: 11px; letter-spacing: 0; }
+}
+@media (max-width: 480px) {
+  .plate-left .plate-id { flex-direction: column; align-items: flex-start; gap: 0; }
+  .plate-left .plate-title:not(:empty) { max-width: 100%; }
+}
 /* Very short (380 px and under): the rivals' ult bars and the partner's stage line go too. */
 @media (max-height: 380px) {
   .hud-top { top: 4px; }
