@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { Campaign } from './campaign/Campaign';
+import { BOSSES } from './campaign/levels';
 import { Game } from './core/Game';
 import { GamepadInput, PAD_BUTTONS } from './core/Gamepad';
 import { LockRefusals } from './input/LockRefusals';
@@ -361,5 +363,115 @@ describe('Auto graphics', () => {
     const animate = (Game.prototype as unknown as { animate: (now: number) => boolean }).animate;
     for (let now = 0, i = 0; i < 1000; i++) animate.call(game as unknown as Game, (now += 1000 / fps));
     expect(said).toEqual(['slow']);
+  });
+});
+
+describe('clearing the Boss Gauntlet (its item on the hub)', () => {
+  const memory = () => {
+    const map = new Map<string, string>();
+    return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) };
+  };
+  function gauntlet(over: Fake = {}) {
+    const f = fakeApp({
+      mode: 'gauntlet', godUsed: false, syncLearned: vi.fn(), onGauntletClear: vi.fn(), hub: { onDuelWin: vi.fn() },
+      campaign: new Campaign({ storage: memory() }), match: { boss: BOSSES[0], rules: { reportToHub: true }, elapsed: 60 }, ...over,
+    });
+    const me = (f.game.player = {});
+    const campaign = f.app.campaign as Campaign;
+    /** Fight `n` ends. `god`: god mode was on in it. */
+    const end = (n: number, { won = true, god = false } = {}) => {
+      f.app.godUsed = god;
+      f.app.match = { boss: BOSSES[n], rules: { reportToHub: true }, elapsed: 60 };
+      call('onMatchEnd', f.app, won ? me : null);
+      if (won) campaign.advance();
+    };
+    campaign.startNew();
+    return { ...f, campaign, end, cleared: f.app.onGauntletClear as ReturnType<typeof vi.fn> };
+  }
+
+  it('is told once, at the last boss, and again for a later clear', () => {
+    const g = gauntlet();
+    for (let i = 0; i < BOSSES.length - 1; i++) g.end(i);
+    g.end(BOSSES.length - 1, { won: false });
+    expect(g.cleared).not.toHaveBeenCalled();
+    g.end(BOSSES.length - 1);
+    expect(g.cleared).toHaveBeenCalledTimes(1);
+    expect(g.campaign.saved.clears).toBe(1);
+  });
+
+  it('not with god mode in the last fight, and not in a run that skipped a fight with it', () => {
+    const last = gauntlet();
+    BOSSES.forEach((_, i) => last.end(i, { god: i === BOSSES.length - 1 }));
+    expect(last.app.winUnsaved).toBe('god');
+    const skipped = gauntlet();
+    BOSSES.forEach((_, i) => skipped.end(i, { god: i === 1 }));
+    expect(skipped.app.winUnsaved).toBe('skipped');
+    for (const g of [last, skipped]) {
+      expect(g.app.gauntletOutcome).toBe('complete');
+      expect(g.cleared).not.toHaveBeenCalled();
+      expect(g.campaign.saved.clears).toBe(0);
+    }
+  });
+
+  it('not from Quick Duel, Local Versus, Online Duel, Practice or the test harness', () => {
+    for (const mode of ['quick', 'versus', 'online', 'practice']) {
+      const g = gauntlet({ mode });
+      BOSSES.forEach((_, i) => g.end(i));
+      expect(g.cleared).not.toHaveBeenCalled();
+      expect(g.campaign.saved.clears).toBe(0);
+    }
+    const qa = gauntlet();
+    qa.game.qaMode = true;
+    BOSSES.forEach((_, i) => qa.end(i));
+    expect(qa.cleared).not.toHaveBeenCalled();
+  });
+});
+
+describe('Sign in', () => {
+  function signIn(over: Fake = {}, owner = 'device', canContinue = true) {
+    const f = fakeApp({
+      state: 'menu', busy: false, toMenu: vi.fn(), hub: { signIn: vi.fn() },
+      campaign: { owner: () => ({ kind: owner }), canContinue, saved: { next: 2 } }, ...over,
+    });
+    f.menus.confirmSignIn = vi.fn();
+    call('signIn', f.app);
+    return { ...f, left: (f.app.hub as { signIn: ReturnType<typeof vi.fn> }).signIn, toMenu: f.app.toMenu as ReturnType<typeof vi.fn> };
+  }
+
+  it('asks first when it would leave a gauntlet run on this device, and says which', () => {
+    const f = signIn();
+    expect(f.left).not.toHaveBeenCalled();
+    const [prompt, go] = f.menus.confirmSignIn.mock.calls[0] as [string, () => void];
+    expect(prompt).toMatch(/fight 3 of 5\) stays on this device/);
+    go();
+    expect(f.left).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes at once without a run, and for an account whose session ended: its run is its own', () => {
+    for (const f of [signIn({}, 'device', false), signIn({}, 'account', true)]) {
+      expect(f.menus.confirmSignIn).not.toHaveBeenCalled();
+      // The menu first: it saves an open story scene and leaves a search.
+      expect(f.toMenu.mock.invocationCallOrder[0]).toBeLessThan(f.left.mock.invocationCallOrder[0]);
+    }
+  });
+
+  it('asks first when this browser stores nothing and the progress would be gone', () => {
+    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} };
+    const campaign = new Campaign({ storage: blocked });
+    expect(signIn({ campaign }).left).toHaveBeenCalledTimes(1); // nothing won yet
+    campaign.startNew();
+    campaign.recordWin();
+    const f = signIn({ campaign });
+    expect(f.left).not.toHaveBeenCalled();
+    expect(f.menus.confirmSignIn.mock.calls[0][0]).toMatch(/does not store your progress/);
+  });
+
+  it('never leaves a fight', () => {
+    const f = signIn({ busy: true });
+    expect(f.toMenu).not.toHaveBeenCalled();
+    expect(f.left).not.toHaveBeenCalled();
+    const busy = (over: Fake) => Object.getOwnPropertyDescriptor(App.prototype, 'busy')!.get!.call({ state: 'menu', onlineSession: null, ...over });
+    expect(busy({})).toBe(false);
+    for (const over of [{ state: 'playing' }, { state: 'paused' }, { onlineSession: {} }]) expect(busy(over)).toBe(true);
   });
 });

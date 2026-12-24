@@ -186,6 +186,8 @@ export class App {
   private feedbackRelock = false;
   /** Opens the feedback window from More, loading the feedback adapter on first use. */
   onFeedback: (() => void) | null = null;
+  /** The whole Boss Gauntlet was just cleared and saved (src/hub/AccountDesk.ts asks the hub for its item). */
+  onGauntletClear: (() => void) | null = null;
   /** Hub idempotency id for the fight in progress. One per start, reused if the win handler runs again. */
   private reportMatchId: string | null = null;
 
@@ -267,6 +269,8 @@ export class App {
       hubStatus: () => this.hub.status(),
       exchangeTickets: (tickets) => this.hub.exchangeTickets(tickets),
       exitHub: () => this.hub.exitHub(),
+      signInLabel: () => this.hub.signInLabel,
+      signIn: () => this.signIn(),
       refreshTickets: () => this.hub.refreshBalance(),
       staffRack: () => this.staffRack(),
       selectStaff: (id) => this.selectStaff(id),
@@ -1697,6 +1701,25 @@ export class App {
     this.menus.showMain();
   }
 
+  /** A fight, or an online search or match: nothing about the account may come up now. */
+  get busy(): boolean {
+    return this.state === 'playing' || this.state === 'paused' || !!this.onlineSession;
+  }
+
+  /**
+   * Sign in, from the main menu or the notice that the session ended: leaves the page and comes back to
+   * the menu. An account has its own gauntlet run, so a run this device would leave behind is named first.
+   */
+  signIn(): void {
+    if (this.busy) return;
+    this.toMenu();
+    const c = this.campaign;
+    const go = () => this.hub.signIn();
+    if (c.onlyOnThisPage) return this.menus.confirmSignIn('This browser does not store your progress. What you won on this visit is gone when you leave the page.', go);
+    if (c.owner().kind === 'account' || !c.canContinue) return go();
+    this.menus.confirmSignIn(`Your Boss Gauntlet run (fight ${c.saved.next + 1} of ${BOSSES.length}) stays on this device. An account plays its own run. You find this one here again when you play without signing in.`, go);
+  }
+
   /** Shared by the main menu, boss cards and the gauntlet-complete screen: attract duel behind a menu. */
   private enterMenuState(mode: GameMode): void {
     const g = this.game;
@@ -1744,8 +1767,11 @@ export class App {
       if (this.godUsed) this.winUnsaved = 'god';
       else {
         const before = new Set(c.defeated);
-        if (c.recordWin() === 'unsaved') this.winUnsaved = 'skipped';
+        const saved = c.recordWin();
+        if (saved === 'unsaved') this.winUnsaved = 'skipped';
         else {
+          // Only a saved clear of the whole gauntlet: a god-mode or skipped run never comes here.
+          if (saved === 'complete' && !this.game.qaMode) this.onGauntletClear?.();
           this.syncLearned();
           const fresh = c.defeated.filter((id) => !before.has(id)).map((id) => skinDef(id)?.name).filter(Boolean);
           if (fresh.length) this.menus.toast('Character unlocked', `${fresh.join(' & ')}: pick in Loadout`);

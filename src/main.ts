@@ -3,7 +3,8 @@ import type { FeedbackHandle } from '@metaverse/hub-sdk';
 import { App } from './App';
 import { Game } from './core/Game';
 import { Campaign } from './campaign/Campaign';
-import { connectHub, reloadLinks } from './hub/link';
+import { beginHubPage, connectHub, reloadLinks } from './hub/link';
+import { AccountDesk } from './hub/AccountDesk';
 import { HUB_GAME_ID } from './hub/config';
 import { hubVisitStarting } from '@metaverse/hub-sdk';
 import { crashGuard } from './core/crash';
@@ -26,6 +27,8 @@ crashGuard.onFatal((report) => showCrashPanel(report));
 setSimVersion(__DUEL_SIM_VERSION__);
 
 async function boot() {
+  // First: after a sign-in this puts back the address the player left, which the rest reads.
+  beginHubPage();
   const container = document.getElementById('game')!;
   const ui = document.getElementById('ui')!;
   const loading = document.createElement('div');
@@ -64,6 +67,8 @@ async function boot() {
   if (account) await game.assets.loadProp(staffModelPath(peekSavedStaff()));
   loading.remove();
   const app = new App(game, campaign, hub);
+  const desk = new AccountDesk(app, hub, campaign, attached);
+  game.onFrame(() => desk.frame());
   // UI sounds and menu music: fetched now, decoded at the first gesture (audio.unlock).
   app.audio.prefetchBoot();
   game.start();

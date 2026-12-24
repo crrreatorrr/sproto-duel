@@ -1,4 +1,5 @@
 import { mintMockTicket, type HubSdkEnv } from '@metaverse/hub-sdk';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campaign } from '../campaign/Campaign';
 import { BOSSES } from '../campaign/levels';
@@ -14,6 +15,7 @@ const harness = vi.hoisted(() => ({
   hubUrl: undefined as string | undefined,
   serverKey: undefined as string | undefined,
   assigned: [] as string[],
+  assign: undefined as ((url: string) => void) | undefined,
   games: [] as string[],
   events: [] as { eventId: string; data: object; key: string }[],
 }));
@@ -24,6 +26,7 @@ vi.mock('@metaverse/hub-sdk', async (importOriginal) => {
     ...actual,
     createHubSdk(env: HubSdkEnv = {}) {
       harness.hubUrl = env.hubUrl;
+      harness.assign = env.assign;
       harness.serverKey = env.serverKey;
       const sdk = actual.createHubSdk({
         ...env,
@@ -100,6 +103,23 @@ describe('Sproto Duel hub integration', () => {
     expect(harness.assigned).toEqual(['/hub/#from=sproto']);
   });
 
+  // The plaza knows this game by its portal slug. A sign-in has its own address, and must arrive there.
+  it('sends the page to the portal when the SDK leaves for the plaza, and anywhere else as told', async () => {
+    const went: string[] = [];
+    vi.stubGlobal('window', { location: { assign: (url: string) => went.push(url) } });
+    await connectHub();
+    harness.assign!('/hub/#from=sproto');
+    harness.assign!('/hub/#signin=sproto&state=abc');
+    harness.assign!('https://hub.example/#signin=sproto&state=from=sproto');
+    expect(went).toEqual(['/hub/#from=sproto-duel', '/hub/#signin=sproto&state=abc', 'https://hub.example/#signin=sproto&state=from=sproto']);
+  });
+
+  // Theme, `?god` and the rest are read while the game is built: the address must be the player's by then.
+  it('asks how the visit began before anything else at boot', () => {
+    const boot = readFileSync(new URL('../main.ts', import.meta.url), 'utf8').split('async function boot() {')[1];
+    expect(boot.replace(/\/\/.*/g, '').trim()).toMatch(/^beginHubPage\(\);/);
+  });
+
   it('reports sproto.boss_defeated for tinubu and shows the crown grant', async () => {
     harness.hash = `#t=${await mintMockTicket({ game: 'sproto', playerId: 'player-1', ranked: true })}`;
     const link = await connectHub();
@@ -116,7 +136,7 @@ describe('Sproto Duel hub integration', () => {
         key: expect.stringMatching(/^sproto\.boss_defeated:/),
       },
     ]);
-    expect(notes[0]).toContain("Tinubu's Crown");
+    expect(notes[0]).toContain("Archmage's Crown");
   });
 
   // Return to Hub closes the session before the page goes, so a save sent from `pagehide` is refused
