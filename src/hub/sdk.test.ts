@@ -114,10 +114,18 @@ describe('Sproto Duel hub integration', () => {
     expect(went).toEqual(['/hub/#from=sproto-duel', '/hub/#signin=sproto&state=abc', 'https://hub.example/#signin=sproto&state=from=sproto']);
   });
 
-  // Theme, `?god` and the rest are read while the game is built: the address must be the player's by then.
-  it('asks how the visit began before anything else at boot', () => {
-    const boot = readFileSync(new URL('../main.ts', import.meta.url), 'utf8').split('async function boot() {')[1];
-    expect(boot.replace(/\/\/.*/g, '').trim()).toMatch(/^beginHubPage\(\);/);
+  describe('at boot', () => {
+    const boot = readFileSync(new URL('../main.ts', import.meta.url), 'utf8').split('async function boot() {')[1].replace(/\/\/.*/g, '').trim();
+
+    // Theme, `?god` and the rest are read while the game is built: the address must be the player's by then.
+    it('asks how the visit began before anything else', () => {
+      expect(boot).toMatch(/^beginHubPage\(\);/);
+    });
+
+    // Without this line no question, no notice and no "New item" ever shows, and nothing else fails.
+    it('draws the account desk with every frame', () => {
+      expect(boot).toMatch(/const desk = new AccountDesk\(app, hub, campaign, attached\);\s*game\.onFrame\(\(\) => desk\.frame\(\)\);/);
+    });
   });
 
   it('reports sproto.boss_defeated for tinubu and shows the crown grant', async () => {
