@@ -254,7 +254,7 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
   padding: calc(var(--pt) + var(--safe-t)) calc(var(--pr) + var(--safe-r)) calc(var(--pb) + var(--safe-b)) calc(var(--pl) + var(--safe-l));
 }
 .menu-screen.main { place-items: center start; --pl: clamp(16px, 7cqw, 120px); background: linear-gradient(90deg, rgba(7, 5, 16, 0.88) 0%, rgba(7, 5, 16, 0.55) 45%, transparent 75%); }
-.menu-screen.pause, .menu-screen.exit-confirm, .menu-screen.howto, .menu-screen.settings, .menu-screen.results, .menu-screen.reveal, .menu-screen.exchange { background: rgba(7, 5, 16, 0.62); backdrop-filter: blur(6px); }
+.menu-screen.pause, .menu-screen.exit-confirm, .menu-screen.howto, .menu-screen.settings, .menu-screen.results, .menu-screen.reveal, .menu-screen.exchange, .menu-screen.party-room { background: rgba(7, 5, 16, 0.62); backdrop-filter: blur(6px); }
 .menu-screen.click { background: rgba(7, 5, 16, 0.4); cursor: pointer; }
 @keyframes fade-in { from { opacity: 0; } }
 .menu-panel { display: grid; gap: 12px; width: min(440px, calc(100cqw - 32px)); }
@@ -1284,5 +1284,5 @@ body:has(> #ui > .menus.typing) > .hub-notice { display: none; }
 :root:is([data-graphics='low'], [data-graphics='medium']) {
   .plate { background: linear-gradient(180deg, rgba(9, 6, 20, 0.62), rgba(9, 6, 20, 0.46)); }
   .hud-center, .reward-slots { background: rgba(9, 6, 20, 0.56); }
-  .menu-screen:is(.pause, .exit-confirm, .howto, .settings, .results, .reveal, .exchange, .complete, .controller):not(.spell-screen) { background: rgba(7, 5, 16, 0.84); }
+  .menu-screen:is(.pause, .exit-confirm, .howto, .settings, .results, .reveal, .exchange, .party-room, .complete, .controller):not(.spell-screen) { background: rgba(7, 5, 16, 0.84); }
 }
