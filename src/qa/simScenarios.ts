@@ -21,7 +21,7 @@ const W = CONFIG.wizard;
  * Run `fn` with the match flow live and on the sim (scenarios otherwise run headless in qaMode, on
  * the legacy engine), then leave through the main menu so nothing of the match is left running.
  */
-function live(game: Game, app: App, fn: () => void): void {
+export function live(game: Game, app: App, fn: () => void): void {
   const lock = app.requireLock;
   app.requireLock = false;
   game.qaMode = false;
@@ -38,7 +38,7 @@ function live(game: Game, app: App, fn: () => void): void {
 }
 
 /** The player's seat driven by a script (as scripts/check-game-sim-e2e.mjs does). */
-function script(game: Game, each: (t: number) => void): void {
+export function script(game: Game, each: (t: number) => void): void {
   let t = 0;
   game.controllers[0] = {
     kind: 'replay',
@@ -51,7 +51,7 @@ function script(game: Game, each: (t: number) => void): void {
   };
 }
 
-function ticks(game: Game, n: number, until?: () => boolean): number {
+export function ticks(game: Game, n: number, until?: () => boolean): number {
   let i = 0;
   for (; i < n && !(until && until()); i++) {
     game.input.endFrame();

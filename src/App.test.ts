@@ -475,3 +475,32 @@ describe('Auto graphics', () => {
     expect(said).toEqual(['slow']);
   });
 });
+
+describe('the title on the name plate', () => {
+  const plates = (title: string, over: Fake = {}) => {
+    const setNames = vi.fn();
+    const { app } = fakeApp({
+      items: { title }, hud: { setNames, setViews: vi.fn() }, settings: { quickDifficulty: 'normal' }, ai: { setProfile: () => {} }, quickProfile: () => {},
+      campaign: { boss: { name: 'Sahil', title: 'The Merchant' } }, shouldPitch: () => false, tutorial: { source: null, begin: () => {} },
+      endOnline: () => {}, leaveVersus: () => {}, leavePractice: () => {}, dressEnemy: () => {}, beginMatch: () => {}, ...over,
+    });
+    Object.assign(app.game as Fake, { controllers: [], ui: document.createElement('div'), enemy: { intent: { clear: () => {} } } });
+    return { app, setNames };
+  };
+
+  it("is the player's own, next to a boss's", () => {
+    const { app, setNames } = plates('Duelist');
+    call('startMatch', app);
+    call('startPractice', app);
+    call('startBossFight', app);
+    expect(setNames.mock.calls.map(([names, titles]) => [names[0], titles])).toEqual([
+      ['You', ['Duelist']], ['You', ['Duelist']], ['You', ['Duelist', 'The Merchant']],
+    ]);
+  });
+
+  it('is not there without one', () => {
+    const { app, setNames } = plates('');
+    call('startBossFight', app);
+    expect(setNames.mock.calls[0][1]).toEqual(['', 'The Merchant']);
+  });
+});

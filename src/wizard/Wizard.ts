@@ -6,6 +6,7 @@ import { dampAngle } from '../core/math';
 import type { Physics } from '../physics/Physics';
 import type { PendingCast } from '../spells/types';
 import type { ProjectileSkin } from '../campaign/levels';
+import type { BoltLook } from '../spells/boltLook';
 import type { WizardVisual } from './WizardVisual';
 import type { CastKind } from './muzzles';
 import { REWARD_SPELLS, type RewardSpellId } from '../spells/rewardCatalog';
@@ -223,6 +224,8 @@ export class Wizard {
    * Read from the caster at launch, so any wizard can throw objects. null = the spell orb.
    */
   skins: Readonly<{ bolt: ProjectileSkin; blast: ProjectileSkin }> | null = null;
+  /** An item worn as the look of this wizard's bolts (src/staff/itemLooks.ts). Drawn on this screen only. */
+  boltLook: BoltLook | null = null;
 
   constructor(
     readonly index: number,

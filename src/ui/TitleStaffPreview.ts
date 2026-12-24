@@ -3,7 +3,7 @@ import { CONFIG } from '../config';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { skinScale, type SkinDef } from '../campaign/skins';
 import { glowTexture } from '../fx/textures';
-import { staffCard, staffModelPath, staffSlug, type StaffId } from '../staff/catalog';
+import { staffCard, staffModelPath, type StaffId } from '../staff/catalog';
 
 /** Seconds for a newly shown staff to pop into view. */
 const POP_DURATION = 0.5;
@@ -49,13 +49,16 @@ export class TitleStaffPreview {
   /** The character on show when it holds no staff (a boss skin). */
   private readonly character: SkinDef | null;
   private readonly flash: THREE.Sprite;
-  private readonly props = new Map<StaffId, StaffProp | null>();
+  /** By model file. */
+  private readonly props = new Map<string, StaffProp | null>();
   private readonly skeletons: THREE.Skeleton[] = [];
   private readonly resize: ResizeObserver;
   private readonly onVisibility = () => this.wake();
   private selected: StaffId | null = null;
-  /** The staff in hand: the selected one, or the previous one while the selected one loads. */
-  private shown: StaffId | null = null;
+  /** An item worn as the staff's look (its model file, loaded): in the hand instead of the selected staff. */
+  private look: string | null = null;
+  /** The model in hand: the look, the selected staff, or the previous one while the selected one loads. */
+  private shown: string | null = null;
   private popTime = POP_DURATION;
   private time = 0;
   private raf = 0;
@@ -165,20 +168,34 @@ export class TitleStaffPreview {
     this.selected = id;
     const card = staffCard(id);
     this.showLabel(card.name, card.line, card.accent);
-    // Not loaded yet (boot loads the equipped staff only): the staff in hand stays until it lands.
-    const prop = this.prop(id);
-    if (prop) this.showProp(id, prop);
+    this.hold();
   }
 
-  /** Swap the staff in hand for `id`'s, with the pop and the flash. */
-  private showProp(id: StaffId, prop: StaffProp): void {
-    const previous = this.shown !== null && this.shown !== id ? this.props.get(this.shown) : null;
+  /** The player's staff look: the model file of a worn item (already loaded), or null for the staff itself. */
+  setLook(path: string | null): void {
+    if (this.disposed || path === this.look) return;
+    this.look = path;
+    if (!this.character) this.hold();
+  }
+
+  /** Take the look, or the selected staff, in hand. */
+  private hold(): void {
+    if (this.selected === null) return;
+    // Not loaded yet (boot loads the equipped staff only): the staff in hand stays until it lands.
+    const path = this.look ?? staffModelPath(this.selected);
+    const prop = this.prop(path);
+    if (prop && path !== this.shown) this.showProp(path, prop);
+  }
+
+  /** Swap the staff in hand for the one of `path`, with the pop and the flash. */
+  private showProp(path: string, prop: StaffProp): void {
+    const previous = this.shown !== null && this.shown !== path ? this.props.get(this.shown) : null;
     if (previous) previous.root.visible = false;
-    this.shown = id;
+    this.shown = path;
     prop.root.scale.setScalar(0.001);
     prop.root.visible = true;
     this.popTime = 0;
-    this.flash.material.color.set(staffCard(id).accent);
+    this.flash.material.color.set(staffCard(this.selected!).accent);
     this.flash.material.opacity = 1;
     this.flash.visible = true;
   }
@@ -211,24 +228,21 @@ export class TitleStaffPreview {
     this.label.classList.add('swap');
   }
 
-  private prop(id: StaffId): StaffProp | null {
-    if (this.props.has(id)) return this.props.get(id)!;
+  private prop(path: string): StaffProp | null {
+    if (this.props.has(path)) return this.props.get(path)!;
     if (!this.socket) return null;
-    const path = staffModelPath(id);
     if (!this.assets.propSettled(path)) {
       // Not fetched yet (boot loads the equipped staff only): show it once it lands, if still picked.
+      // A failed load keeps the staff in hand (no empty hand).
       void this.assets.loadProp(path).then(() => {
-        if (this.disposed || this.selected !== id || this.props.has(id)) return;
-        // A failed load keeps the staff in hand (no empty hand).
-        const prop = this.prop(id);
-        if (prop) this.showProp(id, prop);
+        if (!this.disposed && !this.props.has(path)) this.hold();
       });
       return null;
     }
     const inst = this.assets.instantiateProp(path);
     let prop: StaffProp | null = null;
     if (inst) {
-      const clip = inst.animations.find((c) => c.name === `staff_${staffSlug(id)}_idle`);
+      const clip = inst.animations.find((c) => /^staff_.*_idle$/.test(c.name));
       let mixer: THREE.AnimationMixer | null = null;
       if (clip) {
         mixer = new THREE.AnimationMixer(inst.root);
@@ -237,9 +251,9 @@ export class TitleStaffPreview {
       this.socket.add(inst.root);
       prop = { root: inst.root, mixer };
     } else {
-      console.warn(`[title] missing ${staffModelPath(id)}`);
+      console.warn(`[title] missing ${path}`);
     }
-    this.props.set(id, prop);
+    this.props.set(path, prop);
     return prop;
   }
 
@@ -281,7 +295,7 @@ export class TitleStaffPreview {
 
   private step(dt: number): void {
     this.time += dt;
-    const prop = this.shown && this.props.get(this.shown);
+    const prop = this.shown !== null ? this.props.get(this.shown) : null;
     if (this.popTime < POP_DURATION) {
       this.popTime = Math.min(POP_DURATION, this.popTime + dt);
       if (prop) prop.root.scale.setScalar(Math.max(0.001, easeOutBack(this.popTime / POP_DURATION)));

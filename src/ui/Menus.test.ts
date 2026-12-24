@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CONFIG } from '../config';
-import { Menus, buttonCue, loadSettings, sanitizeSettings, saveSettings, type MenuHandlers, type ResultData } from './Menus';
+import type { ItemsView } from '../hub/sharedItems';
+import { Menus, buttonCue, loadSettings, sanitizeSettings, saveSettings, type ItemsMenu, type MenuHandlers, type ResultData } from './Menus';
 import type { MenuCue } from '../audio/uiSounds';
 
 /**
@@ -507,5 +508,104 @@ describe('Menus audio: mute setting and UI cues', () => {
     first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
     expect(cues.at(-1)).toBe('scroll');
     expect(document.activeElement).toBe(parent.querySelector('[data-staff="b"]'));
+  });
+});
+
+describe('Items from the other games (Loadout > Items)', () => {
+  const ROW = { id: 'marina_anchor', name: 'Marina Anchor', line: 'Your staff looks like the Anchor.', status: 'owned' as const, can: 'wear' as const, saving: false };
+  let menus: Menus;
+  let view: ItemsView;
+  let calls: string[];
+  let answer: (said: string) => void;
+  let loaded: () => void;
+  const items: ItemsMenu = {
+    view: () => view,
+    load: () => { calls.push('load'); return new Promise((resolve) => (loaded = resolve)); },
+    toggle: (id) => { calls.push(id); return new Promise((resolve) => (answer = resolve)); },
+  };
+  const build = (over: Partial<MenuHandlers>) => {
+    document.body.innerHTML = '<div></div>';
+    return new Menus(document.body.firstElementChild as HTMLElement, loadSettings(), { ...handlers, ...over });
+  };
+  const $ = (sel: string) => menus.root.querySelector<HTMLButtonElement>(sel)!;
+  const settle = async () => { await Promise.resolve(); await Promise.resolve(); };
+
+  beforeEach(() => {
+    calls = [];
+    view = { rows: [ROW], loading: false, note: '', retry: false };
+    menus = build({ items: () => items });
+  });
+
+  it('has a button in the Loadout only when the hub has items', () => {
+    for (const over of [{}, { items: () => null }]) {
+      menus = build(over);
+      menus.showLoadout();
+      expect($('[data-act="items"]')).toBeNull();
+      menus.showItems();
+      expect(menus.current).toBe('loadout');
+    }
+    menus = build({ items: () => items });
+    menus.showLoadout();
+    $('[data-act="items"]').click();
+    expect([menus.current, $('h2').textContent, calls]).toEqual(['items', 'Items', ['load']]);
+    $('[data-act="back"]').click();
+    expect([menus.current, document.activeElement]).toEqual(['loadout', $('[data-act="items"]')]);
+  });
+
+  it('puts an item on with one press, and the row waits for the hub', async () => {
+    menus.showItems();
+    $('[data-item]').focus();
+    view = { ...view, rows: [{ ...ROW, saving: true }] };
+    $('[data-item]').click();
+    expect([calls, $('[data-item] em').textContent, $('[data-item]').getAttribute('aria-disabled')]).toEqual([['load', 'marina_anchor'], 'Saving…', 'true']);
+    $('[data-item]').click();
+    expect(calls).toHaveLength(2);
+    view = { ...view, rows: [{ ...ROW, status: 'worn', can: 'remove' }] };
+    answer('');
+    await settle();
+    expect([$('[data-item] em').textContent, $('[data-item]').getAttribute('aria-pressed'), $('.items-note').textContent]).toEqual(['Take off', 'true', '']);
+    expect(document.activeElement).toBe($('[data-item]'));
+  });
+
+  it('says why a change was not saved, until the next press', async () => {
+    menus.showItems();
+    $('[data-item]').click();
+    answer('That item is not yours any more.');
+    await settle();
+    expect($('.items-note').textContent).toBe('That item is not yours any more.');
+    $('[data-item]').click();
+    expect($('.items-note').textContent).toBe('');
+  });
+
+  it('a list that did not load says so and can be asked for again; it is no empty list', async () => {
+    view = { rows: null, loading: false, note: 'Could not load your items. They are safe.', retry: true };
+    menus.showItems();
+    loaded();
+    await settle();
+    expect([$('.items-note').textContent, $('[data-act="retry"]').hidden, $('[data-item]')]).toEqual(['Could not load your items. They are safe.', false, null]);
+    $('[data-act="retry"]').focus();
+    view = { rows: null, loading: true, note: 'Asking the hub for your items…', retry: false };
+    $('[data-act="retry"]').click();
+    expect([calls, $('[data-act="retry"]').hidden, document.activeElement]).toEqual([['load', 'load'], true, $('[data-act="back"]')]);
+  });
+
+  it('rows that do nothing here take no press, and names from the hub stay text', () => {
+    view = { ...view, rows: [{ ...ROW, name: PAYLOADS[1], line: PAYLOADS[0], status: 'locked', can: null }] };
+    menus.showItems();
+    $('[data-item]').click();
+    expect(calls).toEqual(['load']);
+    expect([$('[data-item] b').textContent, $('[data-item] small').textContent, $('[data-item] em').textContent]).toEqual([PAYLOADS[1], PAYLOADS[0], 'Locked']);
+    expect(menus.root.querySelector('img')).toBeNull();
+  });
+
+  it('an answer that comes after the screen closed changes nothing', async () => {
+    menus.showItems();
+    $('[data-item]').click();
+    menus.showLoadout();
+    const html = menus.root.innerHTML;
+    answer('That item is not yours any more.');
+    loaded();
+    await settle();
+    expect(menus.root.innerHTML).toBe(html);
   });
 });

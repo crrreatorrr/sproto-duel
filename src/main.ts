@@ -72,6 +72,8 @@ async function boot() {
   // UI sounds and menu music: fetched now, decoded at the first gesture (audio.unlock).
   app.audio.prefetchBoot();
   game.start();
+  // Items from the other games (looks only): their models load now, with the menu up.
+  whenIdle(() => app.looks.start(), 0);
   // Boot stopped waiting for the sign-in: say that this visit is not linked, and how to link it.
   if (hub.late) {
     const actions = { reload: () => location.reload(), toHub: () => hub.exitHub() };
@@ -86,6 +88,7 @@ async function boot() {
     const got = await game.assets.retryFailed();
     if (!got) return;
     useRecovered(game, got);
+    app.looks.refresh();
     // The title was drawn without its wizard: build it now.
     if (got.models.has('wizardPlayer') && app.state === 'menu' && app.menus.current === 'main') app.toMenu();
   };

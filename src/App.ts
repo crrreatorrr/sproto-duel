@@ -42,6 +42,8 @@ import { HUD } from './ui/HUD';
 import { TitleStaffPreview } from './ui/TitleStaffPreview';
 import { Menus, loadSettings, saveSettings, type MenuAction, type ResultData, type Settings, type StageInfo, type UnsavedReason } from './ui/Menus';
 import { HubLink } from './hub/link';
+import { SharedItems } from './hub/sharedItems';
+import { ItemLooks } from './staff/itemLooks';
 import { equipStaff, isStaffId, SPROTO_STAFF, staffCard, staffModelPath, type StaffId } from './staff/catalog';
 import { getLoadout, setSelectedStaff, setSessionRelics } from './staff/loadout';
 import { REWARD_SPELLS, REWARD_SPELL_INFO, type RewardSpellId } from './spells/rewardCatalog';
@@ -75,6 +77,9 @@ export class App {
   /** A saved win whose Remote check has not played yet. Quitting grants it without the scene. */
   private pendingConnect: { bossId: string; spellNew: boolean } | null = null;
   readonly campaign: Campaign;
+  /** Items from the other games that the player wears here, and how they are drawn (looks only). */
+  readonly items: SharedItems;
+  readonly looks: ItemLooks;
   /** Result of the last gauntlet win, so the results screen knows where "next" leads. */
   private gauntletOutcome: 'next' | 'complete' | null = null;
   /**
@@ -197,6 +202,15 @@ export class App {
     // Relics the existing init already returned. No session: the staff cache stays the fallback.
     setSessionRelics(hub.connected ? hub.relics : null);
     this.campaign = campaign;
+    this.items = new SharedItems(hub);
+    this.looks = new ItemLooks(this.items, {
+      player: game.player,
+      assets: game.assets,
+      competitive: () => hub.ranked || this.mode === 'versus' || this.mode === 'online',
+      fighting: () => this.state === 'playing' || this.state === 'paused',
+      preview: (path) => this.titlePreview?.setLook(path),
+    });
+    this.items.changed = () => this.looks.refresh();
     this.settings = loadSettings();
     // God mode is a session-only testing aid: CONFIG.debug.godMode, `?god`, Settings or F9.
     game.setGodMode(CONFIG.debug.godMode || new URLSearchParams(location.search).has('god'));
@@ -277,6 +291,11 @@ export class App {
       characterRack: () => this.characterRack(),
       selectCharacter: (id) => this.selectCharacter(id),
       titleStage: (slot) => this.showTitleStage(slot),
+      items: () => (this.items.available ? {
+        view: () => this.items.view({ bossSkin: this.currentSkin().id !== DEFAULT_SKIN, thrownObject: !!this.game.player.staff?.boltSkin }),
+        load: () => this.items.load(),
+        toggle: (id) => this.items.toggle(id),
+      } : null),
       inFight: () => (this.state === 'paused' ? (this.mode === 'online' ? 'online' : 'local') : null),
       toHub: () => {
         this.endOnline();
@@ -470,6 +489,7 @@ export class App {
     this.titlePreview ??= TitleStaffPreview.create(this.game.assets, skin.id === DEFAULT_SKIN ? null : skin);
     this.titlePreviewSkin = skin.id;
     const load = getLoadout();
+    this.titlePreview?.setLook(this.looks.staffPath);
     this.titlePreview?.mount(slot, load.staff);
   }
 
@@ -771,7 +791,7 @@ export class App {
     g.enemyController = null;
     g.enemy.intent.clear();
     this.hud.setViews(2);
-    this.hud.setNames(['P1', 'P2']);
+    this.hud.setNames(['P1', 'P2'], [this.items.title]);
     this.beginMatch(null, VERSUS);
   }
 
@@ -1045,7 +1065,7 @@ export class App {
     this.onlineOutcome = null;
     const ctl = (this.onlineCtl = new this.net!.OnlineController(this.game, this.match, s, this.net!.realScheduler));
     ctl.begin(start);
-    this.hud.setNames(['You', start.names[1 - start.seat] || 'Opponent']);
+    this.hud.setNames(['You', start.names[1 - start.seat] || 'Opponent'], [this.items.title]);
     this.beginMatch(null, ONLINE, !s.isHost, start);
     this.menus.toast(STAY_HINT.title, STAY_HINT.sub);
   }
@@ -1159,7 +1179,7 @@ export class App {
     g.controllers[1] = this.tutorial.source;
     g.practice = true;
     g.ui.classList.add('practice');
-    this.hud.setNames(['You', 'Training Dummy']);
+    this.hud.setNames(['You', 'Training Dummy'], [this.items.title]);
     this.beginMatch(null, PRACTICE);
     this.tutorial.begin();
   }
@@ -1262,7 +1282,7 @@ export class App {
     this.game.simDifficulty = this.settings.quickDifficulty;
     this.dressEnemy(null);
     this.ai.setProfile(this.quickProfile());
-    this.hud.setNames(['You', CONFIG.teams[1].name]);
+    this.hud.setNames(['You', CONFIG.teams[1].name], [this.items.title]);
     this.beginMatch(null);
   }
 
@@ -1359,7 +1379,7 @@ export class App {
     this.leaveVersus();
     this.mode = 'gauntlet';
     this.dressEnemy(boss);
-    const names = ['You', boss.name], titles = ['', boss.title];
+    const names = ['You', boss.name], titles = [this.items.title, boss.title];
     if (boss.partner) names.push(boss.partner.name);
     this.hud.setNames(names, titles);
     this.beginMatch(boss);
@@ -1483,6 +1503,7 @@ export class App {
     } else {
       this.applyStaff(even);
     }
+    this.looks.refresh(true);
     // God mode's stats come back on the player (the menu's background duel fights without them),
     // except where the rules forbid it: then they stay held off, whatever the flag says.
     g.holdGodMode(even);
@@ -1698,6 +1719,8 @@ export class App {
     this.dressEnemy(null);
     this.ai.setProfile(this.quickProfile());
     this.resetAttract();
+    this.looks.refresh();
+    this.looks.fetchTitle();
     this.menus.showMain();
   }
 

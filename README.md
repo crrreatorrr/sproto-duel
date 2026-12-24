@@ -42,6 +42,16 @@ hub account, which starts from the browser's choice, and the equipped staff like
 the campaign save's `defeated` list. Older saves fill it in from their progress. See
 `src/campaign/skins.ts`.
 
+**Items from the other games.** **Loadout > Items** lists what the hub account can wear here, and how to
+get the rest: the Marina Anchor or The Gavel (18+, listed only for an account that said yes to that) in
+place of the staff's model, and The Remote as TV static on your bolts. The Duelist title, chosen in the
+plaza, shows with your name on the health plate. All of them are looks, on in every mode: the staff keeps
+its stats, bolt size and muzzles, and nothing of it reaches the fight's sim, its log, an online message or
+a save. Only this screen draws them. The staff itself shows while a model loads or when it fails, and boss
+skins hold no staff. The button is there when the hub has items (`items.v1`, SDK 0.17.0 or newer). The hub
+side is `src/hub/sharedItems.ts`, the drawing `src/staff/itemLooks.ts` and `src/spells/boltLook.ts`;
+`__duel.qa.runAll('items.')` plays the same fight with and without them in every mode and compares it.
+
 ```bash
 npm run build      # typecheck + production build into dist/
 npm run gen:audio  # regenerate the synthesized placeholder sounds
