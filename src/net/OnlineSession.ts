@@ -28,6 +28,8 @@ export const PARTY_WAIT_MS = 245_000;
 const PARTY_ANSWER_MS = 5_000;
 /** This many PINGs without an answer, and the page asks whether its place went to another page. */
 const PARTY_SILENT_PINGS = 8;
+/** Between its two questions (ms): the match runs 30 times a second, so by then it has answered what it got. */
+const PARTY_ASK_AGAIN_MS = 1_000;
 
 export type SessionState = 'idle' | 'connecting' | 'searching' | 'hosting-room' | 'joining-room' | 'party-room' | 'accepting' | 'starting' | 'playing' | 'rematch' | 'ended';
 
@@ -123,8 +125,9 @@ export class OnlineSession {
   /**
    * Set in a party's room and its duel. There HELLO means that the player is ready, and the hub gives
    * the place to the newest page of a player without a word to the older one. A rematch is an ordinary match.
+   * `silent`: PINGs since the match's last answer. `asking`: the question whether the place is lost (askPlace).
    */
-  private party: { ready: boolean; silent: number; asking: boolean } | null = null;
+  private party: { ready: boolean; silent: number; asking: object | null } | null = null;
   /** joinParty waits for the room's first answer. */
   private heard: (() => void) | null = null;
   /** Set while a rematch close is already being handled, so leave does not send a second No. */
@@ -218,7 +221,7 @@ export class OnlineSession {
     if (this.active) throw coded('busy');
     this.reset();
     this.joinKind = 'direct';
-    const party = (this.party = { ready: false, silent: 0, asking: false });
+    const party = (this.party = { ready: false, silent: 0, asking: null });
     this.setState('connecting');
     try {
       await this.lobby.connect();
@@ -392,8 +395,8 @@ export class OnlineSession {
     this.unsent = 0;
     if (this.isHost) this.remoteInput.reset(true);
     this.nextPing = 0;
+    this.partyAnswers();
     if (this.party) {
-      this.party.silent = 0;
       // To the hub it is a new page, whose player has not said yet that they are ready.
       if (this.state === 'party-room' && this.party.ready) this.hello();
       this.lookAround();
@@ -473,7 +476,7 @@ export class OnlineSession {
       case OP.PING: {
         const p = asPing(parseJson(data));
         if (p) this.rttMs = Math.max(0, now - p.c);
-        if (this.party) this.party.silent = 0;
+        this.partyAnswers();
         this.heard?.();
         return;
       }
@@ -612,19 +615,30 @@ export class OnlineSession {
     }
   }
 
+  /** The match has answered, or the link is a new one: this page has its place. */
+  private partyAnswers(): void {
+    if (!this.party) return;
+    this.party.silent = 0;
+    this.party.asking = null;
+  }
+
   /**
-   * The match has not answered for seconds. When the hub answers another question on the same socket,
-   * the link is fine and the match does not listen to this page: the place went to another page of this
-   * player. Without an answer it is only the link, and the SDK looks after that.
+   * The match has not answered for seconds. That is a bad link, which the SDK looks after, or the place went
+   * to another page of this player. So the hub is asked something else on the same socket, twice. Its first
+   * answer says that our PINGs have reached it. The match answers them a moment later than the hub, and all of
+   * it comes in the order in which it was sent: a match that listens to this page is heard before the second one.
    */
-  private async askPlace(party: { silent: number; asking: boolean }): Promise<void> {
+  private async askPlace(party: { silent: number; asking: object | null }): Promise<void> {
     if (party.asking) return;
-    party.asking = true;
-    const up = await this.lobby.onlineCount().then(() => true, () => false);
-    party.asking = false;
-    if (this.party !== party || party.silent <= PARTY_SILENT_PINGS || (this.state !== 'party-room' && this.state !== 'playing')) return;
-    if (up) this.end('place_taken');
-    else party.silent = 0;
+    const mine = (party.asking = {});
+    const { scheduler } = this.opts;
+    for (let i = 0; i < 2; i++) {
+      if (i) await new Promise<void>((done) => scheduler.at(scheduler.now() + PARTY_ASK_AGAIN_MS, done));
+      const up = await this.lobby.onlineCount().then(() => true, () => false);
+      if (this.party !== party || party.asking !== mine || (this.state !== 'party-room' && this.state !== 'playing')) return;
+      if (!up) return this.partyAnswers();
+    }
+    this.end('place_taken');
   }
 
   /**

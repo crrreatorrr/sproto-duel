@@ -4,9 +4,38 @@ import { describe, expect, it, vi } from 'vitest';
 import { simVersion } from '../sim-core/version';
 import { HubLobby } from './HubLobby';
 import { mockPartyRooms } from './mockPartyRoom';
-import { OnlineSession } from './OnlineSession';
+import { OnlineSession, type OnlineLobby } from './OnlineSession';
 import { NET_VERSION, OP, RPC_ONLINE_COUNT } from './protocol';
 import { ManualScheduler } from './transport';
+
+/** A page in a dead spot: from `hold` on nothing it sends goes out, and `release` sends all of it at once, in order. */
+function heldBack(real: HubLobby) {
+  let waiting: (() => void)[] | null = null;
+  const out = (fn: () => void) => void (waiting ? waiting.push(fn) : fn());
+  const lobby: OnlineLobby = {
+    get selfId() {
+      return real.selfId;
+    },
+    connect: () => real.connect(),
+    quickMatch: () => real.quickMatch(),
+    createRoom: () => real.createRoom(),
+    joinRoom: (code) => real.joinRoom(code),
+    cancel: () => real.cancel(),
+    onlineCount: () => new Promise((done, fail) => out(() => void real.onlineCount().then(done, fail))),
+    async joinMatch(matchId) {
+      const t = await real.joinMatch(matchId);
+      const send = t.send.bind(t);
+      t.send = (op, data) => out(() => send(op, data));
+      return t;
+    },
+  };
+  const release = () => {
+    const all = waiting ?? [];
+    waiting = null;
+    for (const fn of all) fn();
+  };
+  return { lobby, hold: () => void (waiting ??= []), release };
+}
 
 function setup(hostSeat: 0 | 1 = 0) {
   const server = createMockRealtimeServer();
@@ -20,10 +49,11 @@ function setup(hostSeat: 0 | 1 = 0) {
   const clock = new ManualScheduler();
   const page = (userId: string) => {
     const rt = server.connect({ userId, username: userId });
-    const session = new OnlineSession(new HubLobby(rt), {
+    const { lobby, hold, release } = heldBack(new HubLobby(rt));
+    const session = new OnlineSession(lobby, {
       scheduler: clock, staff: 'duel_staff_moonward', inputDelayTicks: 2, maxInputLagTicks: 30, interpDelayMs: 100, extrapolateMaxMs: 150, tickMs: 1000 / 60,
     });
-    return { rt, session };
+    return { rt, session, hold, release };
   };
   /** Lets every message and answer arrive, with a few server ticks in between. */
   const settle = async () => {
@@ -177,6 +207,33 @@ describe('a party room', () => {
     await t.enter(third, id);
     await t.seconds(12, b.session, third.session, second.session);
     expect([b.session.endReason, third.session.state, second.session.state]).toEqual(['place_taken', 'playing', 'playing']);
+  });
+
+  it.each([7, 9, 12, 15, 18])('a page that could send nothing for %i s keeps its place, in the room and in the duel', async (s) => {
+    const t = setup();
+    const id = t.open();
+    const a = t.page('ua'), b = t.page('ub');
+    for (const p of [a, b]) await t.enter(p, id);
+    const stall = async (p: typeof a) => {
+      p.hold();
+      await t.seconds(s, a.session, b.session);
+      p.release();
+      // The count is answered at once, the PINGs with the match's next tick (settle).
+      await t.server.flush();
+      await t.settle();
+      await t.seconds(5, a.session, b.session);
+    };
+    await stall(a);
+    expect([a.session.state, a.session.endReason]).toEqual(['party-room', null]);
+    for (const p of [a, b]) p.session.ready();
+    await t.settle();
+    await stall(a);
+    await stall(b);
+    expect([a.session.state, b.session.state]).toEqual(['playing', 'playing']);
+    // Two of them, one right after the other: what came in between counts.
+    await stall(b);
+    await stall(b);
+    expect(b.session.state).toBe('playing');
   });
 
   it('a hub that does not answer at all is no lost place', async () => {

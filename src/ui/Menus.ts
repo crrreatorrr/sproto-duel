@@ -2237,7 +2237,9 @@ export class Menus {
       </div>`, 'party-room');
     this.partyRoom = view;
     this.sysBar(s, { main: true, hub: true, reopen: () => this.showPartyRoom(this.partyRoom ?? view, h) });
-    this.on(s, '[data-act="ready"]', () => h.ready());
+    this.on(s, '[data-act="ready"]', () => {
+      if (!this.partyRoom?.ready) h.ready();
+    });
     this.on(s, '[data-act="leave"]', () => h.leave());
     this.setPartyRoom(view);
   }
@@ -2255,7 +2257,11 @@ export class Menus {
     this.setText(root, '[data-seat="friend"] small', view.here ? 'In the room' : view.gone ? 'Left, may come back' : 'On the way');
     this.setText(root, '[data-seat="friend"] b', view.friend);
     const btn = root.querySelector<HTMLButtonElement>('[data-act="ready"]')!;
-    btn.disabled = view.ready;
+    // Not `disabled`: the focus would go on to Leave, and a second A or Enter would press that.
+    for (const waits of ['aria-disabled', 'aria-busy']) {
+      if (view.ready) btn.setAttribute(waits, 'true');
+      else btn.removeAttribute(waits);
+    }
     btn.textContent = view.ready ? 'Waiting for your friend' : 'Ready';
   }
 

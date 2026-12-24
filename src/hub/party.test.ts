@@ -6,7 +6,7 @@
  */
 import { createHubSdk, type HubFeature } from '@metaverse/hub-sdk';
 import { createMockHub, mockArrival, seedSocial, type MockHub, type MockPage } from '@metaverse/hub-sdk/mock';
-import type { HubSocial } from '@metaverse/hub-sdk/social';
+import type { HubSocial, PartyView } from '@metaverse/hub-sdk/social';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { HubLobby } from '../net/HubLobby';
@@ -112,6 +112,11 @@ async function together(features?: HubFeature[]) {
   return open(hub.page('sproto', { hash: await hub.enter('sproto', { player: 'player-1' }) }), 'player-1');
 }
 
+/** Player 2 takes the party to `game`. */
+const travel = async (game: string) => {
+  const { party } = await hub.plaza('player-2').rpc<{ party: PartyView }>('party.travel', { game });
+  return party.travel!.travelId;
+};
 const calls = (rpc: string, userId = 'player-1') => hub.calls(rpc).filter((c) => c.userId === userId);
 const said = (userId: string, op: number) => rooms.flatMap((r) => r.heard).filter((m) => m.userId === userId && m.op === op);
 const card = () => document.querySelector<HTMLElement>('body > .hub-notice');
@@ -229,6 +234,15 @@ describe('two friends who travel here together', () => {
     expect(calls('party.stay')).toEqual([]);
   });
 
+  it('see the title and why, when the hub stops answering while it opens the room', async () => {
+    const { page } = await trip('wait');
+    const a = await open(page, SEATS[0]);
+    await pass(1000);
+    hub.network('offline');
+    for (let i = 0; i < 800 && a.menus.current === 'party-wait'; i++) await pass(50);
+    expect([a.menus.current, a.toast()]).toEqual(['main', 'Your partyCould not get you into the duel with your party. Reload the page to try again.']);
+  });
+
   it('see the title when the hub says to play alone', async () => {
     const { page } = await trip('solo');
     const a = await open(page, SEATS[0]);
@@ -271,6 +285,27 @@ describe('"Play alone"', () => {
     expect([a.menus.current, a.toast(), a.session()]).toEqual(['main', '', null]);
     expect(calls('party.stay').map((c) => c.body)).toEqual([{ travelId }]);
     expect(rooms.every((r) => !r.present[SEATS[0]])).toBe(true);
+  });
+
+  it('leaves the place in a trip to another game alone', async () => {
+    hub = createMockHub();
+    rooms = mockPartyRooms(hub.realtime);
+    seedSocial(hub, { party: { leader: 'player-2', members: ['player-2', 'player-1'] } });
+    const travelId = await travel('sproto-racer');
+    // That game's page was loading when the player opened this one, alone. The hub is slow to say so.
+    await hub.enter('sproto-racer', { player: 'player-1', travel: travelId });
+    const hash = await hub.enter('sproto', { player: 'player-1', confirm: true });
+    hub.fail('party.arrival', 'offline', 3);
+    const s = await open(hub.page('sproto', { hash }), 'player-1');
+    await pass(1000);
+    s.press('Play alone');
+    await pass(300);
+    expect([s.menus.current, calls('party.stay')]).toEqual(['main', []]);
+    const seat = async () => {
+      const { party } = await hub.plaza('player-2').rpc<{ party: PartyView }>('party.get', {});
+      return party.travel!.seats.find((one) => one.userId === 'player-1')!.state;
+    };
+    expect(await seat()).toBe('entered');
   });
 
   it('just as the room answers: the room is left again', async () => {
@@ -425,6 +460,25 @@ describe('nobody else waits', () => {
     expect(calls('social.beat')).toHaveLength(features.length ? 1 : 0);
   });
 
+  it('a hub that stops answering: whoever waited reads that, without a word about a party', async () => {
+    const s = await together();
+    hub.network('offline');
+    await pass(29_000);
+    expect(s.has('Play alone')).toBe(true);
+    for (let i = 0; i < 100 && s.menus.current === 'party-wait'; i++) await pass(50);
+    expect([s.menus.current, s.toast()]).toEqual(['main', 'The hub did not answerIf you came with a friend, reload the page to try again.']);
+  });
+
+  it('and whoever did not wait reads nothing', async () => {
+    const s = await together([]);
+    hub.network('offline');
+    for (let i = 0; i < 80; i++) {
+      await pass(500);
+      quiet(s);
+    }
+    expect(calls('party.arrival').length).toBeGreaterThan(5);
+  });
+
   it('a guest asks the hub nothing', async () => {
     hub = createMockHub();
     hub.player('guest-1');
@@ -453,10 +507,6 @@ describe('nobody else waits', () => {
 });
 
 describe('the card when the party goes somewhere else', () => {
-  const travel = async (game: string) => {
-    const { party } = await hub.plaza('player-2').rpc<{ party: { travel: { travelId: string } } }>('party.travel', { game });
-    return party.travel.travelId;
-  };
   const cancel = () => hub.plaza('player-2').rpc('party.travel', { cancel: true });
 
   it('comes with the next heartbeat, takes no focus, and Go leaves the way every exit does', async () => {

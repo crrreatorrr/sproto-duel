@@ -5,6 +5,7 @@ import { partyGoes, partyReason } from '../core/onlineText';
 import { NET_VERSION } from '../net/protocol';
 import { showPartyCard } from '../ui/HubNotice';
 import type { Menus } from '../ui/Menus';
+import { HUB_GAME_ID } from './config';
 import type { HubLink } from './link';
 
 /** What this file needs of the App. */
@@ -44,9 +45,15 @@ export class Party {
     private readonly social: HubSocial,
   ) {
     app.onPlayAlone = () => {
-      const trip = this.trip || this.seat('entered')?.travelId;
+      const trip = this.tripHere();
       if (trip) this.stay(trip);
     };
+  }
+
+  /** The trip to this game, when the hub or its heartbeat has named one. The party may be on its way to another game. */
+  private tripHere(): string {
+    const seat = this.trip ? null : this.seat('entered');
+    return seat?.game === HUB_GAME_ID ? seat.travelId : this.trip;
   }
 
   /** Once per page. Never throws. The waiting line is up meanwhile, unless this hub does not list parties. */
@@ -57,8 +64,11 @@ export class Party {
     if (app.partyWait === 'alone') return;
     const waited = app.partyWait === 'on';
     app.endPartyWait();
-    const why = end.result === 'failed' && (waited || !app.busy) ? partyReason(end.code) : '';
+    if (end.result !== 'failed' || (app.busy && !waited)) return;
+    const why = partyReason(end.code, this.tripHere() ? undefined : '');
     if (why) app.menus.toastNext('Your party', why, 'earned');
+    // Nothing says that this player came with a party. Whoever has waited still hears why.
+    else if (waited && end.code === 'room_failed') app.menus.toastNext('The hub did not answer', 'If you came with a friend, reload the page to try again.', 'earned');
   }
 
   private async join(arrival: PartyArrival): Promise<void> {

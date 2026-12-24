@@ -340,7 +340,9 @@ it and wait for nothing.
   connection. A START that comes before it means that the duel ran before this page was opened: the guest
   plays on from the next snapshot, the host cannot, because the sim went with its old page.
 - The hub gives a player's place to their newest page and does not tell the older one. A page whose PINGs
-  stay without an answer while the hub answers on the same socket says so and ends.
+  stay without an answer for 9 s asks the hub something else on the same socket, twice, a second apart. When
+  both are answered and no PING is, it says so and ends. After a pause of the link the PINGs are answered too,
+  and the page stays.
 - **When the party goes to another game**, a card says where: **Go** or **Stay here**. It shows on menus
   and pauses, never in an online fight or search, takes no focus, and can be reached by touch, keys and
   controller like the notice about the session. Go leaves the way Back to hub does. The card comes with

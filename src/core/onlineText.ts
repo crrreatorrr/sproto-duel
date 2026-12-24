@@ -58,7 +58,6 @@ const PARTY_REASONS: Record<string, string> = {
   version_mismatch: 'This page is out of date. Reload it to join your party.',
   game_unavailable: 'Duels with your party are closed right now.',
   maintenance: 'Online Duel is down for maintenance. Try again later.',
-  room_failed: NOT_IN,
   rt_connect_failed: NOT_THERE,
   rt_disconnected: NOT_THERE,
   rt_closed: NOT_THERE,
@@ -72,13 +71,17 @@ const PARTY_REASONS: Record<string, string> = {
   disconnected: LOST,
 };
 
-/** Plain words for the end of a trip with the party, '' when something else on the screen says it. */
-export function partyReason(code: string): string {
+/**
+ * Plain words for the end of a trip with the party, '' when something else on the screen says it. `other`
+ * stands in for the general ones, which take for granted that there was a trip.
+ */
+export function partyReason(code: string, other = NOT_IN): string {
   const key = code.replace(/^match_rejected:/, '');
+  if (key === 'room_failed') return other;
   if (Object.hasOwn(PARTY_REASONS, key)) return PARTY_REASONS[key];
   if (Object.hasOwn(ONLINE_REASONS, key)) return ONLINE_REASONS[key];
   console.warn(`[party] ended: ${code}`);
-  return NOT_IN;
+  return other;
 }
 
 /** Other games' names, as the hub writes them. */
