@@ -95,6 +95,8 @@ export class SharedItems {
   private state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   /** The item being put on or taken off, until the hub has answered. */
   private saving: string | null = null;
+  /** Ends with the loads and the change that are under way. It never fails. */
+  private underWay: Promise<unknown> = Promise.resolve();
   private worn: Look;
 
   constructor(private readonly hub: Pick<HubLink, 'connected' | 'sdk' | 'init'>) {
@@ -132,9 +134,17 @@ export class SharedItems {
     return def && isTitle(def) && this.mayShow(def) ? def.name : '';
   }
 
-  /** Ask the hub for the list. The last copy stays in use meanwhile, and if this fails. */
+  /**
+   * Ask the hub for the list. The last copy stays in use meanwhile, and if this fails. While a load or a
+   * change is under way nothing more is asked, and this ends with it: a screen that opens then can wait
+   * for it like for its own.
+   */
   async load(): Promise<void> {
-    if (this.state === 'loading' || this.saving !== null) return;
+    if (this.state !== 'loading' && this.saving === null) this.underWay = this.fetch();
+    await this.underWay;
+  }
+
+  private async fetch(): Promise<void> {
     this.set('loading');
     // An answer older than a change made meanwhile is the SDK's to hold back (0.17.0 does).
     this.take(await this.ask());
@@ -153,10 +163,16 @@ export class SharedItems {
     if (!sdk?.equipItem) return 'no_session';
     if (this.saving !== null) return 'too_many';
     this.saving = id ?? this.worn[slot] ?? '';
+    const change = this.change(sdk, slot, id);
+    this.underWay = Promise.all([this.underWay, change]);
+    return change;
+  }
+
+  private async change(sdk: ItemsSdk, slot: string, id: string | null): Promise<WearResult> {
     this.set(this.inventory ? 'ready' : 'idle');
     let result: WearResult;
     try {
-      const answer = await sdk.equipItem({ target: HUB_GAME_ID, slot, itemId: id });
+      const answer = await sdk.equipItem!({ target: HUB_GAME_ID, slot, itemId: id });
       result = answer.ok ? 'saved' : (REFUSALS.get(answer.reason) ?? 'no_answer');
       // The answer has the hub's own row also when it refused: another device may have changed it.
       if (result !== 'no_session') this.applyRow(answer.slots);

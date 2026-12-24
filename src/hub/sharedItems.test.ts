@@ -2,6 +2,7 @@
 import * as sdkMock from '@metaverse/hub-sdk/mock';
 import { createHubSdk, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Menus, loadSettings, type MenuHandlers } from '../ui/Menus';
 import type { EquipAnswer, Inventory, ItemDef } from './sdkItems';
 import { SharedItems, SLOT_BOLT, SLOT_STAFF, SLOT_TITLE } from './sharedItems';
 
@@ -294,6 +295,60 @@ describe('putting an item on', () => {
     await items.toggle('marina_anchor');
     await items.toggle('arc_the_remote');
     expect(localStorage.length).toBe(0);
+  });
+});
+
+describe('the Items screen, opened while something is under way', () => {
+  const later = () => {
+    let done!: () => void;
+    const wait = new Promise<void>((resolve) => { done = resolve; });
+    return { wait, done };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const screen = () => ({
+    note: document.querySelector('.items-note')!.textContent,
+    rows: Object.fromEntries([...document.querySelectorAll<HTMLElement>('[data-item]')].map((b) => [b.dataset.item, b.textContent])),
+  });
+  function menus(items: SharedItems): Menus {
+    document.body.innerHTML = '<div></div>';
+    const handlers = { uiSound: () => {}, hubStatus: () => ({ connected: true, balance: 0, ticketsCapLeft: 0, error: null }), staffRack: () => ({ owned: [], selected: '', ranked: false }), items: () => items };
+    return new Menus(document.body.firstElementChild as HTMLElement, loadSettings(), handlers as unknown as MenuHandlers);
+  }
+
+  it('shows the list that the title was already waiting for', async () => {
+    const hub = new PretendHub();
+    hub.plaza = { [SLOT_TITLE]: 'fighter_duelist_title' };
+    const { wait, done } = later();
+    hub.onGet = () => wait.then(() => hub.inventory());
+    const items = hub.visit();
+    void items.load();
+    menus(items).showItems();
+    await settle();
+    expect(screen()).toEqual({ note: 'Asking the hub for your items…', rows: {} });
+    done();
+    await settle();
+    expect(screen().note).toBe('');
+    expect(screen().rows).toHaveProperty('marina_anchor');
+    expect(hub.asked).toBe(1);
+  });
+
+  it('shows what became of a change that was still being saved when the player left and came back', async () => {
+    const hub = new PretendHub();
+    const items = hub.visit();
+    const m = menus(items);
+    m.showItems();
+    await settle();
+    const { wait, done } = later();
+    hub.onEquip = (slot, id) => wait.then(() => hub.save(slot, id));
+    document.querySelector<HTMLElement>('[data-item="marina_anchor"]')!.click();
+    m.showMain();
+    m.showItems();
+    await settle();
+    expect(screen().rows.marina_anchor).toContain('Saving');
+    done();
+    await settle();
+    expect(screen().rows.marina_anchor).not.toContain('Saving');
+    expect(rowOf(items, 'marina_anchor').status).toBe('worn');
   });
 });
 
