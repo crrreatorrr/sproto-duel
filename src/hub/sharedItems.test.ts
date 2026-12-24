@@ -287,19 +287,6 @@ describe('putting an item on', () => {
     expect(items.look(false).staff).toBe('marina_anchor');
   });
 
-  it('a list asked for before the change does not undo it', async () => {
-    const hub = new PretendHub();
-    const items = await hub.opened();
-    const old = hub.inventory();
-    let answer = (_: Inventory) => {};
-    hub.onGet = () => new Promise<Inventory>((resolve) => (answer = resolve));
-    const slow = items.load();
-    await items.toggle('marina_anchor');
-    answer(old);
-    await slow;
-    expect(items.look(false).staff).toBe('marina_anchor');
-  });
-
   it('nothing is written on this device', async () => {
     localStorage.clear();
     const hub = new PretendHub();

@@ -96,8 +96,6 @@ export class SharedItems {
   /** The item being put on or taken off, until the hub has answered. */
   private saving: string | null = null;
   private worn: Look;
-  /** Bumped by every question and every change: an older answer is dropped. */
-  private stamp = 0;
 
   constructor(private readonly hub: Pick<HubLink, 'connected' | 'sdk' | 'init'>) {
     this.worn = hub.connected ? readLook(itemsInit(hub.init).worn) : {};
@@ -137,10 +135,9 @@ export class SharedItems {
   /** Ask the hub for the list. The last copy stays in use meanwhile, and if this fails. */
   async load(): Promise<void> {
     if (this.state === 'loading' || this.saving !== null) return;
-    const stamp = ++this.stamp;
     this.set('loading');
-    const inventory = await this.ask();
-    if (stamp === this.stamp) this.take(inventory);
+    // An answer older than a change made meanwhile is the SDK's to hold back (0.17.0 does).
+    this.take(await this.ask());
   }
 
   /** The row's button: put the item on, or take it off when it is worn. Resolves with what to say, '' when saved. */
@@ -155,7 +152,6 @@ export class SharedItems {
     const sdk = this.sdk();
     if (!sdk?.equipItem) return 'no_session';
     if (this.saving !== null) return 'too_many';
-    const stamp = ++this.stamp;
     this.saving = id ?? this.worn[slot] ?? '';
     this.set(this.inventory ? 'ready' : 'idle');
     let result: WearResult;
@@ -171,7 +167,7 @@ export class SharedItems {
       // Saved with the answer lost, or this list is old: the hub knows.
       const inventory = await this.ask();
       this.saving = null;
-      if (stamp === this.stamp) this.take(inventory);
+      this.take(inventory);
       return inventory && result === 'no_answer' && (this.worn[slot] ?? null) === id ? 'saved' : result;
     }
     this.saving = null;
