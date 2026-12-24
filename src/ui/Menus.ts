@@ -2248,13 +2248,9 @@ export class Menus {
     this.partyRoom = view;
     const root = this.screen?.querySelector('.party-room');
     if (!root) return;
-    const seat = (name: string, done: boolean, text: string) => {
-      const li = root.querySelector<HTMLElement>(`[data-seat="${name}"]`)!;
-      li.classList.toggle('yes', done);
-      this.setText(li, 'small', text);
-    };
-    seat('you', view.ready, view.ready ? 'Ready' : 'Not ready');
-    seat('friend', view.here, view.here ? 'In the room' : 'On the way');
+    root.querySelector('[data-seat="you"]')!.classList.toggle('yes', view.ready);
+    this.setText(root, '[data-seat="you"] small', view.ready ? 'Ready' : 'Not ready');
+    this.setText(root, '[data-seat="friend"] small', view.here ? 'In the room' : 'On the way');
     this.setText(root, '[data-seat="friend"] b', view.friend);
     const btn = root.querySelector<HTMLButtonElement>('[data-act="ready"]')!;
     btn.disabled = view.ready;
