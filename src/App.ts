@@ -1114,7 +1114,7 @@ export class App {
       this.menus.setResultNote(this.outcomeText());
       return;
     }
-    this.openOnline(onlineReason(reason));
+    this.openOnline(onlineReason(reason, this.hub.hasSignIn));
   }
 
   /** The top of the online results as things stand: the verdict, or this side's own score until it comes. */

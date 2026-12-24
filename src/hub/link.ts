@@ -94,12 +94,17 @@ export class HubLink {
     return state?.status === 'ended' ? { savesContinue: state.savesContinue, atLoad: state.atLoad } : null;
   }
 
+  /** The SDK has a sign-in that comes back to the game (0.17.0). */
+  get hasSignIn(): boolean {
+    return canSignInHere(this.api);
+  }
+
   /**
-   * The main menu's sign-in button, or null for none: an account is playing, or the SDK has no
-   * sign-in that comes back to the game (0.16.1). A guest of the plaza keeps everything by making an account.
+   * The main menu's sign-in button, or null for none: an account is playing, or there is no such
+   * sign-in. A guest of the plaza keeps everything by making an account.
    */
   get signInLabel(): 'Sign in' | 'Create account' | null {
-    if (!canSignInHere(this.api)) return null;
+    if (!this.hasSignIn) return null;
     if (!this.connected || this.ended) return 'Sign in';
     const account = (this.init as { account?: { guest?: boolean } } | null)?.account;
     return account?.guest ? 'Create account' : null;
