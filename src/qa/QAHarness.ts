@@ -20,7 +20,7 @@ export interface ScenarioResult {
   ms: number;
 }
 
-interface Ctx {
+export interface Ctx {
   game: Game;
   player: Wizard;
   enemy: Wizard;
