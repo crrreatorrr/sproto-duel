@@ -5,13 +5,13 @@
  * here. AccountDesk.test.ts, link.test.ts and campaign/progress.test.ts cover the parts on doubles.
  */
 import { beginHubVisit, createHubSdk, hubVisitStarting, IMPORT_TEXT, SESSION_ENDED_TEXT as ENDED, type HubSdk, type KeyValue } from '@metaverse/hub-sdk';
-import { createMockHub, type MockHub, type MockPage } from '@metaverse/hub-sdk/mock';
+import { createMockHub, type MockFailure, type MockHub, type MockPage } from '@metaverse/hub-sdk/mock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campaign } from '../campaign/Campaign';
 import { BOSSES } from '../campaign/levels';
 import { PROGRESS_KEY, learnedSpells, type CampaignProgress } from '../campaign/progress';
 import { REWARD_SPELLS } from '../spells/rewardCatalog';
-import { AccountDesk, type DeskApp } from './AccountDesk';
+import { AccountDesk, showNotLinked, type DeskApp } from './AccountDesk';
 import { beginHubPage, connectHub, type HubLink } from './link';
 import { GAUNTLET_ITEM, NOT_CONFIRMED } from './robe';
 
@@ -32,6 +32,9 @@ class FakeApp implements DeskApp {
   questions: string[] = [];
   answer: (choice: 'add' | 'not-mine' | 'later') => void = () => {};
   link: HubLink | null = null;
+  left: string[] = [];
+  /** What the desk last gave the open screen: Items and Exchange say it themselves. */
+  told: string | null = null;
   menus = {
     visible: true,
     current: 'main' as string | null,
@@ -39,7 +42,7 @@ class FakeApp implements DeskApp {
     toast: (title: string, sub?: string) => void this.toasts.push(`${title}|${sub}`),
     showMain: () => { this.menus.current = 'main'; },
     paintSignIn: () => {},
-    sessionEnded: () => false,
+    sessionEnded: (text: string | null) => { this.told = text; return false; },
     showImport: (text: { question: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
       this.menus.current = 'import';
       this.questions.push(text.question);
@@ -49,6 +52,10 @@ class FakeApp implements DeskApp {
 
   signIn(): void {
     this.link?.signIn();
+  }
+
+  leavePage(to: string): void {
+    this.left.push(to);
   }
 }
 
@@ -91,13 +98,15 @@ describe('one login on the mock hub', () => {
     };
     sdk = createHubSdk({ ...page.env, client: { ...client, rpc } });
     campaign = new Campaign({ storage: browser, pushDelayMs: 0 });
-    if (hubVisitStarting('sproto', page.env.readHash?.() ?? '', page.env.session)) campaign.hold();
+    const visiting = hubVisitStarting('sproto', page.env.readHash?.() ?? '', page.env.session);
+    if (visiting) campaign.hold();
     link = await connectHub(sdk);
     const attached = link.connected && link.playerId ? campaign.attach(link.sdk, link.playerId) : (campaign.release(), Promise.resolve());
     app = new FakeApp();
     app.busy = busy;
     app.link = link;
     desk = new AccountDesk(app, link, campaign, attached);
+    showNotLinked(app, link, campaign, visiting);
     await settle();
     return kind;
   }
@@ -194,6 +203,72 @@ describe('one login on the mock hub', () => {
       expect(page.address()).not.toContain('t=');
       expect(link.connected).toBe(false);
       expect(campaign.owner().kind).toBe('device');
+    });
+  });
+
+  describe('a sign-in that fails while the page loads', () => {
+    const noAnswer: [string, MockFailure][] = [
+      ['the connection is gone', 'offline'],
+      ['the request gets no answer in time', 'timeout'],
+      ['the hub has an error', { error: 'rpc_failed', status: 500 }],
+    ];
+    const refused: [string, MockFailure][] = [
+      ['the ticket was used', { error: 'ticket_used' }],
+      ['the ticket is too old', { error: 'auth_failed', status: 401 }],
+    ];
+    /** Signs in from the main menu, and the redeem of the ticket fails. */
+    async function signInFails(how: MockFailure, page = hub.page('sproto')): Promise<MockPage> {
+      await load(page);
+      app.signIn();
+      const back = page.reload(await hub.signIn(page.left()!));
+      hub.fail('authenticateCustom', how);
+      expect(await load(back)).toBe('signed_in');
+      expect([link.connected, link.late, link.ended]).toEqual([false, null, null]);
+      return back;
+    }
+
+    it.each(noAnswer)('%s: says so, and a reload signs in with the same ticket', async (_name, how) => {
+      const page = await signInFails(how);
+      expect(notice()!.textContent).toMatch(/The hub did not answer\. You are playing without your account: wins stay on this browser\./);
+      press('Reload');
+      expect(app.left).toEqual(['reload']);
+      await load(page.reload());
+      expect([link.connected, notice()]).toEqual([true, null]);
+    });
+
+    it.each(refused)('%s: says so, and offers a new sign-in', async (_name, how) => {
+      const page = await signInFails(how);
+      expect(notice()!.textContent).toMatch(/The sign-in did not work\. You are playing without your account: what you win stays on this device\./);
+      expect(app.told).toBe(notice()!.querySelector('p')!.textContent);
+      press('Sign in');
+      expect(page.left()).toMatch(/#signin=sproto&state=/);
+      await signIn(page);
+      expect([link.connected, notice(), app.told]).toEqual([true, null, null]);
+    });
+
+    it('refused: steps aside for a fight, where Sign in does nothing, and once closed it stays away', async () => {
+      await signInFails({ error: 'ticket_used' });
+      app.busy = true;
+      await settle();
+      expect(notice()).toBeNull();
+      app.busy = false;
+      await settle();
+      press('Keep playing');
+      await settle();
+      expect(notice()).toBeNull();
+    });
+
+    // After a refusal a reload brings the other player's account back, so it is not what the notice offers.
+    it.each([['offline', 'Reload'], [{ error: 'auth_failed', status: 401 }, 'Sign in']] as [MockFailure, string][])('in a tab that holds another player\'s session (%j): %s', async (how, action) => {
+      const first = await visit('second');
+      expect(link.playerId).toBe('second');
+      const page = first.reload(await hub.enter('sproto'));
+      hub.fail('authenticateCustom', how);
+      await load(page);
+      expect(page.env.session!.getItem('hub:sproto:session')).toContain('second');
+      expect([link.connected, notice()!.querySelector('button')!.textContent]).toEqual([false, action]);
+      await load(page.reload());
+      expect(link.playerId).toBe(action === 'Reload' ? 'player-1' : 'second');
     });
   });
 

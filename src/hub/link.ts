@@ -13,7 +13,7 @@ export interface HubStatus {
   connected: boolean;
   balance: number | null;
   ticketsCapLeft: number | null;
-  /** Set when the portal ticket could not be redeemed. Standalone play leaves this null. */
+  /** Set when the ticket could not be redeemed, as the exchange window shows it. Standalone play leaves this null. */
   error: string | null;
 }
 
@@ -71,7 +71,13 @@ export class HubLink {
   relics: readonly RelicId[] = [];
   balance: number | null = null;
   ticketsCapLeft: number | null = null;
+  /** Why `init` failed, in the words of the code that did. */
   error: string | null = null;
+  /**
+   * Set when `init` failed. `refused`: the ticket is no good any more, only a new sign-in helps. `no-answer`: it may
+   * still be good. The SDK has put it back into the address, so a reload tries it again (not yet while `late` is open).
+   */
+  failed: 'refused' | 'no-answer' | null = null;
   /**
    * Set when boot stopped waiting for the sign-in (`connectHub`): resolves true if the hub answers
    * after all, false if it refuses. This visit stays standalone either way (see `reloadLinks`).
@@ -176,7 +182,7 @@ export class HubLink {
     this.ranked = session?.ranked ?? false;
     this.relics = [...(session?.relics ?? [])];
     this.ticketsCapLeft = session?.ticketsCapLeft ?? null;
-    this.error = null;
+    this.error = this.failed = null;
   }
 
   fail(err: unknown): void {
@@ -186,6 +192,7 @@ export class HubLink {
     this.ranked = false;
     this.relics = [];
     this.error = err instanceof Error ? err.message : String(err);
+    this.failed = err instanceof HubSdkError && !err.retryable ? 'refused' : 'no-answer';
   }
 
   status(): HubStatus {
@@ -193,7 +200,7 @@ export class HubLink {
       connected: this.connected,
       balance: this.balance,
       ticketsCapLeft: this.ticketsCapLeft,
-      error: this.error,
+      error: this.failed && !this.late ? HUB_FAILED_TEXT : this.error,
     };
   }
 
@@ -454,6 +461,8 @@ export const HUB_INIT_TIMEOUT_MS = 6_000;
 
 /** `HubStatus.error` after that wait (the exchange window shows it). */
 export const HUB_TIMEOUT_TEXT = 'Hub sign-in timeout: this visit is not linked.';
+/** The same when the sign-in failed before that. */
+export const HUB_FAILED_TEXT = 'Hub sign-in failed: this visit is not linked.';
 
 /** A hub session is saved in this tab, so reloading the page resumes it (a used portal ticket is gone). */
 export const reloadLinks = (): boolean => hubSessionPresent();
@@ -479,6 +488,7 @@ export async function connectHub(api?: HubSdk, timeoutMs = HUB_INIT_TIMEOUT_MS, 
     // A standalone profile is not a hub visit. Only a session is, also in a tab that could not save it.
     link.attach(sdk.getSession?.() ? profile : null);
   } catch (err) {
+    console.warn('[hub] this visit is not linked', err);
     link.fail(err);
   } finally {
     clearTimeout(timer);

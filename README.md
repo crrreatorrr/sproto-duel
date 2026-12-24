@@ -264,7 +264,9 @@ the account has its own progress, saved here and in the hub's cloud.
   answer or the player's inventory has the item. With no answer the report waits, and the next visit
   says it, once (`sproto-duel-robe@<player>` in this browser). It is worn in other games, not here.
 
-The notice box (`src/ui/HubNotice.ts`) also says when the hub did not answer in time. Keys and a
+The notice box (`src/ui/HubNotice.ts`) also says when a sign-in did not work, since wins then stay on this
+browser. When the hub refused it, the box offers Sign in. When the hub did not answer, it offers Reload,
+which tries the same ticket again, or Back to hub when the game stopped waiting for the answer. Keys and a
 controller reach its buttons from the open menu, and it lets go of the focus when that menu changes or
 closes. "Back to hub" and "Reload" ask first during a fight, like the pause menu.
 

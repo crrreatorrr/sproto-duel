@@ -122,8 +122,9 @@ describe('Sproto Duel hub integration', () => {
       expect(boot).toMatch(/^beginHubPage\(\);/);
     });
 
-    it('lets the app ask before the notice about the hub ends a fight', () => {
-      expect(boot).toMatch(/\{ reload: \(\) => app\.leavePage\('reload'\), toHub: \(\) => app\.leavePage\('hub'\) \}/);
+    // Without the account, wins stay on this browser. The app itself asks before the notice ends a fight.
+    it('says when the page began with an account and got none', () => {
+      expect(boot).toMatch(/const visiting = hubVisitStarting\(HUB_GAME_ID\);[^]*await hubPromise;[^]*\sshowNotLinked\(app, hub, campaign, visiting\);/);
       expect(boot).not.toMatch(/location\.reload|exitHub/);
     });
 

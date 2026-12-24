@@ -845,14 +845,14 @@ export class Menus {
     if (box) box.checked = on;
   }
 
-  /** The end of the hub session, as `sessionEnded` was last told. */
+  /** The end of the hub session, or a refused sign-in, as `sessionEnded` was last told. */
   private ended: string | null = null;
   /** Redraws an open screen that says so itself and has its own Sign in: Items and Exchange. */
   private onEnded: (() => void) | null = null;
 
   /**
-   * From the account desk, on every frame: null while the hub session has not ended, else the sentence for
-   * it ('' until that is known). True when the open screen says it, so that no notice has to.
+   * From the account desk, on every frame: null while the hub session has not ended and no sign-in was refused, else
+   * the sentence for it ('' until that is known). True when the open screen says it, so that no notice has to.
    */
   sessionEnded(text: string | null): boolean {
     if (text !== this.ended) {

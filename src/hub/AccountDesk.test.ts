@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campaign } from '../campaign/Campaign';
 import { BOSSES } from '../campaign/levels';
 import type { ImportText } from '../ui/Menus';
-import { AccountDesk, type DeskApp } from './AccountDesk';
-import { beginHubPage, HubLink } from './link';
+import { AccountDesk, showNotLinked, type DeskApp } from './AccountDesk';
+import { beginHubPage, connectHub, HubLink } from './link';
 import { GAUNTLET_ITEM, NOT_CONFIRMED } from './robe';
 
 const sdk = vi.hoisted(() => ({
@@ -124,6 +124,86 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(() => void vi.restoreAllMocks());
+
+describe('a page that began with an account and got none', () => {
+  const box = () => document.querySelector('.hub-notice');
+  const said = () => box()?.querySelector('p')!.textContent;
+  const app = () => ({ leavePage: vi.fn() });
+  const click = (label: string) => [...box()!.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+  const failed = (err: unknown) => {
+    const link = new HubLink({} as HubSdk);
+    link.fail(err);
+    return link;
+  };
+  const offline = () => failed(new TypeError('Failed to fetch'));
+
+  it('no answer: the way out goes through the app, which asks first in a fight', () => {
+    const a = app();
+    showNotLinked(a, offline(), { stored: true }, true);
+    click('Reload');
+    expect(a.leavePage).toHaveBeenCalledWith('reload');
+    showNotLinked(a, offline(), { stored: false }, true);
+    expect(said()).toMatch(/this browser does not keep wins/);
+  });
+
+  it('says nothing to a player who was not signing in, and leaves a refused ticket to the desk', () => {
+    showNotLinked(app(), offline(), { stored: true }, false);
+    showNotLinked(app(), failed(new HubSdkError('ticket_used', 'x')), { stored: true }, true);
+    showNotLinked(app(), new HubLink({} as HubSdk), { stored: true }, true);
+    expect(box()).toBeNull();
+  });
+
+  it('boot stopped waiting: the hub, and a reload once it has answered after all', async () => {
+    const a = app();
+    const link = failed(new Error('timeout'));
+    let answered = (_signedIn: boolean) => {};
+    link.late = new Promise((done) => { answered = done; });
+    showNotLinked(a, link, { stored: true }, true);
+    click('Back to hub');
+    expect(a.leavePage).toHaveBeenCalledWith('hub');
+    answered(true);
+    await flush();
+    expect(said()).toMatch(/^The hub answered\. Reload/);
+    click('Reload');
+    expect(a.leavePage).toHaveBeenLastCalledWith('reload');
+  });
+
+  it('refused: the desk says it, and does not promise to keep what this browser does not store', async () => {
+    const t = await setup({ signedIn: false });
+    expect([box(), t.screenSays.told]).toEqual([null, null]);
+    t.link.fail(new HubSdkError('auth_failed', 'x', 401));
+    await t.run();
+    expect(said()).toMatch(/stays on this device/);
+    click('Sign in');
+    expect(t.app.signIn).toHaveBeenCalledTimes(1);
+    // Items and Exchange say it themselves.
+    t.screenSays.end = true;
+    await t.run();
+    expect([box(), t.screenSays.told]).toEqual([null, expect.stringMatching(/The sign-in did not work/)]);
+
+    const without = await setup({ signedIn: false, stored: false });
+    without.link.fail(new HubSdkError('auth_failed', 'x', 401));
+    await without.run();
+    expect(said()).not.toMatch(/stays/);
+    expect(said()).toMatch(/does not keep progress/);
+  });
+
+  it('refused in a tab whose own session is over too: only the end of the session is said', async () => {
+    const t = await setup({ signedIn: false });
+    t.link.fail(new HubSdkError('ticket_used', 'x'));
+    t.end({ status: 'ended', reason: 'signed_out', savesContinue: false, atLoad: true });
+    await t.run();
+    expect(document.querySelectorAll('.hub-notice')).toHaveLength(1);
+    expect(said()).toBe(SESSION_ENDED_TEXT.loaded);
+  });
+
+  it('the exchange window has words for it, not the code of the error', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const link = await connectHub({ init: () => Promise.reject(new HubSdkError('ticket_used', 'ticket_used')) } as unknown as HubSdk);
+    expect([link.failed, link.error]).toEqual(['refused', 'ticket_used']);
+    expect(link.status().error).toBe('Hub sign-in failed: this visit is not linked.');
+  });
+});
 
 describe('the item for clearing the Boss Gauntlet', () => {
   it('"earned" waits for the hub: an empty answer and an inventory without it are not a yes', async () => {
