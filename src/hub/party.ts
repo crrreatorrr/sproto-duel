@@ -14,9 +14,10 @@ export interface PartyApp extends Pick<App, 'busy' | 'cardFree' | 'partyWait' | 
 }
 
 /**
- * Friends and party trips, for a player with an account who came from the hub (partyStart.ts): the heartbeat, by which friends see "in Sproto Duel"; the way into the duel of two friends
- * who travelled here together; and the card when the party goes somewhere else. All of it is off as long as
- * the hub does not have it. Null without a hub session.
+ * Friends and party trips, for a player with an account who came from the hub (partyStart.ts): the
+ * heartbeat, by which friends see "in Sproto Duel"; the way into the duel of two friends who travelled here
+ * together; and the card when the party goes somewhere else. All of it is off as long as the hub does not
+ * have it. Null without a hub session.
  *
  * Everything goes over HTTP: the socket is only for a duel. Nothing here has a timer; what the SDK has
  * stops when the session ends.
