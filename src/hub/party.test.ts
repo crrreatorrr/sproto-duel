@@ -295,7 +295,7 @@ it('"Play alone" while the online code is loading: nothing opens', async () => {
   await pass(300);
   Object.assign(a.app, { net: null, partyWait: 'on' });
   const matchId = hub.realtime.createMatch('sproto_arena', { players: JSON.stringify(SEATS), names: '{}', joinS: '120' });
-  const done = a.app.joinParty({ matchId, friend: 'Player 2', left: () => {} }).catch((err: { code: string }) => err.code);
+  const done = a.app.joinParty({ matchId, friend: 'Player 2' }).catch((err: { code: string }) => err.code);
   a.app.partyWait = 'alone';
   expect(await done).toBe('left');
   expect([a.session(), a.menus.current]).toEqual([null, 'main']);
@@ -309,13 +309,19 @@ describe('the room', () => {
     return { a, travelId, page };
   };
 
-  it('Leave gives the place up, so that the friend does not wait', async () => {
-    const { a, travelId } = await enter();
+  it('Leave goes to the title, and the friend sees it', async () => {
+    const { page, others } = await trip();
+    const a = await open(page, SEATS[0]);
+    const b = await open(others[0], SEATS[1]);
+    await pass(400);
     a.press('Leave');
     await pass(300);
     expect([a.menus.current, a.session()]).toEqual(['main', null]);
-    expect(calls('party.stay').map((c) => c.body)).toEqual([{ travelId }]);
     expect(rooms[0].present[SEATS[0]]).toBeNull();
+    // Whoever leaves keeps the place until the room's time is up: a reload leads back into it.
+    expect([b.menus.current, b.has('Ready')]).toEqual(['party-room', true]);
+    expect(b.text()).toContain('Player 1Left, may come back');
+    expect(b.cues).toEqual([]);
   });
 
   it('says why it closed', async () => {

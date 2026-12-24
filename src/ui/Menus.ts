@@ -336,6 +336,8 @@ export interface PartyRoomView {
   friend: string;
   /** The friend's page is in the room. */
   here: boolean;
+  /** It was, and is not now. The hub keeps the place until the room's time is up. */
+  gone: boolean;
   /** This player said ready. The hub does not say so of the friend. */
   ready: boolean;
 }
@@ -2250,7 +2252,7 @@ export class Menus {
     if (!root) return;
     root.querySelector('[data-seat="you"]')!.classList.toggle('yes', view.ready);
     this.setText(root, '[data-seat="you"] small', view.ready ? 'Ready' : 'Not ready');
-    this.setText(root, '[data-seat="friend"] small', view.here ? 'In the room' : 'On the way');
+    this.setText(root, '[data-seat="friend"] small', view.here ? 'In the room' : view.gone ? 'Left, may come back' : 'On the way');
     this.setText(root, '[data-seat="friend"] b', view.friend);
     const btn = root.querySelector<HTMLButtonElement>('[data-act="ready"]')!;
     btn.disabled = view.ready;

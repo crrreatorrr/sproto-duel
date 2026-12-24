@@ -72,7 +72,7 @@ export class Party {
     app.waitForParty('Getting you into the duel with your party…');
     const friend = arrival.seats.find((s) => s.userId !== this.hub.playerId)?.name || 'Your friend';
     try {
-      await app.joinParty({ matchId: arrival.matchId ?? '', friend, left: () => this.stay(arrival.travelId) });
+      await app.joinParty({ matchId: arrival.matchId ?? '', friend });
     } catch (err) {
       const code = (err as { code?: unknown } | null)?.code;
       // Without a code (the online code did not load) the SDK tries again.

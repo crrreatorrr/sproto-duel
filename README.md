@@ -334,7 +334,8 @@ it and wait for nothing.
 - **Two friends who travel here together** get a duel of their own. In place of the title a short line
   waits for the hub's word, with **Play alone** when it takes longer than half a second. Then comes a room
   for the two with **Ready** and **Leave**. The duel starts when both have pressed Ready. Both have 2 minutes
-  to come and then 2 to be ready, or the hub closes the room. A rematch works as after any other duel.
+  to come and then 2 to be ready, or the hub closes the room. Until then it keeps the place of whoever
+  leaves: a reload leads back into the room. A rematch works as after any other duel.
 - Ready is the match's HELLO, so in this room HELLO is not sent on joining. It is sent again after a lost
   connection. A START that comes before it means that the duel ran before this page was opened: the guest
   plays on from the next snapshot, the host cannot, because the sim went with its old page.

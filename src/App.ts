@@ -69,11 +69,9 @@ export interface PartyRoom {
   matchId: string;
   /** The friend's name. */
   friend: string;
-  /** This player left the room before the duel. */
-  left(): void;
 }
 
-type OpenRoom = PartyRoom & { open: boolean; seen: boolean };
+type OpenRoom = PartyRoom & { open: boolean; here: boolean; seen: boolean };
 
 /** The waiting line shows after this long (ms): most answers are quicker, and a flash of text tells nobody anything. */
 const PARTY_WAIT_SHOW_MS = 500;
@@ -215,7 +213,7 @@ export class App {
   private partyWaitFrom = 0;
   /** "Play alone" on the waiting line (src/hub/party.ts gives the place in the duel up). */
   onPlayAlone: (() => void) | null = null;
-  /** The party's room, from the way in to the start of its duel. `open`: this page is in it. `seen`: so is the friend's. */
+  /** The party's room, from the way in to the start of its duel. `open`: this page is in it. `here`: so is the friend's. `seen`: it was. */
   private partyRoom: OpenRoom | null = null;
   /** The whole Boss Gauntlet was just cleared and saved (src/hub/AccountDesk.ts asks the hub for its item). */
   onGauntletClear: (() => void) | null = null;
@@ -941,8 +939,9 @@ export class App {
     s.on('room', () => {
       const room = this.partyRoom;
       if (s !== this.onlineSession || !room?.open) return;
-      if (s.peerHere && !room.seen) this.audio.ui('peerBack');
-      room.seen = s.peerHere;
+      if (s.peerHere && !room.here) this.audio.ui('peerBack');
+      room.here = s.peerHere;
+      room.seen ||= room.here;
       this.menus.setPartyRoom(this.partyRoomView(s));
     });
     return s;
@@ -996,7 +995,7 @@ export class App {
     const lobby = this.onlineLobby();
     if (!lobby) throw new HubSdkError('no_session', 'no_session');
     const s = this.openSession(net, lobby);
-    const mine: OpenRoom = (this.partyRoom = { ...room, open: false, seen: false });
+    const mine: OpenRoom = (this.partyRoom = { ...room, open: false, here: false, seen: false });
     try {
       await s.joinParty(room.matchId);
     } catch (err) {
@@ -1009,13 +1008,13 @@ export class App {
       throw new HubSdkError('left', 'left');
     }
     mine.open = true;
-    mine.seen = s.peerHere;
+    mine.here = mine.seen = s.peerHere;
     this.partyWait = 'off';
     this.menus.showPartyRoom(this.partyRoomView(s), { ready: () => s.ready(), leave: () => this.toMenu() });
   }
 
   private partyRoomView(s: OnlineSession): PartyRoomView {
-    return { friend: this.partyRoom?.friend ?? '', here: s.peerHere, ready: s.saidReady };
+    return { friend: this.partyRoom?.friend ?? '', here: s.peerHere, gone: !s.peerHere && !!this.partyRoom?.seen, ready: s.saidReady };
   }
 
   private onlineState(s: OnlineSession, st: SessionState, cancel: () => void): void {
@@ -1269,12 +1268,9 @@ export class App {
   private endOnline(): void {
     const s = this.onlineSession;
     const ctl = this.onlineCtl;
-    const room = this.partyRoom;
     this.onlineCtl = null;
     this.onlineSession = null;
     this.partyRoom = null;
-    // The friend hears at once that nobody comes, instead of waiting for the room's end.
-    if (room?.open && s?.state === 'party-room') room.left();
     if (s?.active) s.leave();
     if (!ctl) return;
     // Only what an online match changed is put back (the AI rival, the local role).

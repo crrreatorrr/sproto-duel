@@ -237,8 +237,8 @@ async function install() {
     'online-search': () => m.showSearching({ elapsedS: 42, online: 12, queued: 3, note: 'Still looking. Quiet right now.', rttMs: 48 }, { cancel: noop }),
     'match-found': () => m.showMatchFound({ names: ['Archmage of the North', 'Wizard 4821'], accepted: [true, false], seat: 0, leftS: 7, totalS: 10, rttMs: 48 }, { accept: noop, decline: noop }),
     'party-wait': () => m.showPartyWait('Getting you into the duel with your party…', { alone: noop }),
-    'party-room': () => m.showPartyRoom({ friend: 'Archmage of the North', here: false, ready: false }, { ready: noop, leave: noop }),
-    'party-room-ready': () => m.showPartyRoom({ friend: 'Archmage of the North', here: true, ready: true }, { ready: noop, leave: noop }),
+    'party-room': () => m.showPartyRoom({ friend: 'Archmage of the North', here: false, gone: true, ready: false }, { ready: noop, leave: noop }),
+    'party-room-ready': () => m.showPartyRoom({ friend: 'Archmage of the North', here: true, gone: false, ready: true }, { ready: noop, leave: noop }),
     'tap-to-resume': () => m.showClickToResume(),
     toast: () => { m.showMain(); m.toast('Controller not supported', 'This browser does not know its buttons. Try an Xbox, PlayStation or Switch Pro controller'); m.toastEl.classList.remove('show'); m.toastEl.style.opacity = 1; },
   };
