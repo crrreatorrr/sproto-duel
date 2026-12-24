@@ -225,6 +225,31 @@ arena. Main menu → **Local Versus** → Player 2 presses A on a controller →
   local humans (`LocalHumanSource`, ex-PlayerController) with a device binding, the AI, a remote
   player or a scripted replay. `MatchRules` (`src/core/rules.ts`) says what a mode allows.
 
+## Hub account
+
+Without a hub session the game plays as it always has, and progress stays in this browser. With one,
+the account has its own progress, saved here and in the hub's cloud. What follows needs hub SDK
+0.17.0: with an older one there is no Sign in button, no question, no notice and no item.
+
+- **Sign in** on the main menu (**Create account** for a guest of the plaza) goes to the hub and comes
+  back to the same address. With a gauntlet run in progress on this device it asks first.
+- **This browser's progress** goes into an account only when the player says yes to the question on
+  the main menu, once per account. `importProgress` (`src/campaign/progress.ts`) adds spells, beaten
+  characters, the higher number of clears and Practice. It never uses the store's `merge`: that takes
+  the higher count of "Forget learned spells", so a browser that forgot once more would wipe the
+  account's spells. The place in an unfinished gauntlet, the story, staff, skin and settings stay on
+  the device, and Tickets, Relics and items are never added.
+- **When the session ends** (6 hours, a game opened elsewhere, a sign-out) a notice in the corner says
+  so between fights. Progress stays the account's: after a sign-out it waits on this device until the
+  player signs in again. Boss wins and the item below wait for that too; an exchange does not.
+- **The item for a full clear** (`sproto.gauntlet_complete`) comes for a clear that was saved, so not
+  for God mode, a skipped fight, Local Versus or Online Duel. "You earned" shows only when the hub's
+  answer or the player's inventory has the item. It is worn in other games, not here.
+
+`src/hub/AccountDesk.ts` shows all of it, `src/hub/robe.ts` asks for the item, and `src/hub/sdkNext.ts`
+is the only place that knows which SDK is there. The tests on the SDK's mock hub
+(`src/hub/oneLogin.test.ts`) are skipped until 0.17.0 is vendored.
+
 ## Online Duel
 
 On the main menu in every build. Anyone can play, including a guest and a visit that did not come
@@ -593,7 +618,7 @@ in the URL. Turning it off mid-fight takes back the boss spells you haven't earn
 HUD. It is never saved: a reload turns it off. Standing in lava or the fire ring doesn't flash you
 white (zero-damage hazard ticks skip the hit flash). The menus' background duel ignores it (stock
 stats until a match starts). A god-mode win reports nothing to the hub: no `sproto.boss_defeated`
-(so no Tickets) and no leaderboard score. Neither does a fair win later in a run that got there
+(so no Tickets), no leaderboard score, and no gauntlet clear (so no item). Neither does a fair win later in a run that got there
 through god-mode wins (the same rule that keeps it out of the save, `Campaign.continuesSave`). Tuning: `CONFIG.debug`.
 
 ## Balancing
