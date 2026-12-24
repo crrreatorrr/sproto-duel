@@ -241,11 +241,12 @@ the account has its own progress, saved here and in the hub's cloud. What follow
   account's spells. The place in an unfinished gauntlet, the story, staff, skin and settings stay on
   the device, and Tickets, Relics and items are never added.
 - **When the session ends** (6 hours, a game opened elsewhere, a sign-out) a notice in the corner says
-  so between fights. Progress stays the account's: after a sign-out it waits on this device until the
-  player signs in again. Boss wins and the item below wait for that too; an exchange does not.
+  so between fights. It says "saved" only when the cloud has the last win. Progress stays the account's:
+  after a sign-out it waits on this device until the player signs in again. Boss wins and the item below wait for that too; an exchange does not.
 - **The item for a full clear** (`sproto.gauntlet_complete`) comes for a clear that was saved, so not
   for God mode, a skipped fight, Local Versus or Online Duel. "You earned" shows only when the hub's
-  answer or the player's inventory has the item. It is worn in other games, not here.
+  answer or the player's inventory has the item. With no answer the report waits, and the next visit
+  says it, once (`sproto-duel-robe@<player>` in this browser). It is worn in other games, not here.
 
 `src/hub/AccountDesk.ts` shows all of it, `src/hub/robe.ts` asks for the item, and `src/hub/sdkNext.ts`
 is the only place that knows which SDK is there. The tests on the SDK's mock hub

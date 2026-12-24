@@ -4,6 +4,7 @@
  * that comes with SDK 0.17.0. The vendored 0.16.1 has no such mock, so these are skipped until 0.17.0 is
  * vendored. AccountDesk.test.ts, link.test.ts and campaign/progress.test.ts cover the parts on doubles.
  */
+import * as hubSdk from '@metaverse/hub-sdk';
 import { HubSdkError, createHubSdk, hubVisitStarting, type HubSdk, type KeyValue } from '@metaverse/hub-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campaign } from '../campaign/Campaign';
@@ -17,6 +18,8 @@ import { beginMockVisit, createMockHub, type MockHub, type MockPage } from './te
 
 const HOUR = 3_600_000;
 const EARNED = 'You earned Warlock Robe';
+/** The SDK's own words. One without `loaded` says `device` there. */
+const ENDED = (hubSdk as { SESSION_ENDED_TEXT?: Record<'saved' | 'device', string> & { loaded?: string } }).SESSION_ENDED_TEXT!;
 
 const disk = (): KeyValue & { values: Map<string, string> } => {
   const values = new Map<string, string>();
@@ -321,7 +324,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       const focused = document.activeElement;
       app.busy = false;
       await settle();
-      expect(notice()!.textContent).toMatch(savesContinue ? /Your progress is saved/ : /kept on this device until you sign in/);
+      expect(notice()!.textContent).toContain(savesContinue ? ENDED.saved : ENDED.device);
       expect(document.activeElement).toBe(focused);
       // A fight that starts puts it away; closing it is for good.
       app.busy = true;
@@ -353,6 +356,28 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       expect(app.toasts.filter((t) => t.includes(EARNED))).toHaveLength(1);
     });
 
+    it.each(endings.filter(([, savesContinue]) => savesContinue))('%s, and the last win does not get out: it is on this device, and "saved" only once it is through', async (_name, _saves, end) => {
+      const page = await visit();
+      app.busy = true;
+      await end(page);
+      cut = ['save.put'];
+      win(1);
+      // Its report finds out that the session is over.
+      await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'sahil', godMode: false, elapsed: 60 });
+      app.busy = false;
+      const said = new Set<string | undefined>();
+      for (let i = 0; i < 40; i++) {
+        await settle(120);
+        said.add(notice()?.querySelector('p')?.textContent ?? undefined);
+      }
+      expect(cloud()?.defeated ?? []).toEqual([]);
+      expect([...said].filter(Boolean)).toEqual([ENDED.device]);
+      cut = [];
+      await settle(60_000);
+      expect(cloud()!.defeated).toEqual(['sahil']);
+      expect(notice()!.textContent).toContain(ENDED.saved);
+    });
+
     it('an exchange is refused, says why and is not sent later; the button leads to the sign-in', async () => {
       const page = await visit();
       await hub.plaza().rpc('account.sign_out');
@@ -372,7 +397,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       await load(page.reload());
       expect(link.connected).toBe(false);
       expect(campaign.owner().kind).toBe('device');
-      expect(notice()!.textContent).toMatch(/kept on this device until you sign in/);
+      expect(notice()!.textContent).toContain(ENDED.loaded ?? ENDED.device);
     });
   });
 

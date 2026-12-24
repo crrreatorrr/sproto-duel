@@ -212,15 +212,15 @@ describe('gauntlet run in two tabs', () => {
     await a.flush();
     await b.attach(hub, 'alice');
     b.resume();
-    // The question is up in one tab. The other one wins, and so does a page without an account.
+    // The question is up in one tab, and the other one wins.
     const offer = (await a.importOffer())!;
     expect(offer.summary).toEqual(['2 spells', '3 characters']); // the double fight is two characters
     win(b, 1);
-    win(device, 1);
     expect(await offer.accept()).toBe('imported');
     win(b, 1);
     await b.flush();
-    // The account: its own run, and what the question named. The fourth win came after it and stays here.
+    // A page without an account plays on. The account keeps its own run and what the yes added: this win came after it and stays here.
+    win(device, 1);
     const later = tab(d);
     await later.attach(hub, 'alice');
     expect(later.saved.next).toBe(3);

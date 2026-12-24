@@ -16,8 +16,13 @@ type Game = typeof HUB_GAME_ID;
 export type HubSessionState =
   | { status: 'none' }
   | { status: 'live' }
-  /** `savesContinue`: the cloud save still works, only earning stopped. False after a sign-out. */
-  | { status: 'ended'; savesContinue: boolean };
+  /**
+   * `savesContinue`: the cloud save still works, only earning stopped. False after a sign-out.
+   * `atLoad`: it was over before this page loaded, so the page plays this browser's own progress.
+   */
+  | { status: 'ended'; savesContinue: boolean; atLoad?: boolean };
+
+export type SessionEnd = Pick<HubSessionState & { status: 'ended' }, 'savesContinue' | 'atLoad'>;
 
 export interface ItemDef {
   id: string;
@@ -65,7 +70,7 @@ type Init = Awaited<ReturnType<HubSdk['init']>>;
 
 interface SdkModule {
   beginHubVisit?(gameId: Game, env: { hubUrl: string }): unknown;
-  SESSION_ENDED_TEXT?: Readonly<Record<'saved' | 'device', string>>;
+  SESSION_ENDED_TEXT?: Readonly<Partial<Record<'saved' | 'device' | 'loaded', string>>>;
   IMPORT_TEXT?: { question(offer: ImportOffer): string; accept: string; decline: string };
   reportGoal?(api: HubSdk, init: Init, goal: 'sproto.gauntlet_complete'): Promise<string[]>;
   announceEarned?(api: HubSdk, init: Init, show: (item: EarnedItem) => void, granted: readonly string[]): Promise<void>;
@@ -84,15 +89,28 @@ export function canSignInHere(api: HubSdk): boolean {
   return typeof (sdk as unknown as SdkModule).beginHubVisit === 'function' && typeof nextSdk(api).signIn === 'function';
 }
 
-/** The words every game shows when a session ends ('' with an SDK that has none). */
-export function sessionEndedText(savesContinue: boolean): string {
-  return (sdk as unknown as SdkModule).SESSION_ENDED_TEXT?.[savesContinue ? 'saved' : 'device'] ?? '';
+/**
+ * The words every game shows when a session ends ('' with an SDK that has none). `saved`: the last win
+ * has reached the cloud. That saves go on does not say so: the connection can be down.
+ */
+export function sessionEndedText(ended: SessionEnd, saved: boolean): string {
+  const text = (sdk as unknown as SdkModule).SESSION_ENDED_TEXT;
+  return text?.[ended.savesContinue && saved ? 'saved' : ended.atLoad ? 'loaded' : 'device'] ?? text?.device ?? '';
 }
 
 /** The words every game shows for the import question. Plain text: it has the account's name in it. */
 export function importText(offer: ImportOffer): { question: string; accept: string; decline: string } {
   const text = (sdk as unknown as SdkModule).IMPORT_TEXT;
   return { question: text?.question(offer) ?? '', accept: text?.accept ?? 'Add it', decline: text?.decline ?? 'Not mine' };
+}
+
+/**
+ * The items that `init` itself brought: a report that waited in the browser goes out while `init` runs,
+ * so what it won is in `init.items` like an old item, and is news. The only reader of that field.
+ */
+export function newItems(init: Init): string[] {
+  const ids = (init as { newItems?: unknown }).newItems;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
 }
 
 /** Whether this SDK can tell the hub about a reached goal. */
@@ -106,7 +124,12 @@ export async function reportGauntlet(api: HubSdk, init: Init): Promise<string[]>
   return (await (sdk as unknown as SdkModule).reportGoal?.(api, init, 'sproto.gauntlet_complete')) ?? [];
 }
 
-/** Reads the inventory for `granted` and calls `show` for each one that is new to the player. */
+/**
+ * Reads the inventory for `granted` and calls `show` for each one that is new to the player: not owned
+ * when the page began (`init.items`), or brought by `init` itself.
+ */
 export async function announceEarned(api: HubSdk, init: Init, show: (item: EarnedItem) => void, granted: readonly string[]): Promise<void> {
-  await (sdk as unknown as SdkModule).announceEarned?.(api, init, show, granted);
+  const fresh = newItems(init);
+  const before = fresh.length ? { ...init, items: init.items?.filter((id) => !fresh.includes(id)) } : init;
+  await (sdk as unknown as SdkModule).announceEarned?.(api, before, show, granted);
 }

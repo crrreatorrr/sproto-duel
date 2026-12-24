@@ -31,7 +31,8 @@ vi.mock('./sdkNext', async (original) => ({
     const before = init.items?.filter((id) => !init.newItems?.includes(id));
     for (const id of granted) if (sdk.owned.includes(id) && !before?.includes(id)) show({ def: { id, name: 'Robe' }, text: 'You earned Robe.' });
   },
-  sessionEndedText: (saved: boolean) => (saved ? 'Ended, saved.' : 'Ended, kept here.'),
+  sessionEndedText: (ended: { savesContinue: boolean; atLoad?: boolean }, saved: boolean) =>
+    (ended.savesContinue && saved ? 'Ended, saved.' : ended.atLoad ? 'Signed out before.' : 'Ended, kept here.'),
   importText: (offer: ImportOffer) => ({ question: `Add to ${offer.accountName}?`, accept: 'Add it', decline: 'Not mine' }),
 }));
 
@@ -148,6 +149,40 @@ describe('the item for clearing the Boss Gauntlet', () => {
     expect(unknown.toasts).toEqual([]);
   });
 
+  it('that arrives after the page has closed is news on the next one, once', async () => {
+    const first = await setup();
+    await first.clear();
+    expect(first.toasts).toEqual([NOT_CONFIRMED.join('|')]);
+    // The SDK sent the report while the next `init` ran, so its answer lists the item like an old one.
+    sdk.owned = [GAUNTLET_ITEM];
+    const next = await setup({ items: ['staff_starter', GAUNTLET_ITEM] });
+    await next.clear();
+    expect(next.toasts).toEqual(['New item|You earned Robe.']);
+    expect(sdk.reports).toBe(1);
+    const later = await setup({ items: ['staff_starter', GAUNTLET_ITEM] });
+    await later.clear();
+    expect(later.toasts).toEqual([]);
+  });
+
+  it('that `init` itself brought is new, and not told again when the page before has said it', async () => {
+    sdk.owned = [GAUNTLET_ITEM];
+    const brought = { items: ['staff_starter', GAUNTLET_ITEM], newItems: [GAUNTLET_ITEM] };
+    const t = await setup(brought);
+    await t.clear();
+    expect(t.toasts).toEqual(['New item|You earned Robe.']);
+    // The answer was lost, the inventory had it, and the report went out once more.
+    const again = await setup(brought);
+    await again.clear();
+    expect(again.toasts).toEqual([]);
+    expect(sdk.reports).toBe(0);
+  });
+
+  it('any other item that `init` itself brought is told too, once', async () => {
+    sdk.owned = ['pet_a', 'pet_b'];
+    const t = await setup({ items: ['staff_starter', 'pet_a', 'pet_b'], newItems: ['pet_b'] });
+    expect(t.toasts).toEqual(['New item|You earned Robe.']);
+  });
+
   it('granted, but the catalog did not load: says so without a name', async () => {
     sdk.granted = [GAUNTLET_ITEM];
     const t = await setup({ items: [] });
@@ -214,6 +249,91 @@ describe('the end of the session', () => {
     await t.run();
     expect(box()!.textContent).toContain('Ended, kept here.');
     expect(t.campaign.owner()).toEqual({ kind: 'account', playerId: 'p1' });
+  });
+});
+
+describe('what the notice says about the last wins', () => {
+  const said = () => document.querySelector('.hub-notice p')?.textContent ?? null;
+  const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+
+  it('"saved" only once the cloud has them: offline they are on this device, until they are through', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await setup();
+    t.cloud(offline);
+    // The store sends a win only after a while, and is "synced" until then.
+    t.campaign.markPracticeDone();
+    expect(t.campaign.sync()).toBe('synced');
+    t.end({ status: 'ended', savesContinue: true });
+    t.desk.frame();
+    expect(said()).toBeNull();
+    await t.run();
+    expect(said()).toBe('Ended, kept here.');
+    t.cloud(async () => {});
+    await t.campaign.flush();
+    await t.run();
+    expect(said()).toBe('Ended, saved.');
+    // The next fight's win is asked about anew.
+    t.app.busy = true;
+    await t.run();
+    t.cloud(offline);
+    t.campaign.startNew();
+    t.app.busy = false;
+    t.desk.frame();
+    expect(said()).toBeNull();
+    await t.run();
+    expect(said()).toBe('Ended, kept here.');
+  });
+
+  it('nothing is said while the save is on its way, and a notice that is up does not flicker', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await setup();
+    let answer: (ok: boolean) => void = () => {};
+    const slow = () => new Promise<void>((ok, no) => { answer = (yes) => (yes ? ok() : no(new TypeError('Failed to fetch'))); });
+    t.cloud(slow);
+    t.campaign.markPracticeDone();
+    void t.campaign.flush();
+    t.end({ status: 'ended', savesContinue: true });
+    await t.run();
+    expect(said()).toBeNull();
+    answer(false);
+    await t.run();
+    expect(said()).toBe('Ended, kept here.');
+    // Tried again: until that is through, the wins are still only here.
+    void t.campaign.flush();
+    await t.run();
+    expect(said()).toBe('Ended, kept here.');
+    t.cloud(async () => {});
+    answer(true);
+    await t.run();
+    expect(said()).toBe('Ended, saved.');
+    t.cloud(slow);
+    void t.campaign.flush();
+    await t.run();
+    expect(said()).toBe('Ended, saved.');
+  });
+
+  it('each sentence can be closed for good, also when the connection comes and goes', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await setup();
+    t.end({ status: 'ended', savesContinue: true });
+    const closed: (string | null)[] = [];
+    for (const online of [true, false, true, false]) {
+      t.cloud(online ? async () => {} : offline);
+      await t.campaign.flush();
+      await t.run();
+      closed.push(said());
+      document.querySelectorAll<HTMLElement>('.hub-notice button')[1]?.click();
+      await t.run();
+      expect(said()).toBeNull();
+    }
+    expect(closed).toEqual(['Ended, saved.', 'Ended, kept here.', null, null]);
+  });
+
+  it('a page that loaded after the sign-out has its own sentence', async () => {
+    const t = await setup({ signedIn: false });
+    t.end({ status: 'ended', savesContinue: false, atLoad: true });
+    await t.run();
+    expect(said()).toBe('Signed out before.');
   });
 });
 

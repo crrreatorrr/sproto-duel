@@ -569,6 +569,8 @@ describe('a hub session that has ended (SDK 0.17.0)', () => {
     state = { status: 'ended', reason: 'expired', savesContinue: true };
     expect(link.ended).toEqual({ savesContinue: true });
     expect(link).toMatchObject({ connected: true, playerId: 'player-1' });
+    state = { status: 'ended', reason: 'signed_out', savesContinue: false, atLoad: true };
+    expect(link.ended).toEqual({ savesContinue: false, atLoad: true });
     // An answer that came too late for this page is not the session being played.
     link.late = Promise.resolve(true);
     expect(link.ended).toBeNull();

@@ -4,7 +4,7 @@ import { openGuestRealtime } from './guestSession';
 import { planDuelWin, type DuelWin } from './report';
 import { nakamaUrl } from './nakamaUrl';
 import { pageServerKey } from './serverKey';
-import { announceEarned, beginVisit, canSignInHere, nextSdk, type EarnedItem } from './sdkNext';
+import { announceEarned, beginVisit, canSignInHere, nextSdk, type EarnedItem, type SessionEnd } from './sdkNext';
 
 export interface HubStatus {
   connected: boolean;
@@ -84,13 +84,14 @@ export class HubLink {
   /**
    * How this page's hub session ended, or null: it is live, there was none, or the SDK cannot say
    * (0.16.1). The visit stays the account's: `connected`, `playerId` and its progress do not change.
-   * Only earning stops, and after a sign-out (`savesContinue` false) the cloud save too.
+   * Only earning stops, and after a sign-out (`savesContinue` false) the cloud save too. `atLoad`: it
+   * was over before this page loaded, so this visit is standalone.
    */
-  get ended(): { savesContinue: boolean } | null {
+  get ended(): SessionEnd | null {
     // A sign-in that came too late for this page: the session is not the one being played.
     if (this.late) return null;
     const state = nextSdk(this.api).sessionState?.();
-    return state?.status === 'ended' ? { savesContinue: state.savesContinue } : null;
+    return state?.status === 'ended' ? { savesContinue: state.savesContinue, atLoad: state.atLoad } : null;
   }
 
   /**

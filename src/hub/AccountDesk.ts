@@ -2,8 +2,8 @@ import type { Campaign } from '../campaign/Campaign';
 import type { Menus } from '../ui/Menus';
 import { showSessionEnded } from '../ui/HubNotice';
 import type { HubLink } from './link';
-import { GauntletItem } from './robe';
-import { importText, sessionEndedText, type ImportOffer, type ImportResult } from './sdkNext';
+import { GAUNTLET_ITEM, GauntletItem } from './robe';
+import { announceEarned, importText, newItems, sessionEndedText, type ImportOffer, type ImportResult } from './sdkNext';
 
 /** What the desk needs of the App. */
 export interface DeskApp {
@@ -36,15 +36,17 @@ export class AccountDesk {
   private readonly news: (readonly [string, string])[] = [];
   private question: 'open' | 'looking' | 'done' = 'open';
   private notice: HTMLElement | null = null;
-  /** What the notice on screen says, and what it said when the player closed it. */
+  /** What the notice on screen says, and all it said when the player closed it. */
   private shown = '';
-  private closed = '';
+  private readonly closed = new Set<string>();
+  /** The last win has been sent to the cloud, or its save was under way or had failed already. */
+  private sent = false;
 
   /** `attached`: the account's save has been read (or could not be). */
   constructor(
     private readonly app: DeskApp,
     private readonly hub: HubLink,
-    private readonly campaign: Pick<Campaign, 'owner' | 'saved' | 'sync' | 'subscribe' | 'importOffer'>,
+    private readonly campaign: Pick<Campaign, 'owner' | 'saved' | 'sync' | 'flush' | 'subscribe' | 'importOffer'>,
     attached: Promise<unknown>,
   ) {
     const say = (title: string, sub: string) => void this.news.push([title, sub]);
@@ -58,6 +60,14 @@ export class AccountDesk {
       return this.item.check();
     };
     void attached.then(look, look);
+    void attached.then(() => this.waited(say), () => this.waited(say));
+  }
+
+  /** What a report from an earlier visit won while this page's `init` ran. The gauntlet's own item has its own news. */
+  private async waited(say: (title: string, sub: string) => void): Promise<void> {
+    const { init, sdk } = this.hub;
+    const items = init ? newItems(init).filter((id) => id !== GAUNTLET_ITEM) : [];
+    if (init && items.length) await announceEarned(sdk, init, (item) => say('New item', item.text), items);
   }
 
   /** Once per rendered frame. */
@@ -73,20 +83,39 @@ export class AccountDesk {
     this.askImport();
   }
 
-  /** Never takes the focus, and steps aside for a fight. Closed once, it stays closed until it has something else to say. */
+  /**
+   * Never takes the focus, and steps aside for a fight. A sentence that the player closed does not come
+   * back. "Saved" is said only when the cloud has the last win: until that is known, what is on screen stays.
+   */
   private sessionNotice(free: boolean): void {
     const ended = this.hub.ended;
-    const text = ended && free ? sessionEndedText(ended.savesContinue) : '';
-    const want = text === this.closed ? '' : text;
+    let text = '';
+    if (!ended || !free) this.sent = false;
+    else {
+      const saved = ended.savesContinue && this.inCloud();
+      text = saved === null ? this.shown : sessionEndedText(ended, saved);
+    }
+    const want = this.closed.has(text) ? '' : text;
     if (want === this.shown) return;
     this.notice?.remove();
     this.shown = want;
     this.notice = want
       ? showSessionEnded(want, {
         signIn: () => this.app.signIn(),
-        closed: () => { this.closed = want; },
+        closed: () => void this.closed.add(want),
       })
       : null;
+  }
+
+  /**
+   * Null while a save is under way. The store sends a win only a moment after it was won and says "synced"
+   * until then, so it is sent now, once after each fight.
+   */
+  private inCloud(): boolean | null {
+    if (!this.sent && this.campaign.sync() === 'synced') void this.campaign.flush();
+    this.sent = true;
+    const sync = this.campaign.sync();
+    return sync === 'syncing' ? null : sync === 'synced';
   }
 
   /** Once per page. Looked up on the main menu itself, so that the question is about the progress of now. */

@@ -1,4 +1,4 @@
-import { announceEarned, canReportGoals, nextSdk, reportGauntlet, type EarnedItem } from './sdkNext';
+import { announceEarned, canReportGoals, newItems, nextSdk, reportGauntlet, type EarnedItem } from './sdkNext';
 import type { HubLink } from './link';
 import type { Campaign } from '../campaign/Campaign';
 
@@ -9,6 +9,8 @@ export const GAUNTLET_ITEM = 'duel_warlock_robe';
 const ASK_AGAIN_MS = 60_000;
 
 export const NOT_CONFIRMED = ['Item not confirmed yet', 'Your clear is saved. We will ask the hub again.'] as const;
+/** Per account on this browser: `asked` for the item without an answer yet, or the player was `told`. */
+const NEWS_KEY = 'sproto-duel-robe';
 /** The hub gave the item, but its catalog did not load. */
 const NO_NAME = 'You earned a new item. You find it in the plaza.';
 
@@ -22,6 +24,10 @@ const NO_NAME = 'You earned a new item. You find it in the plaza.';
  * only when the hub's answer or the hub's inventory has the item. An empty answer proves nothing (it may
  * be lost, or the SDK's outbox got there first), so the inventory decides then. The name and the places
  * where the item works come from the hub's catalog.
+ *
+ * A report without an answer waits in the SDK's outbox and goes out while the next page's `init` runs. Its
+ * item is in `init.items` then, like an old one. This browser remembers that it was asked for, so the
+ * player still hears of it, once.
  */
 export class GauntletItem {
   private state: 'none' | 'asking' | 'waiting' | 'done' = 'none';
@@ -49,27 +55,32 @@ export class GauntletItem {
     if (this.state === 'done' || this.state === 'asking') return;
     if (this.state === 'waiting' && !won && this.now() - this.askedAt < ASK_AGAIN_MS) return;
     // Every account has items from the start. An empty list means that the hub could not read them.
-    const before = init.items ?? [];
-    if (before.includes(GAUNTLET_ITEM)) {
+    const items = init.items ?? [];
+    const has = items.includes(GAUNTLET_ITEM);
+    const news = readNews(init.playerId);
+    if (has && news !== 'asked' && (news === 'told' || !newItems(init).includes(GAUNTLET_ITEM))) {
       this.state = 'done';
       return;
     }
     this.state = 'asking';
     this.askedAt = this.now();
+    if (!has && items.length) writeNews(init.playerId, 'asked');
     const api = this.link.sdk;
-    const granted = (await reportGauntlet(api, init)).includes(GAUNTLET_ITEM);
+    const granted = has || (await reportGauntlet(api, init)).includes(GAUNTLET_ITEM);
+    const before = { ...init, items: items.filter((id) => id !== GAUNTLET_ITEM) };
     let earned: EarnedItem | null = null;
     // Shows it only when the inventory has it and `before` did not.
-    if (granted || before.length) await announceEarned(api, init, (item) => { earned = item; }, [GAUNTLET_ITEM]);
+    if (granted || items.length) await announceEarned(api, before, (item) => { earned = item; }, [GAUNTLET_ITEM]);
     const text = (earned as EarnedItem | null)?.text ?? (granted ? NO_NAME : '');
     if (text) {
       this.state = 'done';
+      writeNews(init.playerId, 'told');
       this.say('New item', text);
       return;
     }
-    const has = await this.inInventory();
-    this.state = has === false ? 'waiting' : 'done';
-    if (has === false && this.won) {
+    const there = await this.inInventory();
+    this.state = there === false ? 'waiting' : 'done';
+    if (there === false && this.won) {
       this.won = false;
       this.say(...NOT_CONFIRMED);
     }
@@ -83,5 +94,22 @@ export class GauntletItem {
     } catch (err) {
       return (err as { code?: unknown })?.code === 'unsupported' ? null : false;
     }
+  }
+}
+
+function readNews(playerId: string): string | null {
+  try {
+    return localStorage.getItem(`${NEWS_KEY}@${playerId}`);
+  } catch {
+    return null;
+  }
+}
+
+/** A browser that stores nothing keeps the item quiet when it arrives on a later page. It is in the plaza all the same. */
+function writeNews(playerId: string, news: 'asked' | 'told'): void {
+  try {
+    localStorage.setItem(`${NEWS_KEY}@${playerId}`, news);
+  } catch {
+    // Full or blocked.
   }
 }
