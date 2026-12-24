@@ -15,6 +15,8 @@ export interface DeskApp {
   onGauntletClear: (() => void) | null;
 }
 
+const NOT_KEPT = 'Your hub session has ended, and this browser does not keep progress: what you win now is gone when you leave the page. Sign in to keep what you win.';
+
 /**
  * What one login for every game shows in Duel's menus (SDK 0.17.0): the question about this browser's
  * progress, the notice that the hub session has ended, and items the hub confirmed. All of it waits
@@ -42,7 +44,7 @@ export class AccountDesk {
   constructor(
     private readonly app: DeskApp,
     private readonly hub: HubLink,
-    private readonly campaign: Pick<Campaign, 'owner' | 'saved' | 'sync' | 'flush' | 'subscribe' | 'importOffer'>,
+    private readonly campaign: Pick<Campaign, 'owner' | 'saved' | 'stored' | 'sync' | 'flush' | 'subscribe' | 'importOffer'>,
     attached: Promise<unknown>,
   ) {
     const say = (title: string, sub: string) => void this.news.push([title, sub]);
@@ -92,7 +94,9 @@ export class AccountDesk {
       this.ended = ended ? '' : null;
     } else if (!app.feedbackOpen) {
       const saved = ended.savesContinue && this.inCloud();
-      this.ended = saved === null ? (this.ended ?? '') : sessionEndedText(ended, saved);
+      // The SDK's other sentences say that this device keeps the progress.
+      if (saved === null) this.ended ??= '';
+      else this.ended = saved || this.campaign.stored ? sessionEndedText(ended, saved) : NOT_KEPT;
     }
     const onScreen = app.menus.sessionEnded(this.ended);
     const want = !this.ended || onScreen || app.feedbackOpen || this.closed.has(this.ended) ? '' : this.ended;

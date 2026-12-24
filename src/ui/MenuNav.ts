@@ -63,6 +63,9 @@ export function menuKey(code: string, focus: MenuFocus): MenuKey | null {
   return null;
 }
 
+/** Stands above the menus (HubNotice.ts). Its buttons are reached and pressed like the open screen's. */
+const NOTICE = 'body > .hub-notice';
+
 /** What B / Esc press: Back on sub-screens, Resume on the pause screen, or anything marked `data-back`. */
 export const MENU_BACK = '[data-back], [data-act="back"], [data-act="resume"]';
 const BACK = MENU_BACK;
@@ -105,7 +108,11 @@ export class MenuNav {
   /** The control that currently has focus inside the open screen, if any. */
   get focused(): HTMLElement | null {
     const el = document.activeElement as HTMLElement | null;
-    return el && this.screen?.contains(el) ? el : null;
+    return el && this.screen && this.reaches(this.screen, el) ? el : null;
+  }
+
+  private reaches(screen: Element, el: Element): boolean {
+    return screen.contains(el) || !!el.closest(NOTICE);
   }
 
   /** Call once per rendered frame with the real frame time. */
@@ -136,7 +143,7 @@ export class MenuNav {
     const screen = this.root.querySelector('.menu-screen');
     if (!screen || this.items(screen).length === 0) return;
     const active = document.activeElement as HTMLElement | null;
-    const cur = active && screen.contains(active) ? active : null;
+    const cur = active && this.reaches(screen, active) ? active : null;
     const kind: MenuFocus = !cur
       ? 'none'
       : cur instanceof HTMLInputElement && cur.type === 'range'
@@ -294,7 +301,8 @@ export class MenuNav {
       this.onMove();
       return;
     }
-    let next = this.nearest(cur, items, dir);
+    const notice = [...document.querySelectorAll<HTMLElement>(`${NOTICE} button`)].filter((el) => el.getClientRects().length > 0);
+    let next = this.nearest(cur, [...items, ...notice], dir);
     if (!next && (dir === 'up' || dir === 'down') && items.length > 1) {
       next = dir === 'down' ? items[0] : items[items.length - 1];
     }

@@ -318,12 +318,17 @@ export class Campaign {
     this.switchedOwner(carried);
   }
 
+  /** This browser keeps progress. False when it stores nothing (blocked or full). */
+  get stored(): boolean {
+    return this.store.persistent();
+  }
+
   /**
    * There is progress that only this page has: the browser stores nothing (blocked or full), and no
    * cloud save has it. Leaving the page loses it.
    */
   get onlyOnThisPage(): boolean {
-    return !this.store.persistent() && this.sync() !== 'synced'
+    return !this.stored && this.sync() !== 'synced'
       && JSON.stringify(this.store.get()) !== JSON.stringify(campaignProgressModel.empty());
   }
 

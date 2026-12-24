@@ -77,9 +77,9 @@ async function boot() {
   // Boot stopped waiting for the sign-in: say that this visit is not linked, and how to link it.
   if (hub.late) {
     const actions = { reload: () => location.reload(), toHub: () => hub.exitHub() };
-    showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions);
+    showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions, campaign.stored);
     void hub.late.then((signedIn) => {
-      if (signedIn) showHubNotice('answered', actions);
+      if (signedIn) showHubNotice('answered', actions, campaign.stored);
     });
   }
   // Files that failed to load at boot are placeholders: fetch them again once the menu is up, at

@@ -51,16 +51,18 @@ interface Setup {
   /** `init().newItems`: what a report that waited won while `init` ran. */
   newItems?: string[];
   signedIn?: boolean;
+  /** False: the browser stores nothing. */
+  stored?: boolean;
 }
 
-async function setup({ items = ['staff_starter'], newItems, signedIn = true }: Setup = {}, screen = 'main') {
+async function setup({ items = ['staff_starter'], newItems, signedIn = true, stored = true }: Setup = {}, screen = 'main') {
   let state: HubSessionState = signedIn ? { status: 'live' } : { status: 'none' };
   let inventory: () => Promise<unknown> = async () => ({ defs: new Map(), items: sdk.owned.map((id) => ({ id })) });
   /** Runs before each answer of the cloud save: it can fail, or take its time. */
   let cloud: () => Promise<void> = async () => {};
   const api = { sessionState: () => state, getInventory: () => inventory() } as unknown as HubSdk;
   const link = new HubLink(api);
-  const campaign = new Campaign({ storage: disk(), pushDelayMs: 0 });
+  const campaign = new Campaign({ storage: stored ? disk() : null, pushDelayMs: 0 });
   let attached: Promise<void> = Promise.resolve();
   if (signedIn) {
     link.attach({ playerId: 'p1', ranked: false, relics: [], effects: {}, ticketsCapLeft: 0, serverTime: 0, items, ...(newItems ? { newItems } : {}) } as InitResult);
@@ -353,6 +355,23 @@ describe('what the notice says about the last wins', () => {
     t.app.feedbackOpen = true;
     await t.run();
     expect([t.screenSays.told, said()]).toEqual(['Ended, saved.', null]);
+  });
+
+  it('a browser that stores nothing keeps nothing until the next sign-in, and that is said', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await setup({ stored: false });
+    t.end({ status: 'ended', savesContinue: true });
+    await t.run();
+    expect(said()).toBe('Ended, saved.');
+    t.cloud(offline);
+    t.campaign.markPracticeDone();
+    await t.campaign.flush();
+    await t.run();
+    expect(said()).toMatch(/does not keep progress/);
+    const later = await setup({ stored: false, signedIn: false });
+    later.end({ status: 'ended', savesContinue: false, atLoad: true });
+    await later.run();
+    expect(said()).toMatch(/does not keep progress/);
   });
 
   it('a page that loaded after the sign-out has its own sentence', async () => {

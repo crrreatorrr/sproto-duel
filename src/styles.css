@@ -469,6 +469,30 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
 .title-staff.swap { animation: title-staff-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes title-staff-pop { from { opacity: 0; transform: scale(0.7); } }
 
+/* The notice about the hub session (HubNotice.ts). Over a menu: a bar at the top, and the menus take the
+   room below it, so that it covers no control. */
+.hub-notice {
+  position: fixed; z-index: 60; top: calc(96px + var(--safe-t)); right: calc(12px + var(--safe-r)); max-width: min(320px, calc(100vw - 24px));
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border: 1px solid #5b4b8a; border-radius: 10px;
+  background: rgba(21, 18, 37, 0.94); color: #f2eefc; font: 14px/1.35 system-ui, sans-serif;
+}
+.hub-notice p { flex: 1 0 100%; margin: 0; }
+.hub-notice button { padding: 5px 12px; border: 1px solid #8f6bff; border-radius: 7px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.hub-notice button:is(:focus-visible, .pad-focus) { outline: 2px solid #fff3d5; outline-offset: 2px; }
+body:has(> #ui.menu-open) > .hub-notice {
+  inset: 0 0 auto; max-width: none; align-items: center; justify-content: flex-end; border-width: 0 0 1px; border-radius: 0; background: #151225;
+  padding: calc(6px + var(--safe-t)) calc(14px + var(--safe-r)) 6px calc(14px + var(--safe-l));
+}
+@media (min-width: 480px) { body:has(> #ui.menu-open) > .hub-notice p { flex: 1 1 250px; } }
+body:has(> .hub-notice) > #ui.menu-open .menus { top: var(--notice-h, 0px); --safe-t: 0px; }
+body:has(> .hub-notice) > #ui.menu-open .toast { top: max(92px + var(--safe-t), var(--notice-h, 0px) + 12px); }
+/* In a fight on a touch screen it would cover the spell buttons: it waits for the next menu. */
+@media (pointer: coarse) {
+  body:has(> #ui:not(.menu-open)) > .hub-notice { display: none; }
+}
+/* The on-screen keyboard is up: what is left goes to the field and its button. */
+body:has(> #ui > .menus.typing) > .hub-notice { display: none; }
+
 /* Toast (god mode on/off), shown over menus and the HUD. */
 .toast {
   position: absolute; left: 50%; top: calc(92px + var(--safe-t)); transform: translate(-50%, -8px); z-index: 5; opacity: 0; pointer-events: none;

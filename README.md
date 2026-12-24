@@ -44,7 +44,7 @@ the campaign save's `defeated` list. Older saves fill it in from their progress.
 
 **Items from the other games.** **Loadout > Items** lists what the hub account can wear here, and how to
 get the rest: the Marina Anchor or The Gavel (18+, listed only for an account that said yes to that) in
-place of the staff's model, and The Remote as TV static on your bolts. The Duelist title, chosen in the
+place of the staff's model, and The Remote as TV static on your bolts (one still picture under reduced motion). The Duelist title, chosen in the
 plaza, shows with your name on the health plate. All of them are looks, on in every mode: the staff keeps
 its stats, bolt size and muzzles, and nothing of it reaches the fight's sim, its log, an online message or
 a save. Only this screen draws them. The staff itself shows while a model loads or when it fails, and boss
@@ -246,12 +246,15 @@ the account has its own progress, saved here and in the hub's cloud. What follow
   the browser's Back brings out of its cache is loaded again: it would not know who has signed in since.
 - **This browser's progress** goes into an account only when the player says yes to the question on
   the main menu, once per account. `importProgress` (`src/campaign/progress.ts`) adds spells, beaten
-  characters, the higher number of clears and Practice. It never uses the store's `merge`: that takes
+  characters, the higher number of clears and Practice; a browser that has only the finished Practice asks
+  nothing. The screen says "Adding…" until the result is known. It never uses the store's `merge`: that takes
   the higher count of "Forget learned spells", so a browser that forgot once more would wipe the
   account's spells. The place in an unfinished gauntlet, the story, staff, skin and settings stay on
   the device, and Tickets, Relics and items are never added.
-- **When the session ends** (6 hours, a game opened elsewhere, a sign-out) a notice in the corner says
-  so between fights. It says "saved" only when the cloud has the last win. Progress stays the account's:
+- **When the session ends** (6 hours, a game opened elsewhere, a sign-out) a notice says so between
+  fights, over a menu as a bar at the top with the menu below it. **Items** and **Exchange** say it
+  themselves and offer Sign in. It says "saved" only when the cloud has the last win, and "kept on this
+  device" only when the browser stores something. Progress stays the account's:
   after a sign-out it waits on this device until the player signs in again. Boss wins and the item below wait for that too; an exchange does not.
 - **The item for a full clear** (`sproto.gauntlet_complete`) comes for a clear that was saved, so not
   for God mode, a skipped fight, Local Versus or Online Duel. "You earned" shows only when the hub's
