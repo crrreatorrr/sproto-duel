@@ -4,6 +4,7 @@ import type { ProjectileSkin } from '../campaign/levels';
 import type { Effects } from '../fx/Effects';
 import { glowTexture } from '../fx/textures';
 import type { Wizard } from '../wizard/Wizard';
+import { boltLookColor, staticGlowTexture, staticLight, staticNoise, type BoltLook } from './boltLook';
 import { ProjectileSkins, type SkinSlot, type SkinTarget } from './ProjectileSkins';
 
 export type ProjectileKind = 'bolt' | 'blast';
@@ -135,6 +136,8 @@ export class Projectile implements SkinTarget {
    */
   boltScale = 1;
   rayStretch = 1;
+  /** An item's look on the caster's bolts (Wizard.boltLook), taken at launch: colour only. */
+  private look: BoltLook | null = null;
   /** Wizard this projectile already passed through during a dodge (for the EVADE callout). */
   evaded: Wizard | null = null;
   /** Bit per wizard index: set once that wizard's AI has evaluated this projectile. Cleared on spawn. */
@@ -204,11 +207,9 @@ export class Projectile implements SkinTarget {
     const glow = this.slot ? CONFIG.projectileSkins.glowScale[this.kind] * this.skins.glowSize(this.slot.skin) : 1;
     if (this.kind === 'bolt') {
       if (this.boltColor && this.tintCore && this.tintGlow) {
-        const c = tmpBoltColor.setHex(this.boltColor);
-        // A bigger staff bolt keeps more of its colour, so bloom doesn't wash a ray out to white.
-        const big = this.boltScale;
-        this.tintCore.color.copy(c).lerp(tmpBoltWhite, 0.55 / big).multiplyScalar(3.2 / Math.sqrt(big));
-        this.tintGlow.color.copy(c).multiplyScalar(1.8 / big);
+        this.tintBolt(this.tintCore, this.tintGlow, 1);
+        this.tintGlow.map = this.look ? staticGlowTexture() : glowTexture();
+        this.tintGlow.rotation = 0;
         this.core.material = this.tintCore;
         this.glow.material = this.tintGlow;
       } else {
@@ -224,6 +225,15 @@ export class Projectile implements SkinTarget {
     this.core.scale.setScalar(this.radius * (this.kind === 'bolt' ? this.boltScale : 1));
   }
 
+  /** This bolt's own colour on its core and glow, `light` times as bright. */
+  private tintBolt(core: THREE.MeshBasicMaterial, glow: THREE.SpriteMaterial, light: number): void {
+    const c = tmpBoltColor.setHex(this.boltColor);
+    // A bigger staff bolt keeps more of its colour, so bloom doesn't wash a ray out to white.
+    const big = this.boltScale;
+    core.color.copy(c).lerp(tmpBoltWhite, 0.55 / big).multiplyScalar((3.2 / Math.sqrt(big)) * light);
+    glow.color.copy(c).multiplyScalar((1.8 / big) * light);
+  }
+
   /** The caster's staff bolt look (colours, size), at launch. Reflected bolts keep it. */
   applyStaffLook(staff: { boltColor: number; trailColor: number; boltScale: number; rayStretch: number; boltSkin: ProjectileSkin | null } | null | undefined): void {
     this.boltColor = staff?.boltColor ?? 0;
@@ -231,6 +241,11 @@ export class Projectile implements SkinTarget {
     this.boltScale = staff?.boltScale ?? 1;
     this.rayStretch = staff?.rayStretch ?? 1;
     this.staffSkin = staff?.boltSkin ?? null;
+    this.look = this.kind === 'bolt' ? (this.caster?.boltLook ?? null) : null;
+    if (this.look) {
+      this.boltColor = boltLookColor(this.look, this.boltColor || this.caster.team.spell);
+      this.trailColor = boltLookColor(this.look, this.trailColor || this.boltColor);
+    }
   }
 
   private launch(replicaSkin?: ProjectileSkin): void {
@@ -251,6 +266,7 @@ export class Projectile implements SkinTarget {
     this.slot = null;
     this.skin = 'orb';
     this.staffSkin = null;
+    this.look = null;
     this.launched = false;
     this.core.visible = true;
     this.knockback = 0;
@@ -269,6 +285,12 @@ export class Projectile implements SkinTarget {
   /** Render-time placement with interpolation; bolts stretch along their velocity. Objects pose in ProjectileSkins.sync. */
   sync(alpha: number, time: number): void {
     this.group.position.lerpVectors(this.prevPos, this.pos, alpha);
+    if (this.look && this.tintCore && this.tintGlow) {
+      // The next picture of the static: a little lighter or darker, the specks turned.
+      const n = staticNoise(this.netId, time);
+      this.tintBolt(this.tintCore, this.tintGlow, staticLight(n));
+      this.tintGlow.rotation = Math.floor(n * 4) * (Math.PI / 2);
+    }
     if (this.slot) return;
     if (this.kind === 'bolt') {
       const speed = this.vel.length();

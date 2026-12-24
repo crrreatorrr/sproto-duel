@@ -330,6 +330,8 @@ export class WizardVisual {
   mountedStaffId: string | null = null;
   private staffDef: EquippedStaff | null = null;
   private staffProp: PropInstance | null = null;
+  /** An item worn as the staff's look: in the hand instead of the staff's own model (setStaffLook). */
+  private lookProp: PropInstance | null = null;
   /** The staff a staff-holding model carries with none equipped (built once, recoloured per look). */
   private plainStaff: THREE.Group | null = null;
   private staffObject: THREE.Object3D | null = null;
@@ -497,6 +499,17 @@ export class WizardVisual {
     else this.tintStaffMuzzles();
   }
 
+  /**
+   * Draw `prop` in the hand instead of the staff's own model, or the staff again (null). The model
+   * is all it changes: the staff, its colours and the muzzles its spells leave from stay. A look that
+   * holds no staff (a boss skin) shows neither.
+   */
+  setStaffLook(prop: PropInstance | null): void {
+    if (prop === this.lookProp) return;
+    this.lookProp = prop;
+    if (this.staffDef) this.attachStaff();
+  }
+
   private attachStaff(): void {
     this.detachStaff();
     const def = this.staffDef;
@@ -518,8 +531,8 @@ export class WizardVisual {
       if (this.holdsStaff) console.warn('[staff] player model has no socket_staff');
       return;
     }
-    const root = this.staffProp?.root ?? this.proceduralStaff(def.boltColor);
-    if (!this.staffProp) this.staffProp = { root, animations: [] };
+    if (!this.lookProp && !this.staffProp) this.staffProp = { root: this.proceduralStaff(def.boltColor), animations: [] };
+    const { root, animations } = (this.lookProp ?? this.staffProp)!;
     root.position.set(0, 0, 0);
     root.quaternion.identity();
     root.scale.set(1, 1, 1);
@@ -527,7 +540,7 @@ export class WizardVisual {
     this.staffObject = root;
     this.mountedStaffId = def.id;
     this.showPlaceholderStaff(false);
-    const clip = this.staffProp.animations.find((c) => c.name === def.clip);
+    const clip = animations.find((c) => c.name === def.clip);
     if (clip) {
       const mixer = new THREE.AnimationMixer(root);
       const action = mixer.clipAction(clip);
