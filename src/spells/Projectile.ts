@@ -4,7 +4,7 @@ import type { ProjectileSkin } from '../campaign/levels';
 import type { Effects } from '../fx/Effects';
 import { glowTexture } from '../fx/textures';
 import type { Wizard } from '../wizard/Wizard';
-import { boltLookColor, staticGlowTexture, staticLight, staticNoise, type BoltLook } from './boltLook';
+import { boltLookColor, staticGlowTexture, staticLight, staticNoise, stillPicture, type BoltLook } from './boltLook';
 import { ProjectileSkins, type SkinSlot, type SkinTarget } from './ProjectileSkins';
 
 export type ProjectileKind = 'bolt' | 'blast';
@@ -138,6 +138,8 @@ export class Projectile implements SkinTarget {
   rayStretch = 1;
   /** An item's look on the caster's bolts (Wizard.boltLook), taken at launch: colour only. */
   private look: BoltLook | null = null;
+  /** The look keeps one picture: no flicker for a player who wants less motion. */
+  private still = false;
   /** Wizard this projectile already passed through during a dodge (for the EVADE callout). */
   evaded: Wizard | null = null;
   /** Bit per wizard index: set once that wizard's AI has evaluated this projectile. Cleared on spawn. */
@@ -242,6 +244,7 @@ export class Projectile implements SkinTarget {
     this.rayStretch = staff?.rayStretch ?? 1;
     this.staffSkin = staff?.boltSkin ?? null;
     this.look = this.kind === 'bolt' ? (this.caster?.boltLook ?? null) : null;
+    this.still = this.look !== null && stillPicture();
     if (this.look) {
       this.boltColor = boltLookColor(this.look, this.boltColor || this.caster.team.spell);
       this.trailColor = boltLookColor(this.look, this.trailColor || this.boltColor);
@@ -285,7 +288,7 @@ export class Projectile implements SkinTarget {
   /** Render-time placement with interpolation; bolts stretch along their velocity. Objects pose in ProjectileSkins.sync. */
   sync(alpha: number, time: number): void {
     this.group.position.lerpVectors(this.prevPos, this.pos, alpha);
-    if (this.look && this.tintCore && this.tintGlow) {
+    if (this.look && !this.still && this.tintCore && this.tintGlow) {
       // The next picture of the static: a little lighter or darker, the specks turned.
       const n = staticNoise(this.netId, time);
       this.tintBolt(this.tintCore, this.tintGlow, staticLight(n));

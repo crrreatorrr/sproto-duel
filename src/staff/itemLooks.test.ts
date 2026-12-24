@@ -233,6 +233,32 @@ describe('The Remote: bolts of TV static', () => {
     }
   });
 
+  it('keeps one still picture for a player who asked their device for less motion', () => {
+    const list = { matches: false };
+    vi.stubGlobal('matchMedia', () => list);
+    /** The colours and turns of one bolt over half a second. */
+    const pictures = (p: Projectile) => {
+      const { glow, color } = parts(p);
+      const seen = new Set<string>();
+      for (let i = 0; i < 30; i++) {
+        p.sync(1, i / 60);
+        seen.add(`${color.getHexString()} ${glow.material.rotation}`);
+      }
+      pool.release(p);
+      return seen.size;
+    };
+    try {
+      expect(pictures(cast('bolt', caster('static')))).toBeGreaterThan(3);
+      // The setting can change while the page is open.
+      list.matches = true;
+      const still = cast('bolt', caster('static'));
+      expect(parts(still).map).toBe(SNOW);
+      expect(pictures(still)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('is gone with the bolt: the next one from the pool has its own colour again', () => {
     const by = caster('static');
     const first = [cast('bolt', by), cast('bolt', by), cast('bolt', by), cast('bolt', by)];

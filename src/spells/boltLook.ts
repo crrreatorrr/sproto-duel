@@ -35,6 +35,9 @@ export function staticNoise(bolt: number, time: number): number {
 /** The picture's light, around 1. */
 export const staticLight = (noise: number): number => 1 + (noise * 2 - 1) * FLICKER;
 
+/** The player asked their device for less motion: a bolt then keeps one still picture. */
+export const stillPicture = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 let snow: THREE.Texture | null = null;
 
 /**
