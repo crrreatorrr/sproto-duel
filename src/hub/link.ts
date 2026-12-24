@@ -52,6 +52,8 @@ export class HubLink {
   connected = false;
   /** The hub account playing this visit, or null when standalone. Progress is saved under it. */
   playerId: string | null = null;
+  /** The whole answer of `init` for this visit, or null when standalone. */
+  init: InitResult | null = null;
   ranked = false;
   /**
    * Relics from the hub init result for this visit. Empty when the visit is standalone.
@@ -130,6 +132,7 @@ export class HubLink {
 
   attach(session: InitResult | null): void {
     this.connected = session !== null;
+    this.init = session;
     // Only a live hub session names the account: a standalone profile's id is not one.
     this.playerId = session?.playerId || null;
     this.ranked = session?.ranked ?? false;
@@ -140,6 +143,7 @@ export class HubLink {
 
   fail(err: unknown): void {
     this.connected = false;
+    this.init = null;
     this.playerId = null;
     this.ranked = false;
     this.relics = [];
