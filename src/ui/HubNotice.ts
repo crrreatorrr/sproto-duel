@@ -1,15 +1,17 @@
 /**
- * A small notice about the hub session: the hub did not answer in time and boot went on without it, or
- * the session has ended. Unlike a toast it stays until it is closed: the player has to know that wins of
- * this visit do not go to the account, or earn nothing more. It never takes the focus. Over a menu it is
- * a bar at the top and the menus take the room below it, so it covers no control; without a menu it sits
- * in the corner (styles.css).
+ * A small notice about the hub session: the hub did not answer and boot went on without it, the sign-in
+ * was refused, or the session has ended. Unlike a toast it stays until it is closed: the player has to know
+ * that wins of this visit do not go to the account, or earn nothing more. It never takes the focus. Over a
+ * menu it is a bar at the top and the menus take the room below it, so it covers no control; without a menu
+ * it sits in the corner (styles.css).
  *
  * - `slow`: no session yet, and the portal ticket is used up: only the hub can start a new visit.
- * - `slow-reload`: this tab still holds an earlier session, so a reload tries it again.
+ * - `slow-reload`: this tab still holds an earlier session, or the ticket is back in the address, so a reload
+ *   tries it again.
  * - `answered`: the sign-in finished late; a reload links it.
  *
- * `showSessionEnded` is the same box with the SDK's own words, the same in every game.
+ * `showSessionEnded` is the same box with the words for the end of a session, the SDK's own and the same in
+ * every game, or for a refused sign-in.
  */
 export type HubNoticeKind = 'slow' | 'slow-reload' | 'answered';
 
@@ -29,7 +31,7 @@ export function showHubNotice(
   return noticeBox(TEXT[kind](stored), kind === 'slow' ? ['Back to hub', actions.toHub] : ['Reload', actions.reload], () => {}, parent);
 }
 
-/** The hub session has ended (`text` says what that means for the player's progress). */
+/** The hub session has ended, or none began (`text` says what that means for the player's progress). */
 export function showSessionEnded(text: string, actions: { signIn: () => void; closed: () => void }, parent: HTMLElement = document.body): HTMLElement {
   return noticeBox(text, ['Sign in', actions.signIn], actions.closed, parent);
 }

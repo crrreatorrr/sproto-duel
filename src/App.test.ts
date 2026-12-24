@@ -466,14 +466,12 @@ describe('Back to hub and Reload on the notice about the hub session', () => {
 });
 
 describe('an online match that ends because the hub session is over', () => {
-  it('names Sign in only where the game has it', () => {
-    for (const [canSignIn, words] of [[false, /^Your hub visit has ended\. Enter again from the hub\.$/], [true, /Sign in/]] as const) {
-      const s = {};
-      const openOnline = vi.fn();
-      const { app } = fakeApp({ mode: 'online', state: 'menu', onlineSession: s, openOnline, hub: { hasSignIn: canSignIn } });
-      call('onOnlineEnded', app, s, 'session_closed');
-      expect(openOnline.mock.calls[0][0]).toMatch(words);
-    }
+  it('names Sign in', () => {
+    const s = {};
+    const openOnline = vi.fn();
+    const { app } = fakeApp({ mode: 'online', state: 'menu', onlineSession: s, openOnline });
+    call('onOnlineEnded', app, s, 'session_closed');
+    expect(openOnline.mock.calls).toEqual([[expect.stringMatching(/Sign in/)]]);
   });
 });
 

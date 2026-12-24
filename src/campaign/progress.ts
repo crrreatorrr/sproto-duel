@@ -1,5 +1,4 @@
-import { createProgressStore, type KeyValue, type ProgressModel, type ProgressStoreOptions } from '@metaverse/hub-sdk';
-import type { ProgressImport, ProgressStoreNext } from '../hub/sdkNext';
+import { createProgressStore, type KeyValue, type ProgressImport, type ProgressModel, type ProgressStore } from '@metaverse/hub-sdk';
 import { BOSSES, bossFighters } from './levels';
 import { REWARD_SPELLS, isRewardSpell, type RewardSpellId } from '../spells/rewardCatalog';
 
@@ -8,7 +7,7 @@ import { REWARD_SPELLS, isRewardSpell, type RewardSpellId } from '../spells/rewa
  * `createProgressStore`). Play outside a hub session keeps it in this browser; a hub account keeps
  * its own copy here and in its cloud save, so it follows the account to any device. This browser's
  * progress goes into an account only when the player says yes to the question on the main menu, once
- * per account (SDK 0.17.0): `importProgress` says what is added.
+ * per account: `importProgress` says what is added.
  *
  * Everything here only moves forward, so two tabs, two devices and the cloud combine with `merge`
  * in any order without one overwriting the other:
@@ -201,9 +200,9 @@ export interface CampaignStoreOptions {
   retryDelayMs?: number;
 }
 
-export function createCampaignStore(options: CampaignStoreOptions = {}): ProgressStoreNext<CampaignProgress> {
+export function createCampaignStore(options: CampaignStoreOptions = {}): ProgressStore<CampaignProgress> {
   const key = options.key ?? PROGRESS_KEY;
-  const store: ProgressStoreOptions<CampaignProgress> & { import: ProgressImport<CampaignProgress> } = {
+  return createProgressStore({
     key,
     model: campaignProgressModel,
     storage: options.storage,
@@ -212,8 +211,6 @@ export function createCampaignStore(options: CampaignStoreOptions = {}): Progres
     pushDelayMs: options.pushDelayMs,
     retryDelayMs: options.retryDelayMs,
     onError: (err) => console.warn('[progress] cloud save', err),
-    // Only SDK 0.17.0 reads this.
     import: campaignImport,
-  };
-  return createProgressStore<CampaignProgress>(store);
+  });
 }

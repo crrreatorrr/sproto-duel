@@ -1,4 +1,4 @@
-import { announceEarned, canReportGoals, newItems, nextSdk, reportGauntlet, type EarnedItem } from './sdkNext';
+import { announceEarned, reportGoal, type InitResult } from '@metaverse/hub-sdk';
 import type { HubLink } from './link';
 import type { Campaign } from '../campaign/Campaign';
 
@@ -15,7 +15,13 @@ const NEWS_KEY = 'sproto-duel-robe';
 const NO_NAME = 'You earned a new item. You find it in the plaza.';
 
 /**
- * Asks the hub for the gauntlet's item (SDK 0.17.0, `sproto.gauntlet_complete`), for an account whose
+ * `init` as `announceEarned` gets it, from every caller. The SDK shows an item once per page and takes all
+ * that `init` lists for told, also the robe that this class still has to tell.
+ */
+export const withoutRobe = (init: InitResult): InitResult => ({ ...init, items: init.items?.filter((id) => id !== GAUNTLET_ITEM) });
+
+/**
+ * Asks the hub for the gauntlet's item (the goal `sproto.gauntlet_complete`), for an account whose
  * save has a clear. It does not matter how the clear got there: won just now, on another device, or
  * added from this browser. A god-mode or skipped run saves no clear, so it never gets here, and neither
  * do Local Versus, Online Duel and play without an account.
@@ -50,15 +56,17 @@ export class GauntletItem {
   /** Call it whenever the save may show a clear. `won`: this page just cleared the gauntlet. Asks at most once at a time. */
   async check(won = false): Promise<void> {
     const init = this.link.init;
-    if (!init || !canReportGoals() || this.campaign.owner().kind !== 'account' || this.campaign.saved.clears < 1) return;
+    if (!init || this.campaign.owner().kind !== 'account' || this.campaign.saved.clears < 1) return;
     this.won ||= won;
     if (this.state === 'done' || this.state === 'asking') return;
     if (this.state === 'waiting' && !won && this.now() - this.askedAt < ASK_AGAIN_MS) return;
-    // Every account has items from the start. An empty list means that the hub could not read them.
+    // Every account has items from the start. An empty list means that the hub could not read them. What a
+    // report has just brought is in `newItems` all the same.
     const items = init.items ?? [];
-    const has = items.includes(GAUNTLET_ITEM);
+    const brought = init.newItems?.includes(GAUNTLET_ITEM) ?? false;
+    const has = brought || items.includes(GAUNTLET_ITEM);
     const news = readNews(init.playerId);
-    if (has && news !== 'asked' && (news === 'told' || !newItems(init).includes(GAUNTLET_ITEM))) {
+    if (has && news !== 'asked' && (news === 'told' || !brought)) {
       this.state = 'done';
       return;
     }
@@ -66,12 +74,10 @@ export class GauntletItem {
     this.askedAt = this.now();
     if (!has && items.length) writeNews(init.playerId, 'asked');
     const api = this.link.sdk;
-    const granted = has || (await reportGauntlet(api, init)).includes(GAUNTLET_ITEM);
-    const before = { ...init, items: items.filter((id) => id !== GAUNTLET_ITEM) };
-    let earned: EarnedItem | null = null;
-    // Shows it only when the inventory has it and `before` did not.
-    if (granted || items.length) await announceEarned(api, before, (item) => { earned = item; }, [GAUNTLET_ITEM]);
-    const text = (earned as EarnedItem | null)?.text ?? (granted ? NO_NAME : '');
+    const granted = has || (await reportGoal(api, init, 'sproto.gauntlet_complete')).includes(GAUNTLET_ITEM);
+    let text = granted ? NO_NAME : '';
+    // Shows it only when the inventory has it.
+    if (granted || items.length) await announceEarned(api, withoutRobe(init), (item) => { text = item.text; }, [GAUNTLET_ITEM]);
     if (text) {
       this.state = 'done';
       writeNews(init.playerId, 'told');
@@ -89,7 +95,7 @@ export class GauntletItem {
   /** Null: this hub has no items at all, so there is nothing to wait for. */
   private async inInventory(): Promise<boolean | null> {
     try {
-      const inventory = await nextSdk(this.link.sdk).getInventory?.();
+      const inventory = await this.link.sdk.getInventory?.();
       return !!inventory?.items.some((item) => item.id === GAUNTLET_ITEM);
     } catch (err) {
       return (err as { code?: unknown })?.code === 'unsupported' ? null : false;

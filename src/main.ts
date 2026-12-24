@@ -3,8 +3,8 @@ import type { FeedbackHandle } from '@metaverse/hub-sdk';
 import { App } from './App';
 import { Game } from './core/Game';
 import { Campaign } from './campaign/Campaign';
-import { beginHubPage, connectHub, reloadLinks } from './hub/link';
-import { AccountDesk } from './hub/AccountDesk';
+import { beginHubPage, connectHub } from './hub/link';
+import { AccountDesk, showNotLinked } from './hub/AccountDesk';
 import { HUB_GAME_ID } from './hub/config';
 import { hubVisitStarting } from '@metaverse/hub-sdk';
 import { crashGuard } from './core/crash';
@@ -15,7 +15,6 @@ import { useRecovered } from './assets/recover';
 import { setSkinAccount } from './campaign/skins';
 import { setSimVersion } from './sim-core/version';
 import { showCrashPanel } from './ui/CrashPanel';
-import { showHubNotice } from './ui/HubNotice';
 
 // Uncaught errors and rejections share the loop's counter; the panel opens once the game pauses.
 crashGuard.install(window, document);
@@ -39,7 +38,8 @@ async function boot() {
   // Progress belongs to the hub account that earned it. A portal ticket or a live session: hold
   // progress until the account is known, so nothing lands in this browser's own copy.
   const campaign = new Campaign();
-  if (hubVisitStarting(HUB_GAME_ID)) campaign.hold();
+  const visiting = hubVisitStarting(HUB_GAME_ID);
+  if (visiting) campaign.hold();
   addEventListener('storage', (e) => {
     if (campaign.watches(e.key)) campaign.refresh();
   });
@@ -74,14 +74,7 @@ async function boot() {
   game.start();
   // Items from the other games (looks only): their models load now, with the menu up.
   whenIdle(() => app.looks.start(), 0);
-  // Boot stopped waiting for the sign-in: say that this visit is not linked, and how to link it.
-  if (hub.late) {
-    const actions = { reload: () => app.leavePage('reload'), toHub: () => app.leavePage('hub') };
-    showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions, campaign.stored);
-    void hub.late.then((signedIn) => {
-      if (signedIn) showHubNotice('answered', actions, campaign.stored);
-    });
-  }
+  showNotLinked(app, hub, campaign, visiting);
   // Files that failed to load at boot are placeholders: fetch them again once the menu is up, at
   // every match, and when the browser is back online.
   const retryAssets = async () => {

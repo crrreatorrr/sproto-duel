@@ -48,7 +48,7 @@ place of the staff's model, and The Remote as TV static on your bolts (one still
 plaza, shows with your name on the health plate. All of them are looks, on in every mode: the staff keeps
 its stats, bolt size and muzzles, and nothing of it reaches the fight's sim, its log, an online message or
 a save. Only this screen draws them. The staff itself shows while a model loads or when it fails, and boss
-skins hold no staff. The button is there when the hub has items (`items.v1`, SDK 0.17.0 or newer). The hub
+skins hold no staff. The button is there when the hub has items (`items.v1`). The hub
 side is `src/hub/sharedItems.ts`, the drawing `src/staff/itemLooks.ts` and `src/spells/boltLook.ts`;
 `__duel.qa.runAll('items.')` plays the same fight with and without them in every mode and compares it.
 
@@ -238,8 +238,7 @@ arena. Main menu → **Local Versus** → Player 2 presses A on a controller →
 ## Hub account
 
 Without a hub session the game plays as it always has, and progress stays in this browser. With one,
-the account has its own progress, saved here and in the hub's cloud. What follows needs hub SDK
-0.17.0: with an older one there is no Sign in button, no question, no notice and no item.
+the account has its own progress, saved here and in the hub's cloud.
 
 - **Sign in** on the main menu (**Create account** for a guest of the plaza) goes to the hub and comes
   back to the same address. With a gauntlet run in progress on this device it asks first. A page that
@@ -256,20 +255,24 @@ the account has its own progress, saved here and in the hub's cloud. What follow
 - **When the session ends** (6 hours, a game opened elsewhere, a sign-out) a notice says so between
   fights, over a menu as a bar at the top with the menu below it. **Items** and **Exchange** say it
   themselves and offer Sign in. It says "saved" only when the cloud has the last win, and "kept on this
-  device" only when the browser stores something. Progress stays the account's:
-  after a sign-out it waits on this device until the player signs in again. Boss wins and the item below wait for that too; an exchange does not.
+  device" only when the browser stores something. Progress stays the account's: after a sign-out it waits
+  on this device until the player signs in again. Boss wins and the item below wait for that too. A new
+  exchange does not: nothing was exchanged. One that got no answer before the end is not confirmed, and can
+  still go through at the next sign-in. The SDK knows which of the two it is (`rewardWaits`).
 - **The item for a full clear** (`sproto.gauntlet_complete`) comes for a clear that was saved, so not
   for God mode, a skipped fight, Local Versus or Online Duel. "You earned" shows only when the hub's
   answer or the player's inventory has the item. With no answer the report waits, and the next visit
   says it, once (`sproto-duel-robe@<player>` in this browser). It is worn in other games, not here.
 
-The notice box (`src/ui/HubNotice.ts`) also says when the hub did not answer in time, with any SDK. Keys and a
+The notice box (`src/ui/HubNotice.ts`) also says when a sign-in did not work, since wins then stay on this
+browser. When the hub refused it, the box offers Sign in. When the hub did not answer, it offers Reload,
+which tries the same ticket again, or Back to hub when the game stopped waiting for the answer. Keys and a
 controller reach its buttons from the open menu, and it lets go of the focus when that menu changes or
 closes. "Back to hub" and "Reload" ask first during a fight, like the pause menu.
 
-`src/hub/AccountDesk.ts` shows all of it, `src/hub/robe.ts` asks for the item, and `src/hub/sdkNext.ts`
-is the only place that knows which SDK is there. The tests on the SDK's mock hub
-(`src/hub/oneLogin.test.ts`) are skipped until 0.17.0 is vendored.
+`src/hub/AccountDesk.ts` shows all of it, and `src/hub/robe.ts` asks for the item. The tests in
+`src/hub/oneLogin.test.ts` and `src/hub/sharedItems.test.ts` play it on the SDK's mock hub, so the SDK is
+vendored with `--with-mock-module`. Without the mock they fail. The game never imports it, so no build has it.
 
 ## Online Duel
 

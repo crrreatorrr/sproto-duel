@@ -1,9 +1,9 @@
+import { announceEarned, IMPORT_TEXT, SESSION_ENDED_TEXT, type ImportOffer } from '@metaverse/hub-sdk';
 import type { Campaign } from '../campaign/Campaign';
-import type { Menus } from '../ui/Menus';
-import { showSessionEnded } from '../ui/HubNotice';
-import type { HubLink } from './link';
-import { GAUNTLET_ITEM, GauntletItem } from './robe';
-import { announceEarned, importResultText, importText, newItems, sessionEndedText, type ImportOffer, type ImportResult } from './sdkNext';
+import type { ImportText, Menus } from '../ui/Menus';
+import { showHubNotice, showSessionEnded } from '../ui/HubNotice';
+import { reloadLinks, type HubLink, type SessionEnd } from './link';
+import { GAUNTLET_ITEM, GauntletItem, withoutRobe } from './robe';
 
 /** What the desk needs of the App. */
 export interface DeskApp {
@@ -15,13 +15,40 @@ export interface DeskApp {
   onGauntletClear: (() => void) | null;
 }
 
+/** The hub refused the ticket this page began with. The second: in a browser that does not store progress. */
+const REFUSED = 'The sign-in did not work. You are playing without your account: what you win stays on this device. Sign in to try again.';
+const REFUSED_NOT_KEPT = 'The sign-in did not work, and this browser does not keep progress: what you win now is gone when you leave the page. Sign in to keep what you win.';
 const NOT_KEPT = 'Your hub session has ended, and this browser does not keep progress: what you win now is gone when you leave the page. Sign in to keep what you win.';
 
 /**
- * What one login for every game shows in Duel's menus (SDK 0.17.0): the question about this browser's
- * progress, the notice that the hub session has ended, and items the hub confirmed. All of it waits
- * until no fight, online search or feedback window is up. Without a hub session, and with SDK 0.16.1,
- * nothing here ever shows.
+ * The words every game shows when a session ends. `saved`: the last win has reached the cloud. That saves
+ * go on does not say so: the connection can be down.
+ */
+const endedText = (ended: SessionEnd, saved: boolean): string => SESSION_ENDED_TEXT[ended.savesContinue && saved ? 'saved' : ended.atLoad ? 'loaded' : 'device'];
+
+/** The words every game shows for the import question, and Duel's own while the answer is on its way: that can take seconds. */
+const importText = (offer: ImportOffer): ImportText => ({ ...IMPORT_TEXT, question: IMPORT_TEXT.question(offer), adding: 'Adding…' });
+
+/**
+ * The hub gave no answer, and boot went on without the account this page was to begin with: says so, and how to
+ * link it. `visiting`: there was one, by a ticket in the address or a session in this tab. A refused ticket is the
+ * desk's to say.
+ */
+export function showNotLinked(app: { leavePage(to: 'hub' | 'reload'): void }, hub: HubLink, campaign: Pick<Campaign, 'stored'>, visiting: boolean): void {
+  const actions = { reload: () => app.leavePage('reload'), toHub: () => app.leavePage('hub') };
+  if (hub.late) {
+    showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions, campaign.stored);
+    void hub.late.then((signedIn) => {
+      if (signedIn) showHubNotice('answered', actions, campaign.stored);
+    });
+  } else if (visiting && hub.failed === 'no-answer') showHubNotice('slow-reload', actions, campaign.stored);
+}
+
+/**
+ * What one login for every game shows in Duel's menus: the question about this browser's progress, the
+ * notice that the hub session has ended or the sign-in was refused, and items the hub confirmed. All of it
+ * waits until no fight, online search or feedback window is up. For a player who never signs in nothing here
+ * ever shows.
  *
  * When the session ends on an open page the campaign stays attached to the account: calling
  * `release()` there would put new wins into this browser's own copy, and an account that has already
@@ -32,7 +59,7 @@ export class AccountDesk {
   private readonly news: (readonly [string, string])[] = [];
   private question: 'open' | 'looking' | 'done' = 'open';
   private notice: HTMLElement | null = null;
-  /** The sentence for the end of the session: null while it has not ended, '' until it is known what to say. */
+  /** The sentence for the end of the session or a refused sign-in: null without either, '' until it is known what to say. */
   private ended: string | null = null;
   /** What the notice on screen says, and all it said when the player closed it. */
   private shown = '';
@@ -64,8 +91,8 @@ export class AccountDesk {
   /** What a report from an earlier visit won while this page's `init` ran. The gauntlet's own item has its own news. */
   private async waited(say: (title: string, sub: string) => void): Promise<void> {
     const { init, sdk } = this.hub;
-    const items = init ? newItems(init).filter((id) => id !== GAUNTLET_ITEM) : [];
-    if (init && items.length) await announceEarned(sdk, init, (item) => say('New item', item.text), items);
+    const items = (init?.newItems ?? []).filter((id) => id !== GAUNTLET_ITEM);
+    if (init) await announceEarned(sdk, withoutRobe(init), (item) => say('New item', item.text), items);
   }
 
   /** Once per rendered frame. */
@@ -89,14 +116,17 @@ export class AccountDesk {
   private sessionNotice(): void {
     const { app } = this;
     const ended = this.hub.ended;
-    if (!ended || app.busy || !app.menus.visible) {
+    const refused = this.hub.failed === 'refused';
+    if (!(ended || refused) || app.busy || !app.menus.visible) {
       this.sent = false;
-      this.ended = ended ? '' : null;
+      this.ended = ended || refused ? '' : null;
+    } else if (!ended) {
+      this.ended = this.campaign.stored ? REFUSED : REFUSED_NOT_KEPT;
     } else if (!app.feedbackOpen) {
       const saved = ended.savesContinue && this.inCloud();
       // The SDK's other sentences say that this device keeps the progress.
       if (saved === null) this.ended ??= '';
-      else this.ended = saved || this.campaign.stored ? sessionEndedText(ended, saved) : NOT_KEPT;
+      else this.ended = saved || this.campaign.stored ? endedText(ended, saved) : NOT_KEPT;
     }
     const onScreen = app.menus.sessionEnded(this.ended);
     const want = !this.ended || onScreen || app.feedbackOpen || this.closed.has(this.ended) ? '' : this.ended;
@@ -138,8 +168,8 @@ export class AccountDesk {
   private async answer(offer: ImportOffer, choice: 'add' | 'not-mine' | 'later'): Promise<void> {
     const { menus } = this.app;
     if (choice === 'add') {
-      const result = await offer.accept().catch((): ImportResult => 'failed');
-      this.news.push(['Your progress', importResultText(result)]);
+      const result = await offer.accept().catch(() => 'failed' as const);
+      this.news.push(['Your progress', IMPORT_TEXT[result]]);
       if (menus.current !== 'import') return;
     } else if (choice === 'not-mine') {
       void offer.decline().catch((err) => console.warn('[hub] "Not mine" was not kept', err));

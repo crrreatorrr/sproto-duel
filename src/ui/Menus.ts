@@ -3,7 +3,7 @@ import { BRAND, MODES, MODE_ORDER, seal, sheet } from './spellMenu';
 import { CONFIG, type Difficulty } from '../config';
 import type { ExchangeView, HubStatus } from '../hub/link';
 import type { ItemRow, ItemsView } from '../hub/sharedItems';
-import { itemText } from '../hub/sdkItems';
+import { ITEM_TEXT } from '@metaverse/hub-sdk';
 import { padGlyph, type InputDevice, type PadButton, type PadStyle } from '../core/Gamepad';
 import {
   ACTION_LABELS, DEADZONE_MAX, DEADZONE_MIN, applyControlPrefs, bindKey, bindPad, clearKey, defaultControlPrefs,
@@ -21,7 +21,6 @@ import { ARENA_NAMES, BOSSES, bossDisplayName, type BossDef, type BossFighter } 
 import { bossPortraitHtml, bossStyleVars } from '../campaign/portrait';
 import { ticketChipLabel, ticketChipText } from './ticketChip';
 import type { MenuCue } from '../audio/uiSounds';
-import type { ImportText } from '../hub/sdkNext';
 import { GRAPHICS_LABEL, GRAPHICS_SETTINGS, QUALITY, graphicsLabel, resolveLevel, type GraphicsSetting } from '../render/quality';
 import { touchOnly } from '../input/touchOnly';
 import { followKeyboard } from './keyboard';
@@ -359,6 +358,9 @@ export interface ItemsMenu {
   toggle(id: string): Promise<string>;
 }
 
+/** The import question (SDK `IMPORT_TEXT`), and `adding`: on the same button while the answer is on its way. */
+export type ImportText = Record<'question' | 'accept' | 'adding' | 'decline' | 'later', string>;
+
 export interface MenuHandlers {
   /** Quick Duel against the Rival at Settings.quickDifficulty. */
   start(): void;
@@ -541,7 +543,7 @@ function rewardKeys(id: RewardSpellId, style: PadStyle): string {
 /** One row of the Items screen. A row that does nothing when pressed is still a button, so a pad can reach its text. */
 function itemRowHtml(row: ItemRow): string {
   const idle = row.can === null || row.saving;
-  const mark = row.saving ? 'Saving…' : row.can === 'wear' ? 'Wear' : row.can === 'remove' ? 'Take off' : itemText(row.status);
+  const mark = row.saving ? 'Saving…' : row.can === 'wear' ? 'Wear' : row.can === 'remove' ? 'Take off' : ITEM_TEXT[row.status];
   return `<button type="button" class="item-row ${row.status}" data-item="${escapeHtml(row.id)}" aria-pressed="${row.status === 'worn'}"${idle ? ' aria-disabled="true"' : ''}><b>${escapeHtml(row.name)}</b><em>${mark}</em><small>${escapeHtml(row.line)}</small></button>`;
 }
 
@@ -843,14 +845,14 @@ export class Menus {
     if (box) box.checked = on;
   }
 
-  /** The end of the hub session, as `sessionEnded` was last told. */
+  /** The end of the hub session, or a refused sign-in, as `sessionEnded` was last told. */
   private ended: string | null = null;
   /** Redraws an open screen that says so itself and has its own Sign in: Items and Exchange. */
   private onEnded: (() => void) | null = null;
 
   /**
-   * From the account desk, on every frame: null while the hub session has not ended, else the sentence for
-   * it ('' until that is known). True when the open screen says it, so that no notice has to.
+   * From the account desk, on every frame: null while the hub session has not ended and no sign-in was refused, else
+   * the sentence for it ('' until that is known). True when the open screen says it, so that no notice has to.
    */
   sessionEnded(text: string | null): boolean {
     if (text !== this.ended) {
@@ -1531,7 +1533,7 @@ export class Menus {
       signIn.hidden = this.ended === null;
       if (this.ended) balance.textContent = this.ended;
       else if (now.error) balance.textContent = now.error;
-      else if (!now.connected) balance.textContent = `Not linked to the hub. ${now.canSignIn ? 'Sign in from the main menu' : 'Enter Sproto Duel from a portal'} to exchange.`;
+      else if (!now.connected) balance.textContent = 'Not linked to the hub. Sign in from the main menu to exchange.';
       else if (now.balance === null) {
         const left = now.ticketsCapLeft === null ? '' : ` Tickets still earnable today: ${now.ticketsCapLeft}.`;
         balance.textContent = `Linked to the hub.${left} Your Ticket balance shows after a win or an exchange.`;

@@ -144,13 +144,8 @@ describe('HubLink', () => {
   });
 
   it('a hub that answers in time is linked, with nothing late', async () => {
-    vi.stubGlobal('sessionStorage', { getItem: () => '{}', setItem: () => {}, removeItem: () => {} });
-    try {
-      const link = await connectHub(fakeApi());
-      expect(link).toMatchObject({ connected: true, playerId: 'player-1', late: null, error: null });
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const getSession = () => ({}) as ReturnType<NonNullable<HubSdk['getSession']>>;
+    expect(await connectHub({ ...fakeApi(), getSession })).toMatchObject({ connected: true, playerId: 'player-1', late: null, error: null });
   });
 
   it('keeps the player id only while the hub session is live', () => {
@@ -202,12 +197,12 @@ describe('HubLink', () => {
     expect(api.earnTickets).not.toHaveBeenCalled();
   });
 
-  it('shows a portal error instead of calling exchange while standalone', async () => {
+  it('says to sign in instead of calling exchange while standalone', async () => {
     const api = fakeApi();
     const link = new HubLink(api);
     const result = await link.exchangeTickets(10);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.message).toMatch(/portal/i);
+    if (!result.ok) expect(result.message).toMatch(/^Sign in/);
     expect(api.exchange).not.toHaveBeenCalled();
   });
 
@@ -285,6 +280,20 @@ describe('HubLink', () => {
     expect((await link.exchangeTickets(20)).ok).toBe(false);
     expect((await link.exchangeTickets(10)).ok).toBe(true);
     expect(exchange.mock.calls[0][1]).not.toBe(exchange.mock.calls[1][1]);
+  });
+
+  it('whether it can still happen is the SDK\'s to say, not the code\'s', async () => {
+    const api = fakeApi();
+    const refused = (details?: object) => new HubSdkError('insufficient_tickets', 'insufficient_tickets', undefined, undefined, undefined, undefined, { ...details });
+    // Refused, but this browser could not delete it: the SDK sends it again.
+    api.exchange = vi.fn().mockRejectedValueOnce(refused({ queued: true })).mockRejectedValueOnce(refused());
+    (api.getTicketBalance as ReturnType<typeof vi.fn>).mockResolvedValue({ balance: 5 });
+    const link = connected(api);
+    link.balance = 40;
+    expect(await link.exchangeTickets(20)).toMatchObject({ message: expect.stringMatching(/^Not confirmed .*It may still go through: try again/) });
+    // Refused for good now. Another tab may have sent it meanwhile, so the balance is read again.
+    expect(await link.exchangeTickets(20)).toEqual({ ok: false, message: 'Not confirmed (insufficient_tickets). Your Tickets show whether it went through.' });
+    expect(link.balance).toBe(5);
   });
 });
 
@@ -547,31 +556,35 @@ it('an exchange that the SDK did not send is no success', async () => {
   expect(link.balance).toBe(40);
 });
 
-describe('a hub session that has ended (SDK 0.17.0)', () => {
-  const ended = (queued?: boolean) => new HubSdkError('session_closed', 'session_closed', undefined, undefined, undefined, undefined, queued === undefined ? undefined : { queued });
+describe('a hub session that has ended', () => {
+  /** The SDK's own two refusals of an exchange (live.ts, `overError`). */
+  const ended = (queued: boolean) => new HubSdkError('session_closed', queued
+    ? 'The hub session has ended; an earlier try had no answer and is checked in the next one'
+    : 'The hub session has ended; nothing was sent', undefined, undefined, undefined, undefined, { queued });
 
   it('a new exchange is not kept, so a retry is a new one; one sent before keeps its id', async () => {
     const api = fakeApi();
     const ids: string[] = [];
-    let queued: boolean | undefined = false;
+    let queued = false;
     (api.exchange as ReturnType<typeof vi.fn>).mockImplementation(async (_t: number, id: string) => {
       ids.push(id);
       throw ended(queued);
     });
+    (api.getTicketBalance as ReturnType<typeof vi.fn>).mockResolvedValue({ balance: 30 });
     const link = new HubLink(api);
     link.attach(profile());
+    link.balance = 40;
     // Why is the SDK's to say, on the same screen (Menus.sessionEnded).
     expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Nothing was exchanged.' });
     queued = true;
-    expect(await link.exchangeTickets(10)).toMatchObject({ message: expect.stringMatching(/^Not confirmed/) });
-    // An older SDK says nothing: it keeps the exchange, as before.
-    queued = undefined;
-    expect(await link.exchangeTickets(10)).toMatchObject({ message: expect.stringMatching(/^Not confirmed/) });
+    for (let i = 0; i < 2; i++) expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Not confirmed. It may still go through when you sign in again.' });
     expect(ids[1]).not.toBe(ids[0]);
     expect(ids[2]).toBe(ids[1]);
+    expect(link.balance).toBe(40);
     // The first tries of this one had no answer: refused now, they may still have gone through.
     queued = false;
     expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Not confirmed. Your Tickets show whether it went through.' });
+    expect(link.balance).toBe(30);
   });
 
   it('is told apart from a live one and from none, and the visit stays the account\'s', () => {
@@ -588,8 +601,6 @@ describe('a hub session that has ended (SDK 0.17.0)', () => {
     // An answer that came too late for this page is not the session being played.
     link.late = Promise.resolve(true);
     expect(link.ended).toBeNull();
-    // SDK 0.16.1 cannot say.
-    expect(new HubLink(fakeApi()).ended).toBeNull();
   });
 
   it('after a sign-out Online Duel no longer asks the dead session for a login', () => {

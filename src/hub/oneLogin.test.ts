@@ -1,26 +1,22 @@
 // @vitest-environment happy-dom
 /**
- * One login from start to end: this game's link, saves and menus on the real SDK, against the mock hub
- * that comes with SDK 0.17.0. The vendored 0.16.1 has no such mock, so these are skipped until 0.17.0 is
- * vendored. AccountDesk.test.ts, link.test.ts and campaign/progress.test.ts cover the parts on doubles.
+ * One login from start to end: this game's link, saves and menus on the real SDK, against the SDK's own
+ * mock hub. An SDK vendored without it (`--with-mock-module` in the hub's `vendor:sdk`) fails every test
+ * here. AccountDesk.test.ts, link.test.ts and campaign/progress.test.ts cover the parts on doubles.
  */
-import * as hubSdk from '@metaverse/hub-sdk';
-import { HubSdkError, createHubSdk, hubVisitStarting, type HubSdk, type KeyValue } from '@metaverse/hub-sdk';
+import { beginHubVisit, createHubSdk, hubVisitStarting, IMPORT_TEXT, SESSION_ENDED_TEXT as ENDED, type HubSdk, type KeyValue } from '@metaverse/hub-sdk';
+import { createMockHub, type MockFailure, type MockHub, type MockPage } from '@metaverse/hub-sdk/mock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campaign } from '../campaign/Campaign';
 import { BOSSES } from '../campaign/levels';
 import { PROGRESS_KEY, learnedSpells, type CampaignProgress } from '../campaign/progress';
 import { REWARD_SPELLS } from '../spells/rewardCatalog';
-import { AccountDesk, type DeskApp } from './AccountDesk';
+import { AccountDesk, showNotLinked, type DeskApp } from './AccountDesk';
 import { beginHubPage, connectHub, type HubLink } from './link';
 import { GAUNTLET_ITEM, NOT_CONFIRMED } from './robe';
-import { importResultText } from './sdkNext';
-import { beginMockVisit, createMockHub, type MockHub, type MockPage } from './testing/mockHub';
 
 const HOUR = 3_600_000;
 const EARNED = 'You earned Warlock Robe';
-/** The SDK's own words. One without `loaded` says `device` there. */
-const ENDED = (hubSdk as { SESSION_ENDED_TEXT?: Record<'saved' | 'device', string> & { loaded?: string } }).SESSION_ENDED_TEXT!;
 
 const disk = (): KeyValue & { values: Map<string, string> } => {
   const values = new Map<string, string>();
@@ -36,6 +32,9 @@ class FakeApp implements DeskApp {
   questions: string[] = [];
   answer: (choice: 'add' | 'not-mine' | 'later') => void = () => {};
   link: HubLink | null = null;
+  left: string[] = [];
+  /** What the desk last gave the open screen: Items and Exchange say it themselves. */
+  told: string | null = null;
   menus = {
     visible: true,
     current: 'main' as string | null,
@@ -43,7 +42,7 @@ class FakeApp implements DeskApp {
     toast: (title: string, sub?: string) => void this.toasts.push(`${title}|${sub}`),
     showMain: () => { this.menus.current = 'main'; },
     paintSignIn: () => {},
-    sessionEnded: () => false,
+    sessionEnded: (text: string | null) => { this.told = text; return false; },
     showImport: (text: { question: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
       this.menus.current = 'import';
       this.questions.push(text.question);
@@ -54,9 +53,13 @@ class FakeApp implements DeskApp {
   signIn(): void {
     this.link?.signIn();
   }
+
+  leavePage(to: string): void {
+    this.left.push(to);
+  }
 }
 
-describe.skipIf(!createMockHub)('one login on the mock hub', () => {
+describe('one login on the mock hub', () => {
   let hub: MockHub;
   /** This browser's local storage. */
   let browser: ReturnType<typeof disk>;
@@ -87,7 +90,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
   async function load(page: MockPage, busy = false): Promise<string> {
     document.body.innerHTML = '';
     vi.stubGlobal('sessionStorage', page.env.session);
-    const { kind } = beginMockVisit(page);
+    const { kind } = beginHubVisit('sproto', page.visit);
     const client = page.env.client!;
     const rpc: typeof client.rpc = async (id, ...rest) => {
       if (cut.includes(id)) throw new TypeError('Failed to fetch');
@@ -95,13 +98,15 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
     };
     sdk = createHubSdk({ ...page.env, client: { ...client, rpc } });
     campaign = new Campaign({ storage: browser, pushDelayMs: 0 });
-    if (hubVisitStarting('sproto', page.env.readHash?.() ?? '', page.env.session)) campaign.hold();
+    const visiting = hubVisitStarting('sproto', page.env.readHash?.() ?? '', page.env.session);
+    if (visiting) campaign.hold();
     link = await connectHub(sdk);
     const attached = link.connected && link.playerId ? campaign.attach(link.sdk, link.playerId) : (campaign.release(), Promise.resolve());
     app = new FakeApp();
     app.busy = busy;
     app.link = link;
     desk = new AccountDesk(app, link, campaign, attached);
+    showNotLinked(app, link, campaign, visiting);
     await settle();
     return kind;
   }
@@ -131,7 +136,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    hub = createMockHub!({ HubSdkError, player: { name: 'kenji' } });
+    hub = createMockHub({ player: { name: 'kenji' } });
     browser = disk();
     cut = [];
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -151,6 +156,14 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       expect(link.connected).toBe(true);
       expect(link.signInLabel).toBeNull();
       expect(back.address()).toMatch(/\?theme=moonlit#mine$/);
+    });
+
+    it('a tab whose storage is full: the visit is the account\'s all the same', async () => {
+      const page = hub.page('sproto', { hash: await hub.enter('sproto') });
+      const { session } = page.env;
+      page.env.session = { getItem: (k) => session!.getItem(k), removeItem: (k) => session!.removeItem(k), setItem: () => { throw new DOMException('full', 'QuotaExceededError'); } };
+      await load(page);
+      expect([link.connected, link.signInLabel, campaign.owner().kind]).toEqual([true, null, 'account']);
     });
 
     it('the real page, too, is cleaned before the game reads it', () => {
@@ -193,6 +206,72 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
     });
   });
 
+  describe('a sign-in that fails while the page loads', () => {
+    const noAnswer: [string, MockFailure][] = [
+      ['the connection is gone', 'offline'],
+      ['the request gets no answer in time', 'timeout'],
+      ['the hub has an error', { error: 'rpc_failed', status: 500 }],
+    ];
+    const refused: [string, MockFailure][] = [
+      ['the ticket was used', { error: 'ticket_used' }],
+      ['the ticket is too old', { error: 'auth_failed', status: 401 }],
+    ];
+    /** Signs in from the main menu, and the redeem of the ticket fails. */
+    async function signInFails(how: MockFailure, page = hub.page('sproto')): Promise<MockPage> {
+      await load(page);
+      app.signIn();
+      const back = page.reload(await hub.signIn(page.left()!));
+      hub.fail('authenticateCustom', how);
+      expect(await load(back)).toBe('signed_in');
+      expect([link.connected, link.late, link.ended]).toEqual([false, null, null]);
+      return back;
+    }
+
+    it.each(noAnswer)('%s: says so, and a reload signs in with the same ticket', async (_name, how) => {
+      const page = await signInFails(how);
+      expect(notice()!.textContent).toMatch(/The hub did not answer\. You are playing without your account: wins stay on this browser\./);
+      press('Reload');
+      expect(app.left).toEqual(['reload']);
+      await load(page.reload());
+      expect([link.connected, notice()]).toEqual([true, null]);
+    });
+
+    it.each(refused)('%s: says so, and offers a new sign-in', async (_name, how) => {
+      const page = await signInFails(how);
+      expect(notice()!.textContent).toMatch(/The sign-in did not work\. You are playing without your account: what you win stays on this device\./);
+      expect(app.told).toBe(notice()!.querySelector('p')!.textContent);
+      press('Sign in');
+      expect(page.left()).toMatch(/#signin=sproto&state=/);
+      await signIn(page);
+      expect([link.connected, notice(), app.told]).toEqual([true, null, null]);
+    });
+
+    it('refused: steps aside for a fight, where Sign in does nothing, and once closed it stays away', async () => {
+      await signInFails({ error: 'ticket_used' });
+      app.busy = true;
+      await settle();
+      expect(notice()).toBeNull();
+      app.busy = false;
+      await settle();
+      press('Keep playing');
+      await settle();
+      expect(notice()).toBeNull();
+    });
+
+    // After a refusal a reload brings the other player's account back, so it is not what the notice offers.
+    it.each([['offline', 'Reload'], [{ error: 'auth_failed', status: 401 }, 'Sign in']] as [MockFailure, string][])('in a tab that holds another player\'s session (%j): %s', async (how, action) => {
+      const first = await visit('second');
+      expect(link.playerId).toBe('second');
+      const page = first.reload(await hub.enter('sproto'));
+      hub.fail('authenticateCustom', how);
+      await load(page);
+      expect(page.env.session!.getItem('hub:sproto:session')).toContain('second');
+      expect([link.connected, notice()!.querySelector('button')!.textContent]).toEqual([false, action]);
+      await load(page.reload());
+      expect(link.playerId).toBe(action === 'Reload' ? 'player-1' : 'second');
+    });
+  });
+
   describe('the question about this browser\'s progress', () => {
     /** An account that knows every spell, and a browser that forgot its own once, then learned one again. */
     async function accountAndDevice(): Promise<MockPage> {
@@ -219,7 +298,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       expect(app.menus.current).toBe('import');
       await settle();
       expect(app.menus.current).toBe('main');
-      expect(app.toasts).toContain(`Your progress|${importResultText('imported')}`);
+      expect(app.toasts).toContain(`Your progress|${IMPORT_TEXT.imported}`);
       expect(learnedSpells(cloud()!)).toEqual([...REWARD_SPELLS]);
       expect(cloud()).toMatchObject({ clears: 1, forgets: 0, practiceDone: true });
       expect(cloud()!.defeated.length).toBeGreaterThan(1);
@@ -286,7 +365,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       cut = ['save.put'];
       app.answer('add');
       await settle();
-      expect(app.toasts).toContain(`Your progress|${importResultText('pending')}`);
+      expect(app.toasts).toContain(`Your progress|${IMPORT_TEXT.pending}`);
       expect(hub.calls('account.import_decide')).toHaveLength(0);
       expect(campaign.practiceDone).toBe(true);
       cut = [];
@@ -318,9 +397,9 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
   describe('a session that ends on the open page', () => {
     const endings: [string, boolean, (page: MockPage) => Promise<unknown>][] = [
       ['the 6 hours are over', true, async () => hub.advance(6 * HOUR + 1000)],
-      ['another game was opened', true, async () => (hub.enter as (g: string) => Promise<string>)('nobu')],
+      ['another game was opened', true, async () => hub.enter('nobu')],
       ['signed out in the plaza', false, async () => hub.plaza().rpc('account.sign_out')],
-      ['closed', true, async () => (sdk as unknown as { rpc(id: string, body: object): Promise<unknown> }).rpc('session.close', { reason: 'test' })],
+      ['closed', true, async () => sdk.rpc!('session.close', { reason: 'test' })],
     ];
 
     it.each(endings)('%s: says so once, keeps what is won, and signing in again brings everything', async (_name, savesContinue, end) => {
@@ -407,13 +486,37 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       expect(await link.refreshBalance()).toBe(0);
     });
 
+    // The hub knows an exchange that reached it, and says so to a session that has ended, too.
+    const WAITS = 'Not confirmed. It may still go through when you sign in again.';
+    it.each([
+      ['its answer was lost', 'lost_answer', { ok: true, verse: 2, ticketsLeft: 80 }, 'Nothing was exchanged.'],
+      ['it never left', 'offline', { ok: false, message: WAITS }, WAITS],
+    ] as const)('an exchange without an answer (%s), then a sign-out and two more tries: the truth, and it happens once', async (_name, how, second, third) => {
+      hub.player().tickets.sproto = 100;
+      const verse = hub.player().verse;
+      const page = await visit();
+      const exchange = async () => {
+        const answer = link.exchangeTickets(20);
+        await settle();
+        return answer;
+      };
+      hub.fail('tickets.exchange', how);
+      expect(await exchange()).toEqual({ ok: false, message: expect.stringMatching(/^Not confirmed \(.+\)\. It may still go through: try again to finish it\.$/) });
+      await hub.plaza().rpc('account.sign_out');
+      expect(await exchange()).toMatchObject(second);
+      expect(await exchange()).toEqual({ ok: false, message: third });
+      await signIn(page);
+      expect(await link.refreshBalance(0)).toBe(80);
+      expect(hub.player().verse).toBe(verse + 2);
+    });
+
     it('a page that loads after the sign-out plays on this browser and says so', async () => {
       const page = await visit();
       await hub.plaza().rpc('account.sign_out');
       await load(page.reload());
       expect(link.connected).toBe(false);
       expect(campaign.owner().kind).toBe('device');
-      expect(notice()!.textContent).toContain(ENDED.loaded ?? ENDED.device);
+      expect(notice()!.textContent).toContain(ENDED.loaded);
     });
   });
 
@@ -508,8 +611,25 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       expect(earned()).toEqual([]);
     });
 
+    it('waiting beside another item that `init` has just brought: each is said once, by its name', async () => {
+      hub = createMockHub({ player: { name: 'kenji' }, storyBosses: [{ game: 'sproto', boss: 'tinubu', itemId: 'pet_presidential_sproto' }] });
+      const page = await visit();
+      cut = ['session.event', 'inventory.get'];
+      clearGauntlet();
+      void link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'tinubu', godMode: false, elapsed: 60 });
+      await settle(10_000);
+      expect(app.toasts).toEqual([NOT_CONFIRMED.join('|')]);
+      // The account has it by the next page, but not from this browser's report: `newItems` names only the other one.
+      hub.player().give(GAUNTLET_ITEM);
+      cut = [];
+      await load(page.reload());
+      expect(app.toasts.sort()).toEqual([expect.stringMatching(/^New item\|You earned Presidential Sproto/), expect.stringMatching(/^New item\|You earned Warlock Robe\. Use it in /)]);
+      await load(page.reload());
+      expect(app.toasts).toEqual([]);
+    });
+
     it('a hub without items: nothing is promised', async () => {
-      hub = createMockHub!({ HubSdkError, features: ['identity.v1', 'import.v1'] });
+      hub = createMockHub({ features: ['identity.v1', 'import.v1'] });
       await visit();
       clearGauntlet();
       await settle(10_000);

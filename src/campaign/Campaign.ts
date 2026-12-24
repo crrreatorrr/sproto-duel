@@ -1,5 +1,4 @@
-import type { KeyValue, ProgressCloud, ProgressOwner, ProgressSync } from '@metaverse/hub-sdk';
-import type { ImportOffer, ProgressStoreNext } from '../hub/sdkNext';
+import type { ImportOffer, KeyValue, ProgressCloud, ProgressOwner, ProgressStore, ProgressSync } from '@metaverse/hub-sdk';
 import { BOSSES, bossFighters, type BossDef } from './levels';
 import type { RewardSpellId } from '../spells/rewardCatalog';
 import {
@@ -84,7 +83,7 @@ export class Campaign {
   private readonly key: string;
   private readonly storage: KeyValue | null;
   private readonly storeOptions: CampaignStoreOptions;
-  private store: ProgressStoreNext<CampaignProgress>;
+  private store: ProgressStore<CampaignProgress>;
   /** The run cursor of the current owner. */
   private next = 0;
   /** The number of the run this tab is playing (`readRunId` when it started or resumed it). */
@@ -334,8 +333,7 @@ export class Campaign {
 
   /**
    * The question whether this browser's own progress is added to the attached account (progress.ts,
-   * `importProgress`), or null when there is nothing to ask. Ask once `attach` has resolved. Null with
-   * an SDK that cannot (0.16.1). Never rejects.
+   * `importProgress`), or null when there is nothing to ask. Ask once `attach` has resolved. Never rejects.
    */
   async importOffer(): Promise<ImportOffer | null> {
     return (await this.store.importOffer?.()) ?? null;

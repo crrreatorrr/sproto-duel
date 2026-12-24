@@ -44,7 +44,7 @@ describe('the sign-in button', () => {
     label = null;
     m.showMain();
     expect(button(m, 'sign-in')).toBeNull();
-    // The menu of a game without any sign-in is the one of before.
+    // And the menu is the one of a game without the button.
     const today = open();
     today.showMain();
     expect(today.root.innerHTML).toBe(m.root.innerHTML);
@@ -82,16 +82,11 @@ describe('the sign-in button', () => {
     expect(button(m, 'sign-in')).toBeNull();
   });
 
-  it('texts point to it only where it is', () => {
-    expect(ticketChipLabel({ connected: false, balance: null, canSignIn: true })).toMatch(/Sign in/);
-    expect(ticketChipLabel({ connected: false, balance: null })).toMatch(/portal/);
-    const text = (canSignIn: boolean) => {
-      const m = open({ hubStatus: () => ({ connected: false, balance: null, ticketsCapLeft: null, error: null, canSignIn }) });
-      m.showExchange(noop);
-      return m.root.querySelector('.hub-balance')!.textContent;
-    };
-    expect(text(true)).toMatch(/Sign in from the main menu/);
-    expect(text(false)).toMatch(/portal/);
+  it('is where the Ticket chip and the exchange screen send a player without a hub session', () => {
+    expect(ticketChipLabel({ connected: false, balance: null })).toMatch(/Sign in/);
+    const m = open();
+    m.showExchange(noop);
+    expect(m.root.querySelector('.hub-balance')!.textContent).toMatch(/Sign in from the main menu/);
   });
 
   it('asks before it leaves something behind; Cancel has the focus and goes back', () => {
