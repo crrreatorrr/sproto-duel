@@ -517,13 +517,14 @@
 .rune-note {
   font-size: 20px;
 }
-/* The Graphics choice: one row of picks, the chosen one lit. */
+/* The Graphics choice: one row of picks, two on the narrowest phones, the chosen one lit. */
 #ui .rune-sheet .graphics-setting {
   grid-template-columns: 1fr;
   gap: 8px;
 }
 .rune-pick {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 #ui .rune-pick button {
