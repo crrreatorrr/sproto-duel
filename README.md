@@ -263,6 +263,10 @@ the account has its own progress, saved here and in the hub's cloud. What follow
   answer or the player's inventory has the item. With no answer the report waits, and the next visit
   says it, once (`sproto-duel-robe@<player>` in this browser). It is worn in other games, not here.
 
+The notice box (`src/ui/HubNotice.ts`) also says when the hub did not answer in time, with any SDK. Keys and a
+controller reach its buttons from the open menu, and it lets go of the focus when that menu changes or
+closes. "Back to hub" and "Reload" ask first during a fight, like the pause menu.
+
 `src/hub/AccountDesk.ts` shows all of it, `src/hub/robe.ts` asks for the item, and `src/hub/sdkNext.ts`
 is the only place that knows which SDK is there. The tests on the SDK's mock hub
 (`src/hub/oneLogin.test.ts`) are skipped until 0.17.0 is vendored.

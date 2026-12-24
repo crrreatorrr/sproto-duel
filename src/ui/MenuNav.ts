@@ -249,6 +249,16 @@ export class MenuNav {
     this.marked = el;
   }
 
+  /**
+   * Menus: another screen opens, or the last one closes. The notice stays, and a button of it that the
+   * player had moved to would still have the focus: the next Enter or A, in the fight or on the results,
+   * would press it.
+   */
+  leaveNotice(): void {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && el.closest(NOTICE)) el.blur();
+  }
+
   focusDefault(screen: Element): void {
     const items = this.items(screen);
     const el = items.find((e) => e.matches(DEFAULT)) ?? items[0];

@@ -76,7 +76,7 @@ async function boot() {
   whenIdle(() => app.looks.start(), 0);
   // Boot stopped waiting for the sign-in: say that this visit is not linked, and how to link it.
   if (hub.late) {
-    const actions = { reload: () => location.reload(), toHub: () => hub.exitHub() };
+    const actions = { reload: () => app.leavePage('reload'), toHub: () => app.leavePage('hub') };
     showHubNotice(reloadLinks() ? 'slow-reload' : 'slow', actions, campaign.stored);
     void hub.late.then((signedIn) => {
       if (signedIn) showHubNotice('answered', actions, campaign.stored);

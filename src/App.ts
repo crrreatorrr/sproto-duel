@@ -301,6 +301,11 @@ export class App {
         this.endOnline();
         this.hub.exitHub();
       },
+      reload: () => {
+        this.endOnline();
+        location.reload();
+      },
+      progressKept: () => !this.campaign.onlyOnThisPage,
       controlsChanged: () => this.relabel(),
       uiSound: (kind) => this.audio.ui(kind),
       setMuted: (muted) => this.audio.setMuted(muted),
@@ -1741,6 +1746,15 @@ export class App {
     if (c.onlyOnThisPage) return this.menus.confirmSignIn('This browser does not store your progress. What you won on this visit is gone when you leave the page.', go);
     if (c.owner().kind === 'account' || !c.canContinue) return go();
     this.menus.confirmSignIn(`Your Boss Gauntlet run (fight ${c.saved.next + 1} of ${BOSSES.length}) stays on this device. An account plays its own run. You find this one here again when you play without signing in.`, go);
+  }
+
+  /**
+   * "Back to hub" and "Reload" on the notice about the hub session. It can also stand beside a fight that
+   * runs: that one is held, and asked about like from its own menu.
+   */
+  leavePage(to: 'hub' | 'reload'): void {
+    this.pause();
+    this.menus.leavePage(to);
   }
 
   /** Shared by the main menu, boss cards and the gauntlet-complete screen: attract duel behind a menu. */

@@ -434,6 +434,10 @@ export interface MenuHandlers {
   inFight?(): 'local' | 'online' | null;
   /** Leave for the hub from any menu (an online search or match is closed first). Defaults to exitHub. */
   toHub?(): void;
+  /** Load the page again (an online search or match is closed first). */
+  reload?(): void;
+  /** False while there is progress that only this page has: leaving it loses that. */
+  progressKept?(): boolean;
   /** Controller settings changed the bindings: relabel what shows them (the HUD). */
   controlsChanged?(): void;
 }
@@ -857,6 +861,7 @@ export class Menus {
   }
 
   hide(): void {
+    this.nav.leaveNotice();
     this.onEnded = null;
     this.endReveal();
     this.pauseOpen = false;
@@ -868,6 +873,7 @@ export class Menus {
   }
 
   private mount(html: string, cls: string): HTMLElement {
+    this.nav.leaveNotice();
     this.endReveal();
     this.endCapture();
     this.bossIntro = null;
@@ -946,7 +952,7 @@ export class Menus {
 
   private bindSys(s: HTMLElement, o: SysOptions): void {
     this.on(s, '[data-sys="main"]', () => this.goMain(o.reopen));
-    this.on(s, '[data-sys="hub"]', () => this.goHub(o.reopen));
+    this.on(s, '[data-sys="hub"]', () => this.leavePage('hub', o.reopen));
     this.on(s, '[data-sys="controls"]', () => this.showControls({ main: true, hub: true, ...o, controls: false }));
     s.querySelectorAll<HTMLButtonElement>('[data-sys="fullscreen"]').forEach((btn) => {
       // The request runs inside this click (or the key that pressed it): browsers need the gesture.
@@ -976,15 +982,23 @@ export class Menus {
     else this.h.quit();
   }
 
-  /** Hub from any screen: a fight in progress asks first. */
-  private goHub(reopen: () => void): void {
+  /** The pause menu as it was opened last. */
+  private reopenPause: () => void = () => {};
+
+  /**
+   * Hub from any screen, and both ways out that the notice about the hub session has (HubNotice.ts):
+   * a fight in progress asks first. Keep Fighting is `reopen`.
+   */
+  leavePage(to: 'hub' | 'reload', reopen = this.reopenPause): void {
     const fight = this.h.inFight?.() ?? null;
-    if (fight) this.showExitConfirm(reopen, 'hub', fight === 'online');
-    else this.leaveForHub();
+    if (fight) this.showExitConfirm(reopen, to, fight === 'online');
+    else this.leave(to);
   }
 
-  private leaveForHub(): void {
-    if (this.h.toHub) this.h.toHub();
+  private leave(to: 'hub' | 'reload' | 'menu'): void {
+    if (to === 'menu') this.h.quit();
+    else if (to === 'reload') this.h.reload?.();
+    else if (this.h.toHub) this.h.toHub();
     else this.h.exitHub();
   }
 
@@ -1219,7 +1233,7 @@ export class Menus {
     this.on(s, '[data-act="loadout"]', () => this.showLoadout());
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnMain('[data-act="settings"]')));
     this.on(s, '[data-act="more"]', () => this.showMore(returnMain('[data-act="more"]'), true));
-    this.on(s, '[data-sys="hub"]', () => this.leaveForHub());
+    this.on(s, '[data-sys="hub"]', () => this.leave('hub'));
     this.paintSignIn();
     this.on(s, '[data-act="shop"]', () => this.h.openShop?.());
     this.on(s, '[data-act="bottle"]', () => this.h.touchBottle?.());
@@ -1791,7 +1805,7 @@ export class Menus {
     const s = this.mount(sheet(mode, `${MODES[mode].name} · Offline`, 'Paused', `<p class="pause-sub">${escapeHtml(subtitle)}</p>`, stages.map(line).join('') + actions, footer), 'pause spell-screen');
     if (!this.pauseOpen) this.h.uiSound('pause');
     this.pauseOpen = true;
-    const reopen = () => this.showPause(subtitle, stages, restartLabel, mode);
+    const reopen = (this.reopenPause = () => this.showPause(subtitle, stages, restartLabel, mode));
     const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
     this.on(s, '[data-act="mute"]', (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
@@ -1810,22 +1824,28 @@ export class Menus {
   }
 
   /**
-   * Return to Hub or Main Menu mid-fight asks first: leaving ends this fight with no result (the
+   * Return to Hub, Reload or Main Menu mid-fight asks first: leaving ends this fight with no result (the
    * main menu's Return to Hub leaves at once). Online, leaving is a forfeit.
    */
-  showExitConfirm(back: () => void, to: 'hub' | 'menu' = 'hub', online = false): void {
-    const where = to === 'hub' ? 'the Hub' : 'the Main Menu';
+  showExitConfirm(back: () => void, to: 'hub' | 'menu' | 'reload' = 'hub', online = false): void {
+    const [title, leave] = {
+      hub: ['Return to Hub?', 'Leave for the Hub'],
+      menu: ['Quit to Main Menu?', 'Leave for the Main Menu'],
+      reload: ['Reload the game?', 'Reload'],
+    }[to];
+    const kept = to === 'menu' || (this.h.progressKept?.() ?? true);
     const note = online
       ? 'Leaving counts as a forfeit: the match is lost. 0 Tickets either way.'
-      : 'This fight ends here and counts for nothing. Saved gauntlet progress, learned spells and your staff are kept.';
+      : `This fight ends here and counts for nothing. ${kept
+        ? 'Saved gauntlet progress, learned spells and your staff are kept.'
+        : 'This browser does not store your progress. What you won on this visit is gone when you leave the page.'}`;
     const mode = online ? 'online' : this.sessionMode;
-    const title = to === 'hub' ? 'Return to Hub?' : 'Quit to Main Menu?';
     const s = this.mount(sheet(mode, MODES[mode].name, title, '', `<p class="rune-note">${note}</p>
       <button class="primary sheet-action" data-act="stay" data-back data-autofocus>Keep Fighting</button>
-      <button class="sheet-action" data-act="leave">${online ? 'Forfeit and Leave' : `Leave for ${where}`}</button>`, ''), 'exit-confirm spell-screen');
+      <button class="sheet-action" data-act="leave">${online ? `Forfeit and ${to === 'reload' ? 'Reload' : 'Leave'}` : leave}</button>`, ''), 'exit-confirm spell-screen');
     this.focus('[data-act="stay"]');
     this.on(s, '[data-act="stay"]', back);
-    this.on(s, '[data-act="leave"]', () => (to === 'hub' ? this.leaveForHub() : this.h.quit()));
+    this.on(s, '[data-act="leave"]', () => this.leave(to));
   }
 
   /** The five-step gauntlet ladder: cleared, current and locked fights. */
@@ -2324,7 +2344,7 @@ export class Menus {
     const s = this.mount(sheet('online', 'Online Duel · Live', 'Duel menu', '<p>The fight keeps going while this is open.</p>',
       '<button class="primary sheet-action" data-act="resume" data-autofocus>Return to duel</button><button class="sheet-action" data-act="settings">Settings</button><button class="sheet-action" data-act="forfeit">Forfeit duel</button><button class="sheet-action" data-act="quit" data-sys-main>Main menu</button>',
       `<button data-act="return">${this.keyHint('Esc')}Return to duel</button><button data-act="more">More</button>`), 'online-pause spell-screen');
-    const reopen = () => this.showOnlinePause(h);
+    const reopen = (this.reopenPause = () => this.showOnlinePause(h));
     const returnTo = (act: string) => () => { reopen(); this.focus(`[data-act="${act}"]`); };
     this.on(s, '[data-act="resume"], [data-act="return"]', h.resume);
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnTo('settings')));

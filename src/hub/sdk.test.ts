@@ -122,6 +122,11 @@ describe('Sproto Duel hub integration', () => {
       expect(boot).toMatch(/^beginHubPage\(\);/);
     });
 
+    it('lets the app ask before the notice about the hub ends a fight', () => {
+      expect(boot).toMatch(/\{ reload: \(\) => app\.leavePage\('reload'\), toHub: \(\) => app\.leavePage\('hub'\) \}/);
+      expect(boot).not.toMatch(/location\.reload|exitHub/);
+    });
+
     // Without this line no question, no notice and no "New item" ever shows, and nothing else fails.
     it('draws the account desk with every frame', () => {
       expect(boot).toMatch(/const desk = new AccountDesk\(app, hub, campaign, attached\);\s*game\.onFrame\(\(\) => desk\.frame\(\)\);/);

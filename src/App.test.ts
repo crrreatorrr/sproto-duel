@@ -454,6 +454,29 @@ describe('Sign in', () => {
   });
 });
 
+describe('Back to hub and Reload on the notice about the hub session', () => {
+  it('hold a fight that still runs, and then ask like its own menu', () => {
+    const { app, menus } = fakeApp({ mode: 'quick' });
+    menus.leavePage = vi.fn();
+    call('leavePage', app, 'reload');
+    expect(app.pause).toHaveBeenCalledTimes(1);
+    expect(menus.leavePage).toHaveBeenCalledWith('reload');
+    expect((app.pause as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]).toBeLessThan(menus.leavePage.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('an online match that ends because the hub session is over', () => {
+  it('names Sign in only where the game has it', () => {
+    for (const [canSignIn, words] of [[false, /^Your hub visit has ended\. Enter again from the hub\.$/], [true, /Sign in/]] as const) {
+      const s = {};
+      const openOnline = vi.fn();
+      const { app } = fakeApp({ mode: 'online', state: 'menu', onlineSession: s, openOnline, hub: { hasSignIn: canSignIn } });
+      call('onOnlineEnded', app, s, 'session_closed');
+      expect(openOnline.mock.calls[0][0]).toMatch(words);
+    }
+  });
+});
+
 describe('Auto graphics', () => {
   it('a very slow phone keeps the lower level that helped: the watcher sees real frame times', () => {
     const { app, game } = fakeApp({

@@ -217,6 +217,13 @@ async function install() {
     pause: paused(() => m.showPause('Round 2 · 1 to 0')),
     'pause-boss': paused(() => m.showPause('Fight 2 of 5', [{ index: 1, name: 'Bazaar Tycoon', who: 'Bitcoin Obama' }, { index: 0, name: 'Tantrum', who: 'The Midget', down: true }], 'Restart Fight', 'gauntlet')),
     'exit-confirm': paused(() => m.showExitConfirm(noop, 'menu')),
+    // Its longest text: for a browser that stores nothing.
+    'exit-confirm-reload': paused(() => {
+      const { progressKept } = m.h;
+      m.h.progressKept = () => false;
+      m.showExitConfirm(noop, 'reload');
+      m.h.progressKept = progressKept;
+    }),
     'online-pause': paused(() => m.showOnlinePause({ resume: noop, forfeit: noop })),
     reveal: () => m.showSpellReveal('carpet', { next: { label: 'Next fight', sub: 'Glowie', action: noop }, menu: noop }),
     'results-quick': () => results({}),
