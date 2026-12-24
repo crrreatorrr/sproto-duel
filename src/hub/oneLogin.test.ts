@@ -1,0 +1,517 @@
+// @vitest-environment happy-dom
+/**
+ * One login from start to end: this game's link, saves and menus on the real SDK, against the mock hub
+ * that comes with SDK 0.17.0. The vendored 0.16.1 has no such mock, so these are skipped until 0.17.0 is
+ * vendored. AccountDesk.test.ts, link.test.ts and campaign/progress.test.ts cover the parts on doubles.
+ */
+import * as hubSdk from '@metaverse/hub-sdk';
+import { HubSdkError, createHubSdk, hubVisitStarting, type HubSdk, type KeyValue } from '@metaverse/hub-sdk';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Campaign } from '../campaign/Campaign';
+import { BOSSES } from '../campaign/levels';
+import { PROGRESS_KEY, learnedSpells, type CampaignProgress } from '../campaign/progress';
+import { REWARD_SPELLS } from '../spells/rewardCatalog';
+import { AccountDesk, type DeskApp } from './AccountDesk';
+import { beginHubPage, connectHub, type HubLink } from './link';
+import { GAUNTLET_ITEM, NOT_CONFIRMED } from './robe';
+import { importResultText } from './sdkNext';
+import { beginMockVisit, createMockHub, type MockHub, type MockPage } from './testing/mockHub';
+
+const HOUR = 3_600_000;
+const EARNED = 'You earned Warlock Robe';
+/** The SDK's own words. One without `loaded` says `device` there. */
+const ENDED = (hubSdk as { SESSION_ENDED_TEXT?: Record<'saved' | 'device', string> & { loaded?: string } }).SESSION_ENDED_TEXT!;
+
+const disk = (): KeyValue & { values: Map<string, string> } => {
+  const values = new Map<string, string>();
+  return { values, getItem: (k) => values.get(k) ?? null, setItem: (k, v) => void values.set(k, v), removeItem: (k) => void values.delete(k) };
+};
+
+/** The App as far as the desk sees it. */
+class FakeApp implements DeskApp {
+  busy = false;
+  feedbackOpen = false;
+  onGauntletClear: (() => void) | null = null;
+  toasts: string[] = [];
+  questions: string[] = [];
+  answer: (choice: 'add' | 'not-mine' | 'later') => void = () => {};
+  link: HubLink | null = null;
+  menus = {
+    visible: true,
+    current: 'main' as string | null,
+    toasting: false,
+    toast: (title: string, sub?: string) => void this.toasts.push(`${title}|${sub}`),
+    showMain: () => { this.menus.current = 'main'; },
+    paintSignIn: () => {},
+    showImport: (text: { question: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
+      this.menus.current = 'import';
+      this.questions.push(text.question);
+      this.answer = answer;
+    },
+  };
+
+  signIn(): void {
+    this.link?.signIn();
+  }
+}
+
+describe.skipIf(!createMockHub)('one login on the mock hub', () => {
+  let hub: MockHub;
+  /** This browser's local storage. */
+  let browser: ReturnType<typeof disk>;
+  let app: FakeApp;
+  let desk: AccountDesk;
+  let link: HubLink;
+  let campaign: Campaign;
+  let sdk: HubSdk;
+  /** RPCs that do not get out until this is emptied. */
+  let cut: string[];
+
+  const notice = () => document.querySelector('.hub-notice');
+  const press = (label: string) => [...notice()!.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+  const cloud = (player?: string) => hub.player(player).save('sproto').data as unknown as CampaignProgress | null;
+  const deviceCopy = () => browser.values.get(PROGRESS_KEY);
+  const reports = () => hub.calls('session.event').filter((c) => c.body.eventId === 'sproto.gauntlet_complete');
+  const robes = (player?: string) => hub.player(player).items.filter((id) => id === GAUNTLET_ITEM).length;
+
+  /** Lets answers and timers of the next seconds arrive, with the menu drawing meanwhile. */
+  async function settle(ms = 6000): Promise<void> {
+    for (let i = 0; i < 12; i++) {
+      await vi.advanceTimersByTimeAsync(ms / 12);
+      desk.frame();
+    }
+  }
+
+  /** The game loads on `page`, in the order main.ts does it. */
+  async function load(page: MockPage, busy = false): Promise<string> {
+    document.body.innerHTML = '';
+    vi.stubGlobal('sessionStorage', page.env.session);
+    const { kind } = beginMockVisit(page);
+    const client = page.env.client!;
+    const rpc: typeof client.rpc = async (id, ...rest) => {
+      if (cut.includes(id)) throw new TypeError('Failed to fetch');
+      return client.rpc(id, ...rest);
+    };
+    sdk = createHubSdk({ ...page.env, client: { ...client, rpc } });
+    campaign = new Campaign({ storage: browser, pushDelayMs: 0 });
+    if (hubVisitStarting('sproto', page.env.readHash?.() ?? '', page.env.session)) campaign.hold();
+    link = await connectHub(sdk);
+    const attached = link.connected && link.playerId ? campaign.attach(link.sdk, link.playerId) : (campaign.release(), Promise.resolve());
+    app = new FakeApp();
+    app.busy = busy;
+    app.link = link;
+    desk = new AccountDesk(app, link, campaign, attached);
+    await settle();
+    return kind;
+  }
+
+  async function visit(player?: string): Promise<MockPage> {
+    const page = hub.page('sproto', { hash: await hub.enter('sproto', { player }) });
+    await load(page);
+    return page;
+  }
+
+  async function signIn(page: MockPage, opts: { player?: string; cancel?: boolean } = {}): Promise<MockPage> {
+    expect(link.signInLabel).toBe('Sign in');
+    app.signIn();
+    const back = page.reload(await hub.signIn(page.left()!, opts));
+    expect(await load(back)).toBe(opts.cancel ? 'cancelled' : 'signed_in');
+    return back;
+  }
+
+  function win(fights: number): void {
+    campaign.startNew();
+    for (let i = 0; i < fights; i++) {
+      if (campaign.recordWin() === 'complete') app.onGauntletClear?.();
+      campaign.advance();
+    }
+  }
+  const clearGauntlet = () => win(BOSSES.length);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    hub = createMockHub!({ HubSdkError, player: { name: 'kenji' } });
+    browser = disk();
+    cut = [];
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  describe('signing in', () => {
+    it('comes back to the same address, with no ticket and no state left in it', async () => {
+      const page = hub.page('sproto', { search: '?theme=moonlit', hash: '#mine' });
+      await load(page);
+      expect(link.connected).toBe(false);
+      const back = await signIn(page);
+      expect(link.connected).toBe(true);
+      expect(link.signInLabel).toBeNull();
+      expect(back.address()).toMatch(/\?theme=moonlit#mine$/);
+    });
+
+    it('the real page, too, is cleaned before the game reads it', () => {
+      history.replaceState(null, '', '/?theme=moonlit#signin=cancelled&state=abc&mine=1');
+      beginHubPage();
+      expect(location.search + location.hash).toBe('?theme=moonlit#mine=1');
+    });
+
+    it('cancelled: everything is as before, and the button is still there', async () => {
+      const page = hub.page('sproto', { search: '?theme=moonlit' });
+      await load(page);
+      win(2);
+      const before = deviceCopy();
+      const back = await signIn(page, { cancel: true });
+      expect(back.address()).toMatch(/\?theme=moonlit$/);
+      expect(link.connected).toBe(false);
+      expect(link.signInLabel).toBe('Sign in');
+      expect(deviceCopy()).toBe(before);
+      expect(campaign.canContinue).toBe(true);
+      expect(app.questions).toEqual([]);
+      expect(notice()).toBeNull();
+    });
+
+    it('a guest of the plaza is offered an account, and is not asked about this browser\'s progress', async () => {
+      await load(hub.page('sproto'));
+      win(2);
+      hub.player('visitor').guest = true;
+      await visit('visitor');
+      expect(link.connected).toBe(true);
+      expect(link.signInLabel).toBe('Create account');
+      expect(app.questions).toEqual([]);
+    });
+
+    it('a ticket that another site sent is taken out and not used', async () => {
+      const page = hub.page('sproto', { hash: await hub.enter('sproto'), referrer: 'https://elsewhere.example/' });
+      expect(await load(page)).toBe('refused');
+      expect(page.address()).not.toContain('t=');
+      expect(link.connected).toBe(false);
+      expect(campaign.owner().kind).toBe('device');
+    });
+  });
+
+  describe('the question about this browser\'s progress', () => {
+    /** An account that knows every spell, and a browser that forgot its own once, then learned one again. */
+    async function accountAndDevice(): Promise<MockPage> {
+      hub.player().save('sproto', { clears: 1, defeated: ['sahil'], spells: Object.fromEntries(REWARD_SPELLS.map((id) => [id, 0])), forgets: 0, practiceDone: false });
+      const page = hub.page('sproto');
+      await load(page);
+      win(3);
+      campaign.forgetSpells();
+      win(2);
+      campaign.markPracticeDone();
+      return page;
+    }
+
+    it('yes: adds it once, and the account keeps every spell this browser has forgotten', async () => {
+      const page = await accountAndDevice();
+      const before = deviceCopy();
+      const back = await signIn(page);
+      expect(app.questions).toHaveLength(1);
+      expect(app.questions[0]).toMatch(/^Add progress from this device to kenji\? .*Practice done\. You can do this once/);
+      // Until the answer the account is only the account's.
+      expect(campaign.practiceDone).toBe(false);
+
+      app.answer('add');
+      expect(app.menus.current).toBe('main');
+      await settle();
+      expect(app.toasts).toContain(`Your progress|${importResultText('imported')}`);
+      expect(learnedSpells(cloud()!)).toEqual([...REWARD_SPELLS]);
+      expect(cloud()).toMatchObject({ clears: 1, forgets: 0, practiceDone: true });
+      expect(cloud()!.defeated.length).toBeGreaterThan(1);
+      // The run stays behind, and so does the browser's own copy.
+      expect(campaign.canContinue).toBe(false);
+      expect(deviceCopy()).toBe(before);
+
+      await load(back.reload());
+      expect(app.questions).toEqual([]);
+      expect(learnedSpells(campaign.progress)).toEqual([...REWARD_SPELLS]);
+    });
+
+    it('a win between the question and the answer is kept, and so is what another device saved', async () => {
+      const page = hub.page('sproto');
+      await load(page);
+      win(1);
+      await signIn(page);
+      expect(app.questions).toHaveLength(1);
+      campaign.markPracticeDone();
+      hub.player().save('sproto', { ...cloud(), clears: 4, defeated: ['tinubu'], spells: {}, forgets: 0, practiceDone: false });
+      app.answer('add');
+      await settle();
+      expect(cloud()).toMatchObject({ clears: 4, practiceDone: true });
+      expect(cloud()!.defeated).toEqual(expect.arrayContaining(['sahil', 'tinubu']));
+      expect(learnedSpells(cloud()!)).toEqual([BOSSES[0].reward]);
+    });
+
+    it('not mine: nothing is added, and this browser does not ask that account again', async () => {
+      const back = await signIn(await accountAndDevice());
+      app.answer('not-mine');
+      await settle();
+      expect(cloud()).toMatchObject({ practiceDone: false });
+      await load(back.reload());
+      expect(app.questions).toEqual([]);
+    });
+
+    it('not now: nothing is stored, and the next visit asks again', async () => {
+      const back = await signIn(await accountAndDevice());
+      const stored = new Map(browser.values);
+      app.answer('later');
+      await settle();
+      expect(app.questions).toHaveLength(1);
+      expect(browser.values).toEqual(stored);
+      await load(back.reload());
+      expect(app.questions).toHaveLength(1);
+    });
+
+    it('the hub is not told and nothing is lost when the save does not get out: the next visit finishes it', async () => {
+      const page = await accountAndDevice();
+      const back = await signIn(page);
+      cut = ['save.put'];
+      app.answer('add');
+      await settle();
+      expect(app.toasts).toContain(`Your progress|${importResultText('pending')}`);
+      expect(hub.calls('account.import_decide')).toHaveLength(0);
+      expect(campaign.practiceDone).toBe(true);
+      cut = [];
+      await load(back.reload());
+      expect(app.questions).toEqual([]);
+      expect(cloud()).toMatchObject({ practiceDone: true });
+      expect(learnedSpells(cloud()!)).toEqual([...REWARD_SPELLS]);
+    });
+
+    it('never comes up in a fight or in the feedback window, only on the main menu', async () => {
+      const page = await accountAndDevice();
+      app.signIn();
+      await load(page.reload(await hub.signIn(page.left()!)), true);
+      expect(app.questions).toEqual([]);
+      app.busy = false;
+      app.feedbackOpen = true;
+      await settle();
+      expect(app.questions).toEqual([]);
+      app.feedbackOpen = false;
+      app.menus.current = 'loadout';
+      await settle();
+      expect(app.questions).toEqual([]);
+      app.menus.current = 'main';
+      await settle();
+      expect(app.questions).toHaveLength(1);
+    });
+  });
+
+  describe('a session that ends on the open page', () => {
+    const endings: [string, boolean, (page: MockPage) => Promise<unknown>][] = [
+      ['the 6 hours are over', true, async () => hub.advance(6 * HOUR + 1000)],
+      ['another game was opened', true, async () => (hub.enter as (g: string) => Promise<string>)('nobu')],
+      ['signed out in the plaza', false, async () => hub.plaza().rpc('account.sign_out')],
+      ['closed', true, async () => (sdk as unknown as { rpc(id: string, body: object): Promise<unknown> }).rpc('session.close', { reason: 'test' })],
+    ];
+
+    it.each(endings)('%s: says so once, keeps what is won, and signing in again brings everything', async (_name, savesContinue, end) => {
+      const page = await visit();
+      win(1);
+      await settle();
+      await end(page);
+      app.busy = true;
+      // A win in the fight that is going on: its report finds out that the session is over.
+      campaign.advance();
+      campaign.markPracticeDone();
+      void link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'sahil', godMode: false, elapsed: 60 });
+      await settle();
+      expect(link.ended).toEqual({ savesContinue });
+      expect(notice()).toBeNull();
+
+      const focused = document.activeElement;
+      app.busy = false;
+      await settle();
+      expect(notice()!.textContent).toContain(savesContinue ? ENDED.saved : ENDED.device);
+      expect(document.activeElement).toBe(focused);
+      // A fight that starts puts it away; closing it is for good.
+      app.busy = true;
+      await settle();
+      expect(notice()).toBeNull();
+      app.busy = false;
+      await settle();
+      press('Keep playing');
+      for (const busy of [false, true, false]) {
+        app.busy = busy;
+        await settle();
+        expect(notice()).toBeNull();
+      }
+      expect(link.signInLabel).toBe('Sign in');
+
+      // Played on: it stays with the account, and nothing goes to this browser's own copy.
+      expect(campaign.owner().kind).toBe('account');
+      clearGauntlet();
+      await settle();
+      expect(deviceCopy()).toBeUndefined();
+      expect(robes()).toBe(0);
+      expect(app.toasts.filter((t) => t.includes(EARNED))).toEqual([]);
+
+      await signIn(page);
+      expect(app.questions).toEqual([]);
+      expect(cloud()).toMatchObject({ clears: 1, practiceDone: true });
+      expect(campaign.unlocked).toHaveLength(BOSSES.length);
+      expect(robes()).toBe(1);
+      expect(app.toasts.filter((t) => t.includes(EARNED))).toHaveLength(1);
+    });
+
+    it.each(endings.filter(([, savesContinue]) => savesContinue))('%s, and the last win does not get out: it is on this device, and "saved" only once it is through', async (_name, _saves, end) => {
+      const page = await visit();
+      app.busy = true;
+      await end(page);
+      cut = ['save.put'];
+      win(1);
+      // Its report finds out that the session is over.
+      await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'sahil', godMode: false, elapsed: 60 });
+      app.busy = false;
+      const said = new Set<string | undefined>();
+      for (let i = 0; i < 40; i++) {
+        await settle(120);
+        said.add(notice()?.querySelector('p')?.textContent ?? undefined);
+      }
+      expect(cloud()?.defeated ?? []).toEqual([]);
+      expect([...said].filter(Boolean)).toEqual([ENDED.device]);
+      cut = [];
+      await settle(60_000);
+      expect(cloud()!.defeated).toEqual(['sahil']);
+      expect(notice()!.textContent).toContain(ENDED.saved);
+    });
+
+    it('an exchange is refused, says why and is not sent later; the button leads to the sign-in', async () => {
+      const page = await visit();
+      await hub.plaza().rpc('account.sign_out');
+      const result = await link.exchangeTickets(20);
+      expect(result).toEqual({ ok: false, message: 'Your hub session has ended. Nothing was exchanged. Sign in again to exchange Tickets.' });
+      await settle();
+      press('Sign in');
+      expect(page.left()).toMatch(/#signin=sproto&state=/);
+      await signIn(page);
+      expect(hub.calls('tickets.exchange').filter((c) => c.body.tickets === 20).length).toBeLessThanOrEqual(1);
+      expect(await link.refreshBalance()).toBe(0);
+    });
+
+    it('a page that loads after the sign-out plays on this browser and says so', async () => {
+      const page = await visit();
+      await hub.plaza().rpc('account.sign_out');
+      await load(page.reload());
+      expect(link.connected).toBe(false);
+      expect(campaign.owner().kind).toBe('device');
+      expect(notice()!.textContent).toContain(ENDED.loaded ?? ENDED.device);
+    });
+  });
+
+  describe('the item for clearing the Boss Gauntlet', () => {
+    const earned = () => app.toasts.filter((t) => t.includes(EARNED));
+
+    it('comes with the clear, is said once, and is not asked for again', async () => {
+      const page = await visit();
+      win(BOSSES.length - 1);
+      await settle();
+      expect(reports()).toEqual([]);
+      clearGauntlet();
+      app.busy = true;
+      await settle();
+      expect(app.toasts).toEqual([]);
+      app.busy = false;
+      await settle();
+      expect(robes()).toBe(1);
+      expect(earned()).toHaveLength(1);
+      expect(earned()[0]).toMatch(/^New item\|You earned Warlock Robe\. Use it in /);
+      clearGauntlet();
+      await settle();
+      await load(page.reload());
+      clearGauntlet();
+      await settle();
+      expect(earned()).toEqual([]);
+      expect(reports()).toHaveLength(1);
+      expect(robes()).toBe(1);
+    });
+
+    it('a lost answer: the inventory says it, once, and there is one item', async () => {
+      const page = await visit();
+      hub.fail('session.event', 'lost_answer');
+      clearGauntlet();
+      await settle();
+      expect(robes()).toBe(1);
+      expect(earned()).toHaveLength(1);
+      await load(page.reload());
+      expect(earned()).toEqual([]);
+      expect(robes()).toBe(1);
+    });
+
+    it('no connection: not confirmed yet, never earned, and the next page gets it', async () => {
+      const page = await visit();
+      cut = ['session.event', 'inventory.get', 'save.put', 'profile.get'];
+      clearGauntlet();
+      await settle(10_000);
+      expect(app.toasts).toEqual([NOT_CONFIRMED.join('|')]);
+      expect(robes()).toBe(0);
+      cut = [];
+      await load(page.reload());
+      expect(robes()).toBe(1);
+      expect(earned()).toHaveLength(1);
+      await load(page.reload());
+      expect(earned()).toEqual([]);
+    });
+
+    it('back online on the same page: asks again by itself', async () => {
+      await visit();
+      cut = ['session.event', 'inventory.get'];
+      clearGauntlet();
+      await settle(10_000);
+      expect(robes()).toBe(0);
+      cut = [];
+      await settle(70_000);
+      expect(robes()).toBe(1);
+      expect(earned()).toHaveLength(1);
+    });
+
+    it('comes for a clear in the account\'s save from before', async () => {
+      hub.player().save('sproto', { clears: 2, defeated: [], spells: {}, forgets: 0, practiceDone: false });
+      await visit();
+      expect(robes()).toBe(1);
+      expect(earned()).toHaveLength(1);
+    });
+
+    it('a clear without an account: nothing is sent, and it counts once it is added', async () => {
+      const page = hub.page('sproto');
+      await load(page);
+      clearGauntlet();
+      await settle();
+      expect(hub.calls('session.event')).toEqual([]);
+      expect(app.toasts).toEqual([]);
+      const back = await signIn(page);
+      expect(robes()).toBe(0);
+      app.answer('add');
+      await settle();
+      expect(robes()).toBe(1);
+      expect(earned()).toHaveLength(1);
+      await load(back.reload());
+      expect(reports()).toHaveLength(1);
+      expect(earned()).toEqual([]);
+    });
+
+    it('a hub without items: nothing is promised', async () => {
+      hub = createMockHub!({ HubSdkError, features: ['identity.v1', 'import.v1'] });
+      await visit();
+      clearGauntlet();
+      await settle(10_000);
+      expect(app.toasts).toEqual([]);
+    });
+  });
+
+  it('a Ticket cap hides no item: what a boss win gave is still said, once', async () => {
+    await visit();
+    hub.fail('session.event', { error: 'daily_ticket_cap', tickets: 0, relic_granted: 'tinubu_crown', granted_items: ['pet_presidential_sproto'] });
+    hub.player().give('pet_presidential_sproto');
+    const notes: string[] = [];
+    const reported = link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'tinubu', godMode: false, elapsed: 60 }, (title, sub) => notes.push(`${title}|${sub}`));
+    await settle();
+    await reported;
+    desk.frame();
+    expect(notes).toEqual([expect.stringMatching(/^No Tickets\|Daily Ticket limit reached.*Archmage's Crown$/)]);
+    expect(app.toasts).toEqual([expect.stringMatching(/^New item\|You earned Presidential Sproto/)]);
+  });
+});

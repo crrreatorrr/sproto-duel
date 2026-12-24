@@ -1,0 +1,134 @@
+import type { Campaign } from '../campaign/Campaign';
+import type { Menus } from '../ui/Menus';
+import { showSessionEnded } from '../ui/HubNotice';
+import type { HubLink } from './link';
+import { GAUNTLET_ITEM, GauntletItem } from './robe';
+import { announceEarned, importResultText, importText, newItems, sessionEndedText, type ImportOffer } from './sdkNext';
+
+/** What the desk needs of the App. */
+export interface DeskApp {
+  /** A fight, or an online search or match. */
+  readonly busy: boolean;
+  readonly feedbackOpen: boolean;
+  readonly menus: Pick<Menus, 'visible' | 'current' | 'toasting' | 'toast' | 'showMain' | 'paintSignIn' | 'showImport'>;
+  signIn(): void;
+  onGauntletClear: (() => void) | null;
+}
+
+/**
+ * What one login for every game shows in Duel's menus (SDK 0.17.0): the question about this browser's
+ * progress, the notice that the hub session has ended, and items the hub confirmed. All of it waits
+ * until no fight, online search or feedback window is up. Without a hub session, and with SDK 0.16.1,
+ * nothing here ever shows.
+ *
+ * When the session ends on an open page the campaign stays attached to the account: calling
+ * `release()` there would put new wins into this browser's own copy, and an account that has already
+ * taken that copy once would never get them.
+ */
+export class AccountDesk {
+  private readonly item: GauntletItem;
+  private readonly news: (readonly [string, string])[] = [];
+  private question: 'open' | 'looking' | 'done' = 'open';
+  private notice: HTMLElement | null = null;
+  /** What the notice on screen says, and all it said when the player closed it. */
+  private shown = '';
+  private readonly closed = new Set<string>();
+  /** The last win has been sent to the cloud, or its save was under way or had failed already. */
+  private sent = false;
+
+  /** `attached`: the account's save has been read (or could not be). */
+  constructor(
+    private readonly app: DeskApp,
+    private readonly hub: HubLink,
+    private readonly campaign: Pick<Campaign, 'owner' | 'saved' | 'sync' | 'flush' | 'subscribe' | 'importOffer'>,
+    attached: Promise<unknown>,
+  ) {
+    const say = (title: string, sub: string) => void this.news.push([title, sub]);
+    this.item = new GauntletItem(hub, campaign, say);
+    hub.onEarned = (item) => say('New item', item.text);
+    app.onGauntletClear = () => void this.item.check(true);
+    // The save shows a clear from before: after the first sync, and whenever one arrives later, from
+    // another device or added from this browser.
+    const look = () => {
+      campaign.subscribe(() => void this.item.check());
+      return this.item.check();
+    };
+    void attached.then(look, look);
+    void attached.then(() => this.waited(say), () => this.waited(say));
+  }
+
+  /** What a report from an earlier visit won while this page's `init` ran. The gauntlet's own item has its own news. */
+  private async waited(say: (title: string, sub: string) => void): Promise<void> {
+    const { init, sdk } = this.hub;
+    const items = init ? newItems(init).filter((id) => id !== GAUNTLET_ITEM) : [];
+    if (init && items.length) await announceEarned(sdk, init, (item) => say('New item', item.text), items);
+  }
+
+  /** Once per rendered frame. */
+  frame(): void {
+    const { app } = this;
+    const free = !app.busy && !app.feedbackOpen && app.menus.visible;
+    this.sessionNotice(free);
+    if (!free) return;
+    if (this.news.length && !app.menus.toasting) app.menus.toast(...this.news.shift()!, 'earned');
+    if (app.menus.current !== 'main') return;
+    app.menus.paintSignIn();
+    if (this.item.waiting) void this.item.check();
+    this.askImport();
+  }
+
+  /**
+   * Never takes the focus, and steps aside for a fight. A sentence that the player closed does not come
+   * back. "Saved" is said only when the cloud has the last win: until that is known, what is on screen stays.
+   */
+  private sessionNotice(free: boolean): void {
+    const ended = this.hub.ended;
+    let text = '';
+    if (!ended || !free) this.sent = false;
+    else {
+      const saved = ended.savesContinue && this.inCloud();
+      text = saved === null ? this.shown : sessionEndedText(ended, saved);
+    }
+    const want = this.closed.has(text) ? '' : text;
+    if (want === this.shown) return;
+    this.notice?.remove();
+    this.shown = want;
+    this.notice = want
+      ? showSessionEnded(want, {
+        signIn: () => this.app.signIn(),
+        closed: () => void this.closed.add(want),
+      })
+      : null;
+  }
+
+  /**
+   * Null while a save is under way. The store sends a win only a moment after it was won and says "synced"
+   * until then, so it is sent now, once after each fight.
+   */
+  private inCloud(): boolean | null {
+    if (!this.sent && this.campaign.sync() === 'synced') void this.campaign.flush();
+    this.sent = true;
+    const sync = this.campaign.sync();
+    return sync === 'syncing' ? null : sync === 'synced';
+  }
+
+  /** Once per page. Looked up on the main menu itself, so that the question is about the progress of now. */
+  private askImport(): void {
+    if (this.question !== 'open' || this.campaign.owner().kind !== 'account' || this.campaign.sync() !== 'synced') return;
+    this.question = 'looking';
+    void this.campaign.importOffer().then((offer) => {
+      const { app } = this;
+      // The player has gone on meanwhile: the main menu asks when it is back.
+      this.question = offer && (app.busy || app.feedbackOpen || app.menus.current !== 'main') ? 'open' : 'done';
+      if (offer && this.question === 'done') app.menus.showImport(importText(offer), (choice) => this.answer(offer, choice));
+    });
+  }
+
+  /** The third answer stores nothing: the next visit asks again. */
+  private answer(offer: ImportOffer, choice: 'add' | 'not-mine' | 'later'): void {
+    if (choice === 'not-mine') void offer.decline();
+    if (choice === 'add') void offer.accept().then((result) => void this.news.push(['Your progress', importResultText(result)]));
+    // After accept: the menu already shows what was added.
+    this.app.menus.showMain();
+  }
+}

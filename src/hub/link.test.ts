@@ -188,7 +188,7 @@ describe('HubLink', () => {
     );
     expect(api.getTicketBalance).toHaveBeenCalledTimes(1);
     expect(api.submitScore).not.toHaveBeenCalled();
-    expect(notes).toEqual(["Tinubu's Crown|Tinubu's Crown"]);
+    expect(notes).toEqual(["Archmage's Crown|Archmage's Crown"]);
     expect(link.balance).toBe(20);
   });
 
@@ -504,6 +504,17 @@ describe('boss win toast when the hub did not pay', () => {
     expect(await beatWith(new HubSdkError('daily_ticket_cap', 'daily_ticket_cap', undefined, 0, undefined, 0))).toEqual(['No Tickets|Daily Ticket limit reached: this win paid none']);
   });
 
+  it('a cap refuses the Tickets, not the Relic: the Crown is still said, by its shown name', async () => {
+    const api = fakeApi();
+    (api.reportEvent as ReturnType<typeof vi.fn>).mockRejectedValue(new HubSdkError('daily_ticket_cap', 'daily_ticket_cap', undefined, 0, undefined, 0, { tickets: 0, relic_granted: 'tinubu_crown' }));
+    const link = new HubLink(api);
+    link.attach(profile());
+    const notes: string[] = [];
+    await link.onDuelWin({ mode: 'gauntlet', playerWon: true, bossId: 'tinubu', godMode: false, elapsed: 9 }, (t, sub) => notes.push(`${t}|${sub}`));
+    expect(notes).toEqual(["No Tickets|Daily Ticket limit reached: this win paid none · Archmage's Crown"]);
+    expect(link.relics).toEqual(['tinubu_crown']);
+  });
+
   it('says an unanswered report is sent again, not that it failed', async () => {
     const [note] = await beatWith(new TypeError('Failed to fetch'));
     expect(note).toMatch(/^Tickets\|Not confirmed yet/);
@@ -523,6 +534,60 @@ describe('match ids off a secure origin', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('a hub session that has ended (SDK 0.17.0)', () => {
+  const ended = (queued?: boolean) => new HubSdkError('session_closed', 'session_closed', undefined, undefined, undefined, undefined, queued === undefined ? undefined : { queued });
+
+  it('a new exchange is not kept, so a retry is a new one; one sent before keeps its id', async () => {
+    const api = fakeApi();
+    const ids: string[] = [];
+    let queued: boolean | undefined = false;
+    (api.exchange as ReturnType<typeof vi.fn>).mockImplementation(async (_t: number, id: string) => {
+      ids.push(id);
+      throw ended(queued);
+    });
+    const link = new HubLink(api);
+    link.attach(profile());
+    expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Your hub session has ended. Nothing was exchanged. Sign in again to exchange Tickets.' });
+    queued = true;
+    expect(await link.exchangeTickets(10)).toMatchObject({ message: expect.stringMatching(/^Not confirmed/) });
+    // An older SDK says nothing: it keeps the exchange, as before.
+    queued = undefined;
+    expect(await link.exchangeTickets(10)).toMatchObject({ message: expect.stringMatching(/^Not confirmed/) });
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(ids[2]).toBe(ids[1]);
+  });
+
+  it('is told apart from a live one and from none, and the visit stays the account\'s', () => {
+    let state: object = { status: 'live' };
+    const api = Object.assign(fakeApi(), { sessionState: () => state });
+    const link = new HubLink(api);
+    link.attach(profile());
+    expect(link.ended).toBeNull();
+    state = { status: 'ended', reason: 'expired', savesContinue: true };
+    expect(link.ended).toEqual({ savesContinue: true });
+    expect(link).toMatchObject({ connected: true, playerId: 'player-1' });
+    state = { status: 'ended', reason: 'signed_out', savesContinue: false, atLoad: true };
+    expect(link.ended).toEqual({ savesContinue: false, atLoad: true });
+    // An answer that came too late for this page is not the session being played.
+    link.late = Promise.resolve(true);
+    expect(link.ended).toBeNull();
+    // SDK 0.16.1 cannot say.
+    expect(new HubLink(fakeApi()).ended).toBeNull();
+  });
+
+  it('after a sign-out Online Duel no longer asks the dead session for a login', () => {
+    let state: object = { status: 'ended', reason: 'expired', savesContinue: true };
+    const link = new HubLink(Object.assign(fakeApi(), { sessionState: () => state }));
+    link.attach(profile());
+    const make = vi.fn(() => null);
+    link.openOnlineRealtime(make);
+    expect(make).toHaveBeenCalledTimes(1);
+    state = { status: 'ended', reason: 'signed_out', savesContinue: false };
+    expect(link.openOnlineRealtime(make)).not.toBeNull();
+    expect(make).toHaveBeenCalledTimes(1);
   });
 });
 

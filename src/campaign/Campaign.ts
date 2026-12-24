@@ -1,10 +1,12 @@
-import type { KeyValue, ProgressCloud, ProgressOwner, ProgressStore, ProgressSync } from '@metaverse/hub-sdk';
+import type { KeyValue, ProgressCloud, ProgressOwner, ProgressSync } from '@metaverse/hub-sdk';
+import type { ImportOffer, ProgressStoreNext } from '../hub/sdkNext';
 import { BOSSES, bossFighters, type BossDef } from './levels';
 import type { RewardSpellId } from '../spells/rewardCatalog';
 import {
   LEGACY_CAMPAIGN_KEY,
   LEGACY_SETTINGS_KEY,
   PROGRESS_KEY,
+  campaignProgressModel,
   canonicalFighters,
   createCampaignStore,
   learnedSpells,
@@ -62,7 +64,8 @@ function defaultStorage(): KeyValue | null {
  * after a clear, so it is not in the store. It is kept on this browser per owner: the device's
  * under `<key>-run`, an account's under `<key>-run@<playerId>`, so one account never continues
  * another's run (a win there would teach spells the account never earned). It does not follow
- * an account to another device.
+ * an account to another device, and `importOffer` leaves it out for the same reason: spells and
+ * clears can be added to an account, the device's unfinished run stays on the device.
  *
  * Two tabs share that cursor. New Gauntlet and a clear number a new run (`<key>-run-id`), and each
  * tab remembers the run it is playing: a win moves the cursor of its own run only forward, and leaves
@@ -81,7 +84,7 @@ export class Campaign {
   private readonly key: string;
   private readonly storage: KeyValue | null;
   private readonly storeOptions: CampaignStoreOptions;
-  private store: ProgressStore<CampaignProgress>;
+  private store: ProgressStoreNext<CampaignProgress>;
   /** The run cursor of the current owner. */
   private next = 0;
   /** The number of the run this tab is playing (`readRunId` when it started or resumed it). */
@@ -313,6 +316,24 @@ export class Campaign {
     const carried = this.carriedRun();
     this.store.release();
     this.switchedOwner(carried);
+  }
+
+  /**
+   * There is progress that only this page has: the browser stores nothing (blocked or full), and no
+   * cloud save has it. Leaving the page loses it.
+   */
+  get onlyOnThisPage(): boolean {
+    return !this.store.persistent() && this.sync() !== 'synced'
+      && JSON.stringify(this.store.get()) !== JSON.stringify(campaignProgressModel.empty());
+  }
+
+  /**
+   * The question whether this browser's own progress is added to the attached account (progress.ts,
+   * `importProgress`), or null when there is nothing to ask. Ask once `attach` has resolved. Null with
+   * an SDK that cannot (0.16.1). Never rejects.
+   */
+  async importOffer(): Promise<ImportOffer | null> {
+    return (await this.store.importOffer?.()) ?? null;
   }
 
   /** Push any unsynced account progress now. */
