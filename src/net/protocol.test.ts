@@ -11,7 +11,7 @@ describe('protocol', () => {
     expect(OP).toMatchObject({
       HELLO: 1, START: 2, SIGNAL: 3, INPUT: 10, SNAPSHOT: 11, ROUND: 12, RESULT: 13, OUTCOME: 14,
       CANCEL: 15, PEER: 16, PING: 17, FORFEIT: 18, ACCEPT: 19, DECLINE: 20, FOUND: 21, ACCEPT_END: 22,
-      REMATCH: 23, REMATCH_STATE: 24, LOG: 25,
+      REMATCH: 23, REMATCH_STATE: 24, LOG: 25, PIECE: 26,
     });
     expect(NET_VERSION).toBe('2');
     expect(matchmakerRequest()).toEqual({
@@ -52,6 +52,17 @@ describe('protocol', () => {
     expect(asOutcome({ status: 'nope' })).toBeNull();
     expect(normalizeStaff('duel_staff_momentum')).toBe('duel_staff_momentum');
     expect(normalizeStaff(42)).toBe('duel_staff_sproto');
+  });
+
+  it('reads that the hub records or checks a match only when it says true', () => {
+    const start = { seat: 1, hostSeat: 0, names: ['a', 'b'], staffs: ['duel_staff_nobu', 'duel_staff_nobu'], seed: 4 };
+    expect(asStart({ ...start, record: true })).toMatchObject({ record: true });
+    const outcome = { status: 'disputed', winnerSeat: null, reason: 'results_differ', paid: {} };
+    expect(asOutcome({ ...outcome, checking: true })).toMatchObject({ checking: true });
+    for (const v of [undefined, false, 1, 'true', null]) {
+      expect(asStart({ ...start, record: v })).not.toHaveProperty('record');
+      expect(asOutcome({ ...outcome, checking: v })).not.toHaveProperty('checking');
+    }
   });
 
   it('parses arena labels', () => {

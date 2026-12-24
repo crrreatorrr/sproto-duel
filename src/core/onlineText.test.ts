@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OutcomeMsg, OutcomeStatus } from '../net/protocol';
-import { onlineReason, onlineTitle } from './onlineText';
+import { disputedText, onlineReason, onlineTitle } from './onlineText';
 
 const outcome = (status: OutcomeStatus, winnerSeat: 0 | 1 | null): OutcomeMsg => ({ status, winnerSeat, reason: '', paid: {} });
 
@@ -21,6 +21,14 @@ describe('online results title', () => {
     for (const s of ['timeout', 'both_left', 'server_shutdown'] as const) expect(onlineTitle(outcome(s, null), 0, [1, 0]).title).toBe('No Contest');
     expect(onlineTitle(outcome('disputed', null), 0, [2, 0]).title).toBe('Victory');
     expect(onlineTitle(outcome('disputed', null), 0, [0, 2]).title).toBe('Defeat');
+  });
+});
+
+describe('a disputed match', () => {
+  it('says that the server checks it only when the hub says so', () => {
+    const o = outcome('disputed', null);
+    expect(disputedText(o, '0 Tickets')).toBe('Disputed: the two results did not match · 0 Tickets');
+    expect(disputedText({ ...o, checking: true }, '0 Tickets')).toBe('Disputed: the two results did not match · 0 Tickets. The server is checking this duel. If the replay confirms a winner, the win counts.');
   });
 });
 

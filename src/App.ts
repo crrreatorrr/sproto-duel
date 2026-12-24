@@ -16,7 +16,7 @@ import { BOSSES, bossDisplayName, type BossDef } from './campaign/levels';
 import { DoubleTap } from './core/DoubleTap';
 import { awayNotice, stallForfeit, STALL_FORFEIT, STAY_HINT, watchAway } from './core/onlineAway';
 import { events } from './core/events';
-import { onlineReason, onlineTitle } from './core/onlineText';
+import { disputedText, onlineReason, onlineTitle } from './core/onlineText';
 import { bindRumble, connectedPadIndices, GamepadInput, PAD_BUTTONS, padsHolding, rewardLabels, spellLabels, unsupportedPads } from './core/Gamepad';
 import { bossModelKeys, nearestStanding, type Game } from './core/Game';
 import { Match } from './core/Match';
@@ -1140,7 +1140,7 @@ export class App {
       case 'forfeit':
         return won ? `Opponent left, you win · ${stake}` : `${(s && stallForfeit(o, s.seat, s.isHost)) ?? 'Forfeited'} · ${stake}`;
       case 'disputed':
-        return `Disputed: the two results did not match · ${stake}`;
+        return disputedText(o, stake);
       case 'draw':
         return `Draw · ${stake}`;
       case 'timeout':

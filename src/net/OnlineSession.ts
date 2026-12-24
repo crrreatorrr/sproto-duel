@@ -9,6 +9,8 @@ import {
   asAcceptEnd, asCancel, asFound, asInput, asOutcome, asPeer, asPing, asRematchState, asStart, NET_VERSION, normalizeRoomCode, OP, parseJson,
   type AcceptEndMsg, type FoundMsg, type OnlineCount, type OutcomeMsg, type PeerMsg, type RematchStateMsg, type ResultMsg, type RoundMsg, type StartMsg,
 } from './protocol';
+import type { PieceMsg } from '../check/pieces';
+import { simVersion } from '../sim-core/version';
 import { InputDigest } from './inputProof';
 import { RemoteInputBuffer } from './RemoteInputBuffer';
 import { SnapshotBuffer } from './SnapshotBuffer';
@@ -258,7 +260,7 @@ export class OnlineSession {
     if (this.joinKind === 'quick') this.setState('accepting');
     else if (this.state !== 'hosting-room') this.setState('starting');
     this.startDeadline = this.opts.scheduler.now() + (this.opts.startTimeoutMs ?? 30_000);
-    this.send(OP.HELLO, { v: this.opts.version ?? NET_VERSION, staff: this.opts.staff });
+    this.send(OP.HELLO, { v: this.opts.version ?? NET_VERSION, staff: this.opts.staff, sim: simVersion() });
   }
 
   /** Times the realtime link came back within the grace window. */
@@ -310,6 +312,7 @@ export class OnlineSession {
         if (this.state !== 'accepting' && this.state !== 'starting' && this.state !== 'hosting-room' && this.state !== 'joining-room') return;
         const first = this.start === null;
         this.start = s;
+        this.remoteInput.takeAll = !!s.record;
         this.startDeadline = Infinity;
         this.setState('playing');
         if (first) this.emit('start', s);
@@ -513,6 +516,11 @@ export class OnlineSession {
   /** Host: a round just ended (the server's sanity record). */
   sendRound(msg: RoundMsg): void {
     if (this.state === 'playing' && this.isHost) this.send(OP.ROUND, msg);
+  }
+
+  /** Host: the next 60 ticks of the match, for the hub's record. Not queued while the link is down. */
+  sendPiece(msg: PieceMsg): void {
+    if (this.state === 'playing' && this.isHost) this.send(OP.PIECE, msg);
   }
 
   /** Both: how the match ended, as this client saw it. The server's OUTCOME follows. */

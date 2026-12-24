@@ -157,6 +157,29 @@ describe('OnlineSession with FakeArenaServer', () => {
     expect(a.outcome?.paid).toEqual({});
   });
 
+  it('HELLO names the sim, and only the host sends pieces, only while the match runs', async () => {
+    const env = setup(), { clock, server, a, b } = env, sent: [string, number, unknown][] = [];
+    server.record = true;
+    for (const [name, s] of [['a', a], ['b', b]] as const) {
+      const own = s as unknown as { send(op: number, body: unknown): void }, real = own.send.bind(s);
+      own.send = (op, body) => {
+        if (op === OP.HELLO || op === OP.PIECE) sent.push([name, op, body]);
+        real(op, body);
+      };
+    }
+    const piece = { n: 0, i: ['', ''] as [string, string], g: [-1, 60], h: '' };
+    a.sendPiece(piece);
+    const code = await a.createRoom();
+    void b.joinRoom(code!);
+    await run(clock, 1000, [a, b]);
+    expect([a.state, b.state, a.start?.record, b.start?.record]).toEqual(['playing', 'playing', true, true]);
+    const hello = { staff: 'duel_staff_moonward', sim: 'dev' };
+    expect(sent).toMatchObject([['a', OP.HELLO, hello], ['b', OP.HELLO, hello]]);
+    a.sendPiece(piece);
+    b.sendPiece(piece);
+    expect(sent.slice(2)).toEqual([['a', OP.PIECE, piece]]);
+  });
+
   it('a quick quit forfeits unpaid', async () => {
     const { clock, server, a, b } = await playing();
     b.forfeit();
