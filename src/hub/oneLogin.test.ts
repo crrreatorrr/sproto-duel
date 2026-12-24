@@ -14,6 +14,7 @@ import { REWARD_SPELLS } from '../spells/rewardCatalog';
 import { AccountDesk, type DeskApp } from './AccountDesk';
 import { beginHubPage, connectHub, type HubLink } from './link';
 import { GAUNTLET_ITEM, NOT_CONFIRMED } from './robe';
+import { importResultText } from './sdkNext';
 import { beginMockVisit, createMockHub, type MockHub, type MockPage } from './testing/mockHub';
 
 const HOUR = 3_600_000;
@@ -216,7 +217,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       app.answer('add');
       expect(app.menus.current).toBe('main');
       await settle();
-      expect(app.toasts).toContain('Progress added|It is in your account now, on every device.');
+      expect(app.toasts).toContain(`Your progress|${importResultText('imported')}`);
       expect(learnedSpells(cloud()!)).toEqual([...REWARD_SPELLS]);
       expect(cloud()).toMatchObject({ clears: 1, forgets: 0, practiceDone: true });
       expect(cloud()!.defeated.length).toBeGreaterThan(1);
@@ -270,7 +271,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       cut = ['save.put'];
       app.answer('add');
       await settle();
-      expect(app.toasts).toContain('Progress added here|Your account does not have all of it yet. Your next visit finishes it.');
+      expect(app.toasts).toContain(`Your progress|${importResultText('pending')}`);
       expect(hub.calls('account.import_decide')).toHaveLength(0);
       expect(campaign.practiceDone).toBe(true);
       cut = [];

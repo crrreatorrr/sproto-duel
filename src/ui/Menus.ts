@@ -19,6 +19,7 @@ import { ARENA_NAMES, BOSSES, bossDisplayName, type BossDef, type BossFighter } 
 import { bossPortraitHtml, bossStyleVars } from '../campaign/portrait';
 import { ticketChipLabel, ticketChipText } from './ticketChip';
 import type { MenuCue } from '../audio/uiSounds';
+import type { ImportText } from '../hub/sdkNext';
 import { GRAPHICS_LABEL, GRAPHICS_SETTINGS, QUALITY, graphicsLabel, resolveLevel, type GraphicsSetting } from '../render/quality';
 import { touchOnly } from '../input/touchOnly';
 import { followKeyboard } from './keyboard';
@@ -1628,15 +1629,16 @@ export class Menus {
 
   /**
    * The one question about this browser's progress. It opens by itself and a yes cannot be taken back,
-   * so "Not now" has the focus, and no press counts in the first half second: a click, a tap, Enter,
+   * so the answer that only closes it has the focus, and no press counts in the first half second: a click, a tap, Enter,
    * Esc and the pad all arrive as clicks here. `question` has the account's name in it: text, never HTML.
    */
-  showImport(text: { question: string; accept: string; decline: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void): void {
+  showImport(text: ImportText, answer: (choice: 'add' | 'not-mine' | 'later') => void): void {
     const s = this.mount(sheet(this.selection, 'Your account', 'Bring your progress?', '', `<p class="rune-note" data-question></p>
-      <p class="rune-note">An unfinished Boss Gauntlet run is not added. Its Continue stays on this device.</p>
-      <div class="import-answers"><button class="sheet-action" data-act="import-add"></button>
+      <p class="rune-note">An unfinished Boss Gauntlet run is not added. Its Continue stays on this device.</p>`,
+      // In the foot, below the text that scrolls: on a small phone too, all three are in view.
+      `<button class="sheet-action" data-act="import-add"></button>
       <button class="sheet-action" data-act="import-not-mine"></button>
-      <button class="sheet-action primary" data-act="import-later" data-back data-autofocus>Not now</button></div>`, ''), 'import confirm spell-screen');
+      <button class="sheet-action primary" data-act="import-later" data-back data-autofocus></button>`), 'import confirm spell-screen');
     const opened = performance.now();
     s.addEventListener('click', (e) => {
       if (performance.now() - opened < Menus.IMPORT_DEAF_MS) e.stopImmediatePropagation();
@@ -1644,6 +1646,7 @@ export class Menus {
     s.querySelector('[data-question]')!.textContent = text.question;
     s.querySelector('[data-act="import-add"]')!.textContent = text.accept;
     s.querySelector('[data-act="import-not-mine"]')!.textContent = text.decline;
+    s.querySelector('[data-act="import-later"]')!.textContent = text.later;
     this.on(s, '[data-act="import-add"]', () => answer('add'));
     this.on(s, '[data-act="import-not-mine"]', () => answer('not-mine'));
     this.on(s, '[data-act="import-later"]', () => answer('later'));

@@ -3,7 +3,7 @@ import type { Menus } from '../ui/Menus';
 import { showSessionEnded } from '../ui/HubNotice';
 import type { HubLink } from './link';
 import { GAUNTLET_ITEM, GauntletItem } from './robe';
-import { announceEarned, importText, newItems, sessionEndedText, type ImportOffer, type ImportResult } from './sdkNext';
+import { announceEarned, importResultText, importText, newItems, sessionEndedText, type ImportOffer } from './sdkNext';
 
 /** What the desk needs of the App. */
 export interface DeskApp {
@@ -14,12 +14,6 @@ export interface DeskApp {
   signIn(): void;
   onGauntletClear: (() => void) | null;
 }
-
-const IMPORT_RESULT: Readonly<Record<ImportResult, readonly [string, string]>> = {
-  imported: ['Progress added', 'It is in your account now, on every device.'],
-  pending: ['Progress added here', 'Your account does not have all of it yet. Your next visit finishes it.'],
-  failed: ['Nothing was added', 'Your account and this device are as they were. We ask again on your next visit.'],
-};
 
 /**
  * What one login for every game shows in Duel's menus (SDK 0.17.0): the question about this browser's
@@ -130,10 +124,10 @@ export class AccountDesk {
     });
   }
 
-  /** "Not now" stores nothing: the next visit asks again. */
+  /** The third answer stores nothing: the next visit asks again. */
   private answer(offer: ImportOffer, choice: 'add' | 'not-mine' | 'later'): void {
     if (choice === 'not-mine') void offer.decline();
-    if (choice === 'add') void offer.accept().then((result) => void this.news.push(IMPORT_RESULT[result]));
+    if (choice === 'add') void offer.accept().then((result) => void this.news.push(['Your progress', importResultText(result)]));
     // After accept: the menu already shows what was added.
     this.app.menus.showMain();
   }

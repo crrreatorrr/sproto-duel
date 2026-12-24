@@ -33,7 +33,8 @@ vi.mock('./sdkNext', async (original) => ({
   },
   sessionEndedText: (ended: { savesContinue: boolean; atLoad?: boolean }, saved: boolean) =>
     (ended.savesContinue && saved ? 'Ended, saved.' : ended.atLoad ? 'Signed out before.' : 'Ended, kept here.'),
-  importText: (offer: ImportOffer) => ({ question: `Add to ${offer.accountName}?`, accept: 'Add it', decline: 'Not mine' }),
+  importResultText: (result: string) => `Result: ${result}.`,
+  importText: (offer: ImportOffer) => ({ question: `Add to ${offer.accountName}?`, accept: 'Add it', decline: 'Not mine', later: 'Not now' }),
 }));
 
 const disk = () => {
@@ -408,7 +409,7 @@ describe('the question about this browser\'s progress', () => {
       await t.run();
       said.push(...t.toasts);
     }
-    expect(said).toEqual([expect.stringMatching(/^Progress added\|/), expect.stringMatching(/^Progress added here\|.*next visit/), expect.stringMatching(/^Nothing was added\|/)]);
+    expect(said).toEqual(['imported', 'pending', 'failed'].map((result) => `Your progress|Result: ${result}.`));
   });
 
   it('is not looked up without an account, nor away from the main menu', async () => {

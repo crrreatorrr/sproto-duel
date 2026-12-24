@@ -3,8 +3,8 @@
  * every text, one with only the first of them, and one with none (0.16.1).
  */
 import type { HubSdk, InitResult } from '@metaverse/hub-sdk';
-import { afterEach, expect, it, vi } from 'vitest';
-import { announceEarned, newItems, sessionEndedText } from './sdkNext';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { announceEarned, importResultText, importText, newItems, sessionEndedText, type ImportOffer } from './sdkNext';
 
 const sdk = vi.hoisted(() => ({ SESSION_ENDED_TEXT: undefined, IMPORT_TEXT: undefined, announceEarned: undefined }) as Record<string, unknown>);
 vi.mock('@metaverse/hub-sdk', () => ({
@@ -25,6 +25,24 @@ it('the end of the session: "saved" only when it is, and a page from after the s
   expect(sessionEndedText({ savesContinue: false, atLoad: true }, false)).toBe('device');
   sdk.SESSION_ENDED_TEXT = undefined;
   expect(sessionEndedText({ savesContinue: true }, true)).toBe('');
+});
+
+describe('the question about this browser\'s progress', () => {
+  const offer = { accountName: 'Ada' } as ImportOffer;
+  const question = (o: ImportOffer) => `Add to ${o.accountName}?`;
+  const words = { accept: 'Yes', decline: 'No', later: 'Later', imported: 'In.', pending: 'Half.', failed: 'Out.' };
+
+  it('is all in the SDK\'s words, the third answer and the results too', () => {
+    sdk.IMPORT_TEXT = { question, ...words };
+    expect(importText(offer)).toEqual({ question: 'Add to Ada?', accept: 'Yes', decline: 'No', later: 'Later' });
+    expect((['imported', 'pending', 'failed'] as const).map(importResultText)).toEqual(['In.', 'Half.', 'Out.']);
+  });
+
+  it('has words for what an SDK leaves out', () => {
+    sdk.IMPORT_TEXT = { question, accept: 'Yes', decline: 'No' };
+    expect(importText(offer)).toEqual({ question: 'Add to Ada?', accept: 'Yes', decline: 'No', later: 'Not now' });
+    expect(importResultText('pending')).toMatch(/next visit/);
+  });
 });
 
 it('an item that `init` itself brought is new, although `init.items` has it', async () => {

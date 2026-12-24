@@ -110,7 +110,7 @@ describe('the sign-in button', () => {
 });
 
 describe('the question about this browser\'s progress', () => {
-  const text = { question: 'Add progress from this device to <img src=x onerror=alert(1)>? 3 characters.', accept: 'Add it', decline: 'Not mine' };
+  const text = { question: 'Add progress from this device to <img src=x onerror=alert(1)>? 3 characters.', accept: 'Add it', decline: 'Not mine', later: 'Ask me later' };
   function ask() {
     const m = open();
     const answers: string[] = [];
@@ -118,13 +118,15 @@ describe('the question about this browser\'s progress', () => {
     return { m, answers };
   }
 
-  it('shows the words as text, says that the run stays, and has the focus on Not now', () => {
+  it('shows the words as text, says that the run stays, and has the focus on the answer that only closes it', () => {
     const { m } = ask();
     expect(m.current).toBe('import');
     expect(m.root.querySelector('[onerror]')).toBeNull();
     expect(m.root.querySelector('[data-question]')!.textContent).toBe(text.question);
     expect(m.root.textContent).toMatch(/Continue stays on this device/);
-    expect([...m.root.querySelectorAll('.sheet-body button')].map((b) => b.textContent)).toEqual(['Add it', 'Not mine', 'Not now']);
+    // Below the part that scrolls, or a small phone hides the last of them.
+    expect([...m.root.querySelectorAll('.sheet-foot button')].map((b) => b.textContent)).toEqual(['Add it', 'Not mine', 'Ask me later']);
+    expect(m.root.querySelector('.sheet-body button')).toBeNull();
     expect(document.activeElement).toBe(button(m, 'import-later'));
   });
 

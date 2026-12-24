@@ -416,6 +416,15 @@
   font-size: 17px;
   padding: 3px 5px;
 }
+/* The question about this browser's progress: its three answers. */
+.import .sheet-foot {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+#ui .import .sheet-foot .sheet-action {
+  padding: 9px 12px;
+  border: 1px solid #655674;
+}
 .rune-tabs {
   display: flex;
   margin: 0 0 8px;
@@ -602,8 +611,29 @@
   .sheet-brand {
     display: none;
   }
+  #ui .import .rune-sheet {
+    height: min(94cqh, 650px);
+  }
+  /* Narrow and tall: the answer that has the focus gets a row of its own. */
+  .import .sheet-foot {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .import .sheet-foot .primary {
+    grid-column: 1 / -1;
+  }
+  .import .rune-note {
+    margin-block: 0 10px;
+    font-size: 17px;
+    line-height: 1.3;
+  }
 }
 @container menus (max-height:480px) {
+  .import .sheet-foot {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .import .sheet-foot .primary {
+    grid-column: auto;
+  }
   #ui .menu-screen.spell-screen {
     --pt: 8px;
     --pr: 3cqw;

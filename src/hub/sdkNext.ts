@@ -71,7 +71,7 @@ type Init = Awaited<ReturnType<HubSdk['init']>>;
 interface SdkModule {
   beginHubVisit?(gameId: Game, env: { hubUrl: string }): unknown;
   SESSION_ENDED_TEXT?: Readonly<Partial<Record<'saved' | 'device' | 'loaded', string>>>;
-  IMPORT_TEXT?: { question(offer: ImportOffer): string; accept: string; decline: string };
+  IMPORT_TEXT?: { question(offer: ImportOffer): string } & Readonly<Partial<typeof IMPORT_WORDS>>;
   reportGoal?(api: HubSdk, init: Init, goal: 'sproto.gauntlet_complete'): Promise<string[]>;
   announceEarned?(api: HubSdk, init: Init, show: (item: EarnedItem) => void, granted: readonly string[]): Promise<void>;
 }
@@ -98,10 +98,29 @@ export function sessionEndedText(ended: SessionEnd, saved: boolean): string {
   return text?.[ended.savesContinue && saved ? 'saved' : ended.atLoad ? 'loaded' : 'device'] ?? text?.device ?? '';
 }
 
+/** Duel's words about an import, for an SDK that lacks some of its own. */
+const IMPORT_WORDS = {
+  accept: 'Add it',
+  decline: 'Not mine',
+  /** Only closes the question: the next visit asks again. */
+  later: 'Not now',
+  imported: 'It is in your account now, on every device.',
+  pending: 'Added here. Your account does not have all of it yet. Your next visit finishes it.',
+  failed: 'Nothing was added. We ask again on your next visit.',
+};
+
+export type ImportText = Record<'question' | 'accept' | 'decline' | 'later', string>;
+
 /** The words every game shows for the import question. Plain text: it has the account's name in it. */
-export function importText(offer: ImportOffer): { question: string; accept: string; decline: string } {
+export function importText(offer: ImportOffer): ImportText {
   const text = (sdk as unknown as SdkModule).IMPORT_TEXT;
-  return { question: text?.question(offer) ?? '', accept: text?.accept ?? 'Add it', decline: text?.decline ?? 'Not mine' };
+  const { accept, decline, later } = { ...IMPORT_WORDS, ...text };
+  return { question: text?.question(offer) ?? '', accept, decline, later };
+}
+
+/** What became of "Add it". */
+export function importResultText(result: ImportResult): string {
+  return (sdk as unknown as SdkModule).IMPORT_TEXT?.[result] ?? IMPORT_WORDS[result];
 }
 
 /**
