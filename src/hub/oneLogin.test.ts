@@ -38,6 +38,7 @@ class FakeApp implements DeskApp {
     toasting: false,
     toast: (title: string, sub?: string) => void this.toasts.push(`${title}|${sub}`),
     showMain: () => { this.menus.current = 'main'; },
+    paintSignIn: () => {},
     showImport: (text: { question: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
       this.menus.current = 'import';
       this.questions.push(text.question);

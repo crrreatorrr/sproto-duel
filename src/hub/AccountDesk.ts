@@ -10,7 +10,7 @@ export interface DeskApp {
   /** A fight, or an online search or match. */
   readonly busy: boolean;
   readonly feedbackOpen: boolean;
-  readonly menus: Pick<Menus, 'visible' | 'current' | 'toasting' | 'toast' | 'showMain' | 'showImport'>;
+  readonly menus: Pick<Menus, 'visible' | 'current' | 'toasting' | 'toast' | 'showMain' | 'paintSignIn' | 'showImport'>;
   signIn(): void;
   onGauntletClear: (() => void) | null;
 }
@@ -68,6 +68,7 @@ export class AccountDesk {
     if (!free) return;
     if (this.news.length && !app.menus.toasting) app.menus.toast(...this.news.shift()!, 'earned');
     if (app.menus.current !== 'main') return;
+    app.menus.paintSignIn();
     if (this.item.waiting) void this.item.check();
     this.askImport();
   }

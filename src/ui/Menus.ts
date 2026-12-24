@@ -1158,9 +1158,8 @@ export class Menus {
       this.h.pendingShop?.() ? '<button class="story-act" data-act="shop">The terminal is still for sale<small>Buy the computer, or leave it</small></button>' : '',
       this.h.pendingBottle?.() ? '<button class="story-act" data-act="bottle">Time Spirit Potion<small>It will not open here</small></button>' : '',
     ].join('');
-    const signIn = this.h.signInLabel?.();
     const s = this.mount(`<header class="spell-head">${BRAND}<nav aria-label="Game options">
-      ${story}${signIn ? `<button data-act="sign-in">${signIn}</button>` : ''}<button data-act="loadout">Loadout</button><button data-act="settings">Settings</button>
+      ${story}<button data-act="loadout">Loadout</button><button data-act="settings">Settings</button>
       <button data-act="more">More</button><button data-sys="hub">Hub</button></nav></header>
       <section class="spell-hero"><h1></h1><p></p></section>
       <section class="spell-deck" aria-label="Choose a duel">
@@ -1173,7 +1172,7 @@ export class Menus {
     this.on(s, '[data-act="settings"]', () => this.showSettings(returnMain('[data-act="settings"]')));
     this.on(s, '[data-act="more"]', () => this.showMore(returnMain('[data-act="more"]'), true));
     this.on(s, '[data-sys="hub"]', () => this.leaveForHub());
-    this.on(s, '[data-act="sign-in"]', () => this.h.signIn?.());
+    this.paintSignIn();
     this.on(s, '[data-act="shop"]', () => this.h.openShop?.());
     this.on(s, '[data-act="bottle"]', () => this.h.touchBottle?.());
     const select = (mode: GameMode) => {
@@ -1209,6 +1208,30 @@ export class Menus {
     }
     select(this.selection);
     this.focus('[data-mode][aria-pressed="true"]');
+  }
+
+  /**
+   * The sign-in button of the open main menu, as it should be now: a session can end while the menu is up.
+   * Only the button changes, so the focus stays where the player has it.
+   */
+  paintSignIn(): void {
+    const nav = this.screen?.querySelector('.spell-head nav');
+    if (!nav) return;
+    const label = this.h.signInLabel?.() ?? '';
+    const old = nav.querySelector<HTMLButtonElement>('[data-act="sign-in"]');
+    if ((old?.textContent ?? '') === label) return;
+    if (old && label) old.textContent = label;
+    else if (old) {
+      const focused = document.activeElement === old;
+      old.remove();
+      if (focused) this.focus('[data-mode][aria-pressed="true"]');
+    } else {
+      const button = document.createElement('button');
+      button.dataset.act = 'sign-in';
+      button.textContent = label;
+      button.addEventListener('click', () => this.h.signIn?.());
+      nav.querySelector('[data-act="loadout"]')!.before(button);
+    }
   }
 
   private focus(selector: string): void {

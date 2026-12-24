@@ -81,6 +81,7 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true }: S
       toasting: false as boolean,
       toast: (title: string, sub?: string) => void toasts.push(`${title}|${sub}`),
       showMain: () => { app.menus.current = 'main'; },
+      paintSignIn: vi.fn(),
       showImport: (_text: unknown, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
         app.menus.current = 'import';
         questions.push(answer);
@@ -226,6 +227,17 @@ describe('the page', () => {
     show(true);
     expect(reload).toHaveBeenCalledTimes(1);
   });
+});
+
+it('the sign-in button follows the session while the main menu is open, and only there', async () => {
+  const t = await setup();
+  t.app.menus.paintSignIn.mockClear();
+  t.desk.frame();
+  expect(t.app.menus.paintSignIn).toHaveBeenCalled();
+  t.app.menus.paintSignIn.mockClear();
+  t.app.menus.current = 'loadout';
+  t.desk.frame();
+  expect(t.app.menus.paintSignIn).not.toHaveBeenCalled();
 });
 
 describe('the question about this browser\'s progress', () => {

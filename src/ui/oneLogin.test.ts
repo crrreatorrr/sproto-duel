@@ -50,6 +50,38 @@ describe('the sign-in button', () => {
     expect(today.root.innerHTML).toBe(m.root.innerHTML);
   });
 
+  it('follows the session while the menu is open, and leaves the focus where it is', () => {
+    const signIn = vi.fn();
+    let label: string | null = null;
+    const m = open({ signInLabel: () => label, signIn });
+    m.showMain();
+    const before = m.root.innerHTML;
+    const settings = button(m, 'settings')!;
+    settings.focus();
+    label = 'Sign in';
+    m.paintSignIn();
+    expect(document.activeElement).toBe(settings);
+    // In its usual place: the arrow keys and a pad find it like any other button.
+    expect(button(m, 'sign-in')!.nextElementSibling).toBe(button(m, 'loadout'));
+    button(m, 'sign-in')!.click();
+    expect(signIn).toHaveBeenCalledTimes(1);
+    const same = button(m, 'sign-in')!;
+    same.focus();
+    label = 'Create account';
+    m.paintSignIn();
+    expect(button(m, 'sign-in')).toBe(same);
+    expect(same.textContent).toBe('Create account');
+    expect(document.activeElement).toBe(same);
+    label = null;
+    m.paintSignIn();
+    expect(document.activeElement).toBe(m.root.querySelector('[data-mode][aria-pressed="true"]'));
+    expect(m.root.innerHTML).toBe(before);
+    label = 'Sign in';
+    m.showLoadout();
+    m.paintSignIn();
+    expect(button(m, 'sign-in')).toBeNull();
+  });
+
   it('texts point to it only where it is', () => {
     expect(ticketChipLabel({ connected: false, balance: null, canSignIn: true })).toMatch(/Sign in/);
     expect(ticketChipLabel({ connected: false, balance: null })).toMatch(/portal/);
