@@ -425,6 +425,15 @@
   padding: 9px 12px;
   border: 1px solid #655674;
 }
+.import .sheet-foot .sheet-action[aria-disabled='true'] {
+  cursor: default;
+}
+#ui .import .sheet-foot .sheet-action[aria-disabled='true']:not([aria-busy]) {
+  opacity: 0.45;
+}
+.import .sheet-foot .sheet-action[aria-busy]::after {
+  content: none;
+}
 .rune-tabs {
   display: flex;
   margin: 0 0 8px;

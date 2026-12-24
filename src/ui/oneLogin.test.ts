@@ -109,8 +109,75 @@ describe('the sign-in button', () => {
   });
 });
 
+describe('the end of the hub session, on the screens that need one', () => {
+  const ROW = { id: 'marina_anchor', name: 'Marina Anchor', line: 'Your staff.', status: 'owned' as const, can: 'wear' as const, saving: false };
+  let live = true;
+  const items = () => ({
+    view: () => ({ rows: [live ? ROW : { ...ROW, can: null }], loading: false, note: '', retry: false }),
+    load: async () => {},
+    toggle: async () => 'Not saved.',
+  });
+  const over = (signIn = noop, more: Partial<MenuHandlers> = {}): Partial<MenuHandlers> => ({
+    items, signIn, hubStatus: () => ({ connected: true, balance: 40, ticketsCapLeft: null, error: null }), ...more,
+  });
+  const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  beforeEach(() => { live = true; });
+
+  it('the open Items screen says it by itself, in the one sentence, and its Sign in is the one of the main menu', async () => {
+    const signIn = vi.fn();
+    const m = open(over(signIn));
+    m.showItems();
+    await settle();
+    expect(m.sessionEnded(null)).toBe(false);
+    expect(button(m, 'sign-in')!.hidden).toBe(true);
+    m.root.querySelector<HTMLElement>('[data-item]')!.click();
+    await settle();
+    live = false;
+    expect(m.sessionEnded('It has ended.')).toBe(true);
+    expect(m.root.querySelector('.items-note')!.textContent).toBe('It has ended.');
+    expect(m.root.querySelector('[data-item]')!.getAttribute('aria-disabled')).toBe('true');
+    expect(button(m, 'sign-in')!.hidden).toBe(false);
+    button(m, 'sign-in')!.click();
+    expect(signIn).toHaveBeenCalledTimes(1);
+    // Opened after the end, it says it from the start.
+    m.showLoadout();
+    expect(m.sessionEnded('It has ended.')).toBe(false);
+    m.showItems();
+    expect(m.root.querySelector('.items-note')!.textContent).toBe('It has ended.');
+  });
+
+  it('the open exchange screen says it too, and takes no more exchanges, also after one that was under way', async () => {
+    const signIn = vi.fn();
+    let answer: (view: { ok: false; message: string }) => void = noop;
+    const m = open(over(signIn, { exchangeTickets: () => new Promise((r) => { answer = r; }) }));
+    m.showExchange();
+    const balance = () => m.root.querySelector('.hub-balance')!.textContent;
+    expect([balance(), button(m, 'confirm')!.disabled, button(m, 'sign-in')!.hidden]).toEqual(['Tickets: 40', false, true]);
+    button(m, 'confirm')!.click();
+    // Over, and its sentence is not known yet: nothing to press already.
+    expect(m.sessionEnded('')).toBe(true);
+    answer({ ok: false, message: 'Nothing was exchanged.' });
+    await settle();
+    expect([balance(), button(m, 'confirm')!.disabled, button(m, 'sign-in')!.hidden]).toEqual(['Tickets: 40', true, false]);
+    m.sessionEnded('It has ended.');
+    expect(balance()).toBe('It has ended.');
+    expect(m.root.querySelector('.exchange-result')!.textContent).toBe('Nothing was exchanged.');
+    button(m, 'sign-in')!.click();
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('every other screen leaves it to the notice', () => {
+    const m = open(over());
+    m.showItems();
+    for (const show of [() => m.showMain(), () => m.showLoadout(), () => m.hide()]) {
+      show();
+      expect(m.sessionEnded('It has ended.')).toBe(false);
+    }
+  });
+});
+
 describe('the question about this browser\'s progress', () => {
-  const text = { question: 'Add progress from this device to <img src=x onerror=alert(1)>? 3 characters.', accept: 'Add it', decline: 'Not mine', later: 'Ask me later' };
+  const text = { question: 'Add progress from this device to <img src=x onerror=alert(1)>? 3 characters.', accept: 'Add it', adding: 'Adding…', decline: 'Not mine', later: 'Ask me later' };
   function ask() {
     const m = open();
     const answers: string[] = [];
@@ -146,6 +213,25 @@ describe('the question about this browser\'s progress', () => {
     press(m);
     expect(answers).toEqual([answer]);
   });
+
+  it('"Add it" stays up and says "Adding…" until the account has answered; nothing else counts meanwhile', () => {
+    const { m, answers } = ask();
+    vi.advanceTimersByTime(600);
+    const add = button(m, 'import-add')!;
+    add.focus();
+    add.click();
+    expect(add.textContent).toBe('Adding…');
+    for (const act of ['import-add', 'import-not-mine', 'import-later']) {
+      expect(button(m, act)!.getAttribute('aria-disabled')).toBe('true');
+      button(m, act)!.click();
+    }
+    m.back();
+    m.nav.key(new KeyboardEvent('keydown', { code: 'Enter', cancelable: true }));
+    expect(answers).toEqual(['add']);
+    expect(m.current).toBe('import');
+    // Not `disabled`: that would take the focus away from a player without a pointer.
+    expect(document.activeElement).toBe(add);
+  });
 });
 
 it('a toast that must be read stays longer, and the next one can wait for it', () => {
@@ -159,4 +245,33 @@ it('a toast that must be read stays longer, and the next one can wait for it', (
   expect(m.toasting).toBe(true);
   vi.advanceTimersByTime(1100);
   expect(m.toasting).toBe(false);
+});
+
+it('a late Ticket message waits for "New item" instead of taking its place', () => {
+  const m = open();
+  const says = () => document.querySelector('.toast b')!.textContent;
+  m.toast('New item', 'You earned it.', 'earned');
+  vi.advanceTimersByTime(300);
+  m.toastNext('+20 Tickets', 'This boss win paid 20 Tickets', 'tickets');
+  vi.advanceTimersByTime(4000);
+  expect(says()).toBe('New item');
+  vi.advanceTimersByTime(800);
+  expect(says()).toBe('+20 Tickets');
+  // Over anything else it comes at once, as before.
+  m.toast('Gear unavailable');
+  m.toastNext('No Tickets today');
+  expect(says()).toBe('No Tickets today');
+});
+
+it('"New item" is not taken away with the Loadout it was shown over', () => {
+  const m = open();
+  const toast = document.querySelector('.toast')!;
+  m.showLoadout();
+  m.toast('Character locked');
+  m.showMain();
+  expect(toast.classList.contains('show')).toBe(false);
+  m.showLoadout();
+  m.toast('New item', 'You earned it.', 'earned');
+  m.showMain();
+  expect(toast.classList.contains('show')).toBe(true);
 });

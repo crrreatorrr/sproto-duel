@@ -1821,7 +1821,7 @@ export class App {
         },
         (title, sub) => {
           setSessionRelics(this.hub.connected ? this.hub.relics : null);
-          this.menus.toast(title, sub, 'tickets');
+          this.menus.toastNext(title, sub, 'tickets');
         },
       );
     }

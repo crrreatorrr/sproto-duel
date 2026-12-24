@@ -3,14 +3,14 @@ import type { Menus } from '../ui/Menus';
 import { showSessionEnded } from '../ui/HubNotice';
 import type { HubLink } from './link';
 import { GAUNTLET_ITEM, GauntletItem } from './robe';
-import { announceEarned, importResultText, importText, newItems, sessionEndedText, type ImportOffer } from './sdkNext';
+import { announceEarned, importResultText, importText, newItems, sessionEndedText, type ImportOffer, type ImportResult } from './sdkNext';
 
 /** What the desk needs of the App. */
 export interface DeskApp {
   /** A fight, or an online search or match. */
   readonly busy: boolean;
   readonly feedbackOpen: boolean;
-  readonly menus: Pick<Menus, 'visible' | 'current' | 'toasting' | 'toast' | 'showMain' | 'paintSignIn' | 'showImport'>;
+  readonly menus: Pick<Menus, 'visible' | 'current' | 'toasting' | 'toast' | 'showMain' | 'paintSignIn' | 'sessionEnded' | 'showImport'>;
   signIn(): void;
   onGauntletClear: (() => void) | null;
 }
@@ -30,6 +30,8 @@ export class AccountDesk {
   private readonly news: (readonly [string, string])[] = [];
   private question: 'open' | 'looking' | 'done' = 'open';
   private notice: HTMLElement | null = null;
+  /** The sentence for the end of the session: null while it has not ended, '' until it is known what to say. */
+  private ended: string | null = null;
   /** What the notice on screen says, and all it said when the player closed it. */
   private shown = '';
   private readonly closed = new Set<string>();
@@ -68,7 +70,7 @@ export class AccountDesk {
   frame(): void {
     const { app } = this;
     const free = !app.busy && !app.feedbackOpen && app.menus.visible;
-    this.sessionNotice(free);
+    this.sessionNotice();
     if (!free) return;
     if (this.news.length && !app.menus.toasting) app.menus.toast(...this.news.shift()!, 'earned');
     if (app.menus.current !== 'main') return;
@@ -78,18 +80,22 @@ export class AccountDesk {
   }
 
   /**
-   * Never takes the focus, and steps aside for a fight. A sentence that the player closed does not come
-   * back. "Saved" is said only when the cloud has the last win: until that is known, what is on screen stays.
+   * Never takes the focus, and steps aside for a fight, and for a screen that says it itself. A sentence
+   * that the player closed does not come back. "Saved" is said only when the cloud has the last win:
+   * until that is known, what is on screen stays.
    */
-  private sessionNotice(free: boolean): void {
+  private sessionNotice(): void {
+    const { app } = this;
     const ended = this.hub.ended;
-    let text = '';
-    if (!ended || !free) this.sent = false;
-    else {
+    if (!ended || app.busy || !app.menus.visible) {
+      this.sent = false;
+      this.ended = ended ? '' : null;
+    } else if (!app.feedbackOpen) {
       const saved = ended.savesContinue && this.inCloud();
-      text = saved === null ? this.shown : sessionEndedText(ended, saved);
+      this.ended = saved === null ? (this.ended ?? '') : sessionEndedText(ended, saved);
     }
-    const want = this.closed.has(text) ? '' : text;
+    const onScreen = app.menus.sessionEnded(this.ended);
+    const want = !this.ended || onScreen || app.feedbackOpen || this.closed.has(this.ended) ? '' : this.ended;
     if (want === this.shown) return;
     this.notice?.remove();
     this.shown = want;
@@ -120,15 +126,21 @@ export class AccountDesk {
       const { app } = this;
       // The player has gone on meanwhile: the main menu asks when it is back.
       this.question = offer && (app.busy || app.feedbackOpen || app.menus.current !== 'main') ? 'open' : 'done';
-      if (offer && this.question === 'done') app.menus.showImport(importText(offer), (choice) => this.answer(offer, choice));
+      if (offer && this.question === 'done') app.menus.showImport(importText(offer), (choice) => void this.answer(offer, choice));
     });
   }
 
-  /** The third answer stores nothing: the next visit asks again. */
-  private answer(offer: ImportOffer, choice: 'add' | 'not-mine' | 'later'): void {
-    if (choice === 'not-mine') void offer.decline();
-    if (choice === 'add') void offer.accept().then((result) => void this.news.push(['Your progress', importResultText(result)]));
+  /** "Add it" keeps the question on screen until its result is known. The third answer stores nothing: the next visit asks again. */
+  private async answer(offer: ImportOffer, choice: 'add' | 'not-mine' | 'later'): Promise<void> {
+    const { menus } = this.app;
+    if (choice === 'add') {
+      const result = await offer.accept().catch((): ImportResult => 'failed');
+      this.news.push(['Your progress', importResultText(result)]);
+      if (menus.current !== 'import') return;
+    } else if (choice === 'not-mine') {
+      void offer.decline().catch((err) => console.warn('[hub] "Not mine" was not kept', err));
+    }
     // After accept: the menu already shows what was added.
-    this.app.menus.showMain();
+    menus.showMain();
   }
 }

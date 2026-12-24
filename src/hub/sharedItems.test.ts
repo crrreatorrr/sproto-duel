@@ -3,7 +3,7 @@ import * as sdkMock from '@metaverse/hub-sdk/mock';
 import { createHubSdk, type HubSdk, type InitResult } from '@metaverse/hub-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Menus, loadSettings, type MenuHandlers } from '../ui/Menus';
-import type { EquipAnswer, Inventory, ItemDef } from './sdkItems';
+import { equipText, itemText, type EquipAnswer, type Inventory, type ItemDef } from './sdkItems';
 import { SharedItems, SLOT_BOLT, SLOT_STAFF, SLOT_TITLE } from './sharedItems';
 
 type Slots = Record<string, string | null>;
@@ -189,6 +189,8 @@ describe('the list', () => {
   const FAILED: [string, (hub: PretendHub) => unknown][] = [
     ['no answer', () => { throw coded('timeout'); }],
     ['an empty catalog', (hub) => ({ ...hub.inventory(), defs: new Map(), items: [] })],
+    // Every account has the starters.
+    ['a list without a single item of the player', (hub) => ({ ...hub.inventory(), items: [], shown: {} })],
     ['no session behind it', (hub) => ({ ...hub.inventory(), worn: { game: null }, items: [], shown: {} })],
   ];
   it.each(FAILED)('%s is a failed list, never an empty one, and the last one stays', async (_, answer) => {
@@ -197,7 +199,7 @@ describe('the list', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     hub.onGet = () => answer(hub);
     const items = await hub.opened();
-    expect(items.view()).toEqual({ rows: null, loading: false, retry: true, note: 'Could not load your items. They are safe.' });
+    expect(items.view()).toEqual({ rows: null, loading: false, retry: true, note: itemText('failed') });
     expect(items.look(false).staff).toBe('marina_anchor');
     hub.onGet = null;
     await items.load();
@@ -209,13 +211,17 @@ describe('the list', () => {
     expect(items.look(false).staff).toBe('marina_anchor');
   });
 
-  it('an ended session keeps the list, says so, and takes no presses', async () => {
+  it('an ended session keeps the list and takes no presses; the menus have the sentence for it', async () => {
     const hub = new PretendHub();
     const items = await hub.opened();
     hub.status = 'ended';
     const view = items.view();
-    expect([view.note, view.retry]).toEqual(['Your hub session has ended. Sign in again to change your items.', false]);
+    expect([view.note, view.retry]).toEqual(['', false]);
     expect(view.rows!.map((r) => r.can)).toEqual([null, null, null, null]);
+    hub.onGet = () => { throw coded('session_closed'); };
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    await items.load();
+    expect([items.view().rows!.length, items.view().retry]).toEqual([4, false]);
   });
 });
 
@@ -246,27 +252,28 @@ describe('putting an item on', () => {
     expect(hub.visit().look(false).bolt).toBeNull();
   });
 
-  const WORDS: [string, string][] = [
-    ['not_owned', 'That item is not yours any more.'],
-    ['bad_slot', 'The hub does not take that item here.'],
-    ['stale_seq', 'You changed this somewhere else. Try again.'],
-    ['no_session', 'Your hub session has ended. Sign in again to change your items.'],
-    ['session_closed', 'Your hub session has ended. Sign in again to change your items.'],
-    ['unauthorized', 'Your hub session has ended. Sign in again to change your items.'],
-    ['rate_limited', 'Too many changes at once. Wait a moment.'],
-    ['anything_else', 'Not saved: the hub did not answer. Try again.'],
-  ];
-  it.each(WORDS)('%s has words, as a reason and as a thrown code, and nothing is put on', async (why, words) => {
+  it.each(['not_owned', 'bad_slot', 'stale_seq', 'no_session', 'unauthorized', 'rate_limited', 'anything_else'])('%s has the SDK\'s words, as a reason and as a thrown code, and nothing is put on', async (why) => {
     const hub = new PretendHub();
     hub.slots = { [SLOT_STAFF]: 'marina_anchor' };
     const items = await hub.opened();
     const row = { ...hub.slots };
     hub.onEquip = () => ({ ok: false, reason: why, slots: why === 'no_session' ? {} : row });
-    expect(await items.toggle('arc_the_remote')).toBe(words);
+    const said = await items.toggle('arc_the_remote');
+    expect(said).toBe(equipText({ ok: false, reason: why }));
+    expect(said).not.toBe('');
     hub.onEquip = () => { throw coded(why); };
-    expect(await items.toggle('arc_the_remote')).toBe(words);
+    expect(await items.toggle('arc_the_remote')).toBe(equipText({ code: why }));
     expect(items.look(false)).toEqual({ staff: 'marina_anchor', bolt: null });
     expect(rowOf(items, 'arc_the_remote').saving).toBe(false);
+  });
+
+  it('refused because the session is over: no words of its own, the sentence for that is on its way', async () => {
+    const hub = new PretendHub();
+    const items = await hub.opened();
+    hub.onEquip = () => { throw coded('session_closed'); };
+    expect(await items.toggle('arc_the_remote')).toBe('');
+    expect(items.look(false).bolt).toBeNull();
+    expect(rowOf(items, 'arc_the_remote')).toMatchObject({ status: 'owned', saving: false });
   });
 
   it('a refusal brings the row of the other device', async () => {
@@ -324,7 +331,7 @@ describe('the Items screen, opened while something is under way', () => {
     void items.load();
     menus(items).showItems();
     await settle();
-    expect(screen()).toEqual({ note: 'Asking the hub for your items…', rows: {} });
+    expect(screen()).toEqual({ note: itemText('loading'), rows: {} });
     done();
     await settle();
     expect(screen().note).toBe('');
@@ -410,12 +417,13 @@ describe.skipIf(!createMockHub)("against the SDK's own mock hub", () => {
     hub.fail('loadout.equip', 'lost_answer');
     expect(await items.toggle('marina_anchor')).toBe('');
     hub.fail('loadout.equip', { error: 'rate_limited', status: 429 });
-    expect(await items.toggle('arc_the_remote')).toBe('Too many changes at once. Wait a moment.');
+    expect(await items.toggle('arc_the_remote')).toBe(equipText({ code: 'rate_limited' }));
     await sdk.rpc('session.close');
-    expect(await items.toggle('marina_anchor')).toBe('Your hub session has ended. Sign in again to change your items.');
+    expect(await items.toggle('marina_anchor')).toBe('');
+    expect(sdk.sessionState().status).toBe('ended');
     expect(items.look(false)).toEqual({ staff: 'marina_anchor', bolt: null });
     await items.load();
-    expect([items.view().rows!.length, items.view().note]).toEqual([4, 'Your hub session has ended. Sign in again to change your items.']);
+    expect(items.view().rows!.map((r) => r.can)).toEqual([null, null, null, null]);
   });
 
   it('an old hub has no items', async () => {

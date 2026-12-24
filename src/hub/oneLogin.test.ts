@@ -43,6 +43,7 @@ class FakeApp implements DeskApp {
     toast: (title: string, sub?: string) => void this.toasts.push(`${title}|${sub}`),
     showMain: () => { this.menus.current = 'main'; },
     paintSignIn: () => {},
+    sessionEnded: () => false,
     showImport: (text: { question: string }, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
       this.menus.current = 'import';
       this.questions.push(text.question);
@@ -210,13 +211,14 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       const before = deviceCopy();
       const back = await signIn(page);
       expect(app.questions).toHaveLength(1);
-      expect(app.questions[0]).toMatch(/^Add progress from this device to kenji\? .*Practice done\. You can do this once/);
+      expect(app.questions[0]).toMatch(/^Add progress from this device to kenji\? \d characters?\. You can do this once/);
       // Until the answer the account is only the account's.
       expect(campaign.practiceDone).toBe(false);
 
       app.answer('add');
-      expect(app.menus.current).toBe('main');
+      expect(app.menus.current).toBe('import');
       await settle();
+      expect(app.menus.current).toBe('main');
       expect(app.toasts).toContain(`Your progress|${importResultText('imported')}`);
       expect(learnedSpells(cloud()!)).toEqual([...REWARD_SPELLS]);
       expect(cloud()).toMatchObject({ clears: 1, forgets: 0, practiceDone: true });
@@ -243,6 +245,19 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       expect(cloud()).toMatchObject({ clears: 4, practiceDone: true });
       expect(cloud()!.defeated).toEqual(expect.arrayContaining(['sahil', 'tinubu']));
       expect(learnedSpells(cloud()!)).toEqual([BOSSES[0].reward]);
+    });
+
+    it('a browser where only the practice was finished asks nothing, and keeps the one import for later', async () => {
+      const page = hub.page('sproto');
+      await load(page);
+      campaign.markPracticeDone();
+      const back = await signIn(page);
+      expect(app.questions).toEqual([]);
+      expect(hub.calls('account.import_decide')).toHaveLength(0);
+      // The browser's own play goes on without the account, and wins something.
+      browser.setItem(PROGRESS_KEY, JSON.stringify({ ...JSON.parse(deviceCopy()!), clears: 1 }));
+      await load(back.reload());
+      expect(app.questions).toHaveLength(1);
     });
 
     it('not mine: nothing is added, and this browser does not ask that account again', async () => {
@@ -383,7 +398,7 @@ describe.skipIf(!createMockHub)('one login on the mock hub', () => {
       const page = await visit();
       await hub.plaza().rpc('account.sign_out');
       const result = await link.exchangeTickets(20);
-      expect(result).toEqual({ ok: false, message: 'Your hub session has ended. Nothing was exchanged. Sign in again to exchange Tickets.' });
+      expect(result).toEqual({ ok: false, message: 'Nothing was exchanged.' });
       await settle();
       press('Sign in');
       expect(page.left()).toMatch(/#signin=sproto&state=/);

@@ -12,7 +12,7 @@
 import type { BoltLook } from '../spells/boltLook';
 import { HUB_GAME_ID } from './config';
 import type { HubLink } from './link';
-import { itemsInit, itemsSdk, readLook, usableHere, type Inventory, type ItemDef, type ItemsSdk, type Look } from './sdkItems';
+import { equipText, itemsInit, itemsSdk, itemText, readLook, usableHere, type EquipResult, type Inventory, type ItemDef, type ItemsSdk, type Look } from './sdkItems';
 
 export const SLOT_STAFF = 'staff_look';
 export const SLOT_BOLT = 'bolt';
@@ -33,31 +33,8 @@ export interface WornLook {
   bolt: BoltLook | null;
 }
 
-/** `saved`, a refusal of the hub, or `no_answer`: nobody knows whether it was saved. */
-export type WearResult = 'saved' | 'not_owned' | 'bad_slot' | 'stale_seq' | 'no_session' | 'too_many' | 'no_answer';
-
-/** The hub's reasons, and the codes a call can be refused with instead. */
-const REFUSALS: ReadonlyMap<unknown, WearResult> = new Map([
-  ['not_owned', 'not_owned'],
-  ['bad_slot', 'bad_slot'],
-  ['stale_seq', 'stale_seq'],
-  ['no_session', 'no_session'],
-  ['session_closed', 'no_session'],
-  ['unauthorized', 'no_session'],
-  ['rate_limited', 'too_many'],
-]);
-
-const ENDED = 'Your hub session has ended. Sign in again to change your items.';
-/** What the Items screen says when a change was not saved. */
-export const WEAR_TEXT: Readonly<Record<WearResult, string>> = {
-  saved: '',
-  not_owned: 'That item is not yours any more.',
-  bad_slot: 'The hub does not take that item here.',
-  stale_seq: 'You changed this somewhere else. Try again.',
-  no_session: ENDED,
-  too_many: 'Too many changes at once. Wait a moment.',
-  no_answer: 'Not saved: the hub did not answer. Try again.',
-};
+/** The refusals that say all there is to know. After any other the hub is asked what is worn and owned now. */
+const SETTLED: ReadonlySet<unknown> = new Set(['bad_slot', 'stale_seq', 'no_session', 'session_closed', 'unauthorized', 'unsupported', 'rate_limited']);
 
 export interface ItemRow {
   id: string;
@@ -150,41 +127,46 @@ export class SharedItems {
     this.take(await this.ask());
   }
 
-  /** The row's button: put the item on, or take it off when it is worn. Resolves with what to say, '' when saved. */
+  /**
+   * The row's button: put the item on, or take it off when it is worn. Resolves with what to say, '' when
+   * saved. Also '' when the session is over: the SDK notices that a moment later, and then the screen has
+   * the one sentence for it (AccountDesk).
+   */
   async toggle(id: string): Promise<string> {
     const use = this.inventory?.defs.get(id)?.uses[HUB_GAME_ID];
     if (!use?.slot || this.saving !== null) return '';
-    return WEAR_TEXT[await this.wear(use.slot, this.worn[use.slot] === id ? null : id)];
+    const result = await this.wear(use.slot, this.worn[use.slot] === id ? null : id);
+    return result.code === 'session_closed' ? '' : equipText(result);
   }
 
   /** Put an item on (`id`), or empty the slot (null). It is worn once the hub has saved it. */
-  async wear(slot: string, id: string | null): Promise<WearResult> {
+  private async wear(slot: string, id: string | null): Promise<EquipResult> {
     const sdk = this.sdk();
-    if (!sdk?.equipItem) return 'no_session';
-    if (this.saving !== null) return 'too_many';
+    if (!sdk?.equipItem) return { ok: false, reason: 'no_session' };
     this.saving = id ?? this.worn[slot] ?? '';
     const change = this.change(sdk, slot, id);
     this.underWay = Promise.all([this.underWay, change]);
     return change;
   }
 
-  private async change(sdk: ItemsSdk, slot: string, id: string | null): Promise<WearResult> {
+  private async change(sdk: ItemsSdk, slot: string, id: string | null): Promise<EquipResult> {
     this.set(this.inventory ? 'ready' : 'idle');
-    let result: WearResult;
+    let result: EquipResult;
     try {
       const answer = await sdk.equipItem!({ target: HUB_GAME_ID, slot, itemId: id });
-      result = answer.ok ? 'saved' : (REFUSALS.get(answer.reason) ?? 'no_answer');
       // The answer has the hub's own row also when it refused: another device may have changed it.
-      if (result !== 'no_session') this.applyRow(answer.slots);
+      if (answer.reason !== 'no_session') this.applyRow(answer.slots);
+      result = answer;
     } catch (err) {
-      result = REFUSALS.get((err as { code?: unknown } | null)?.code) ?? 'no_answer';
+      result = { ok: false, code: (err as { code?: unknown } | null)?.code };
     }
-    if (result === 'no_answer' || result === 'not_owned') {
+    const why = result.reason ?? result.code;
+    if (!result.ok && !SETTLED.has(why)) {
       // Saved with the answer lost, or this list is old: the hub knows.
       const inventory = await this.ask();
       this.saving = null;
       this.take(inventory);
-      return inventory && result === 'no_answer' && (this.worn[slot] ?? null) === id ? 'saved' : result;
+      return inventory && why !== 'not_owned' && (this.worn[slot] ?? null) === id ? { ok: true } : result;
     }
     this.saving = null;
     this.changed();
@@ -193,20 +175,20 @@ export class SharedItems {
 
   /**
    * The Items screen: everything with a use in Duel, the titles, and Duel's own reward. 18+ items only
-   * after the account said yes. An item nobody can get yet, or can no longer get, is left out.
+   * after the account said yes. An item nobody can get yet, or can no longer get, is left out. When the
+   * session has ended nothing can be changed; the sentence for that comes from the AccountDesk.
    */
   view(hidden: HiddenBy = { bossSkin: false, thrownObject: false }): ItemsView {
     const loading = this.state === 'loading';
     const retry = this.state === 'failed' && !this.ended;
     if (!this.inventory) {
-      const failed = this.state === 'failed';
-      return { rows: null, loading, retry, note: !failed ? 'Asking the hub for your items…' : this.ended ? ENDED : 'Could not load your items. They are safe.' };
+      return { rows: null, loading, retry, note: itemText(this.state === 'failed' ? 'failed' : 'loading') };
     }
     const rows = [...this.inventory.defs.values()]
       .filter((def) => (usableHere(def, HUB_GAME_ID, false) || isTitle(def) || def.id === OWN_REWARD) && this.mayShow(def) && def.status === 'live')
       .sort((a, b) => a.sort - b.sort)
       .map((def) => this.row(def, hidden));
-    const note = this.ended ? ENDED : this.state === 'failed' ? 'The hub did not answer. This is your last list.' : '';
+    const note = retry ? 'The hub did not answer. This is your last list.' : '';
     return { rows, loading, note, retry };
   }
 
@@ -266,11 +248,11 @@ export class SharedItems {
     return sdk.supports?.('items.v1') === true && sdk.getInventory && sdk.equipItem ? sdk : null;
   }
 
-  /** The list, or null when there is none to trust: no answer, no session behind it, or an empty catalog. */
+  /** The list, or null when there is none to trust: no answer, no session behind it, an empty catalog, or no item at all, because every account has some. */
   private async ask(): Promise<Inventory | null> {
     try {
       const inventory = (await this.sdk()?.getInventory?.()) ?? null;
-      return inventory?.worn.game && inventory.defs.size > 0 ? inventory : null;
+      return inventory?.worn.game && inventory.defs.size > 0 && inventory.items.length > 0 ? inventory : null;
     } catch (err) {
       console.info('[items] the list did not load', err);
       return null;

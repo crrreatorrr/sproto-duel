@@ -101,6 +101,8 @@ export function sessionEndedText(ended: SessionEnd, saved: boolean): string {
 /** Duel's words about an import, for an SDK that lacks some of its own. */
 const IMPORT_WORDS = {
   accept: 'Add it',
+  /** On the same button while `accept` runs: the account is saved first, which can take seconds. */
+  adding: 'Adding…',
   decline: 'Not mine',
   /** Only closes the question: the next visit asks again. */
   later: 'Not now',
@@ -109,13 +111,13 @@ const IMPORT_WORDS = {
   failed: 'Nothing was added. We ask again on your next visit.',
 };
 
-export type ImportText = Record<'question' | 'accept' | 'decline' | 'later', string>;
+export type ImportText = Record<'question' | 'accept' | 'adding' | 'decline' | 'later', string>;
 
 /** The words every game shows for the import question. Plain text: it has the account's name in it. */
 export function importText(offer: ImportOffer): ImportText {
   const text = (sdk as unknown as SdkModule).IMPORT_TEXT;
-  const { accept, decline, later } = { ...IMPORT_WORDS, ...text };
-  return { question: text?.question(offer) ?? '', accept, decline, later };
+  const { accept, adding, decline, later } = { ...IMPORT_WORDS, ...text };
+  return { question: text?.question(offer) ?? '', accept, adding, decline, later };
 }
 
 /** What became of "Add it". */

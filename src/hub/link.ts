@@ -380,9 +380,13 @@ export class HubLink {
     }
     const operationId = pending?.operationId ?? `sproto:exchange:${randomId()}`;
     this.pendingExchange = { tickets, operationId };
+    // Of an earlier try without an answer nobody knows, also when this one is refused.
+    const nothing = pending ? 'Not confirmed. Your Tickets show whether it went through.' : 'Nothing was exchanged.';
     try {
       const result = await this.api.exchange(tickets, operationId);
       this.pendingExchange = null;
+      // The SDK had no session to send it with.
+      if (result.receiptId === 'noop') return { ok: false, message: nothing };
       this.balance = result.ticketsLeft;
       // The hub answers `verse` as the wallet after the exchange. `tickets` is a whole number of
       // Verse (checked above) and the hub debits exactly that, so this is what it bought.
@@ -391,8 +395,8 @@ export class HubLink {
       const message = err instanceof Error ? err.message : String(err);
       if (!stillQueued(err)) {
         this.pendingExchange = null;
-        const over = err instanceof HubSdkError && err.code === 'session_closed';
-        return { ok: false, message: over ? 'Your hub session has ended. Nothing was exchanged. Sign in again to exchange Tickets.' : message };
+        // Why, and Sign in, are on the same screen as soon as the SDK has found out (Menus.sessionEnded).
+        return { ok: false, message: err instanceof HubSdkError && err.code === 'session_closed' ? nothing : message };
       }
       return { ok: false, message: `Not confirmed (${message}). It may still go through: try again to finish it.` };
     }

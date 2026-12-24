@@ -34,13 +34,13 @@ describe('the question about this browser\'s progress', () => {
 
   it('is all in the SDK\'s words, the third answer and the results too', () => {
     sdk.IMPORT_TEXT = { question, ...words };
-    expect(importText(offer)).toEqual({ question: 'Add to Ada?', accept: 'Yes', decline: 'No', later: 'Later' });
+    expect(importText(offer)).toEqual({ question: 'Add to Ada?', accept: 'Yes', adding: 'Adding…', decline: 'No', later: 'Later' });
     expect((['imported', 'pending', 'failed'] as const).map(importResultText)).toEqual(['In.', 'Half.', 'Out.']);
   });
 
   it('has words for what an SDK leaves out', () => {
     sdk.IMPORT_TEXT = { question, accept: 'Yes', decline: 'No' };
-    expect(importText(offer)).toEqual({ question: 'Add to Ada?', accept: 'Yes', decline: 'No', later: 'Not now' });
+    expect(importText(offer)).toEqual({ question: 'Add to Ada?', accept: 'Yes', adding: 'Adding…', decline: 'No', later: 'Not now' });
     expect(importResultText('pending')).toMatch(/next visit/);
   });
 });

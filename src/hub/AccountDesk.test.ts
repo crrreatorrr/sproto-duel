@@ -34,7 +34,7 @@ vi.mock('./sdkNext', async (original) => ({
   sessionEndedText: (ended: { savesContinue: boolean; atLoad?: boolean }, saved: boolean) =>
     (ended.savesContinue && saved ? 'Ended, saved.' : ended.atLoad ? 'Signed out before.' : 'Ended, kept here.'),
   importResultText: (result: string) => `Result: ${result}.`,
-  importText: (offer: ImportOffer) => ({ question: `Add to ${offer.accountName}?`, accept: 'Add it', decline: 'Not mine', later: 'Not now' }),
+  importText: (offer: ImportOffer) => ({ question: `Add to ${offer.accountName}?`, accept: 'Add it', adding: 'Adding…', decline: 'Not mine', later: 'Not now' }),
 }));
 
 const disk = () => {
@@ -72,6 +72,8 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true }: S
   }
   const toasts: string[] = [];
   const questions: ((choice: 'add' | 'not-mine' | 'later') => void)[] = [];
+  /** `end`: the open screen says the end of the session itself. `told`: what the desk last gave it. */
+  const screenSays = { end: false, told: undefined as string | null | undefined };
   const app = {
     busy: false as boolean,
     feedbackOpen: false as boolean,
@@ -84,6 +86,10 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true }: S
       toast: (title: string, sub?: string) => void toasts.push(`${title}|${sub}`),
       showMain: () => { app.menus.current = 'main'; },
       paintSignIn: vi.fn(),
+      sessionEnded: (text: string | null) => {
+        screenSays.told = text;
+        return screenSays.end && text !== null;
+      },
       showImport: (_text: unknown, answer: (choice: 'add' | 'not-mine' | 'later') => void) => {
         app.menus.current = 'import';
         questions.push(answer);
@@ -99,7 +105,7 @@ async function setup({ items = ['staff_starter'], newItems, signedIn = true }: S
   };
   await run();
   return {
-    app, link, campaign, desk, toasts, questions, run,
+    app, link, campaign, desk, toasts, questions, run, screenSays,
     end: (next: HubSessionState) => { state = next; },
     inventory: (next: () => Promise<unknown>) => { inventory = next; },
     cloud: (next: () => Promise<void>) => { cloud = next; },
@@ -330,6 +336,25 @@ describe('what the notice says about the last wins', () => {
     expect(closed).toEqual(['Ended, saved.', 'Ended, kept here.', null, null]);
   });
 
+  it('the menus get the same sentence: a screen that shows it needs no notice', async () => {
+    const t = await setup();
+    expect(t.screenSays.told).toBeNull();
+    t.screenSays.end = true;
+    t.end({ status: 'ended', savesContinue: true });
+    // Known to be over at once, "saved" a moment later.
+    t.desk.frame();
+    expect([t.screenSays.told, said()]).toEqual(['', null]);
+    await t.run();
+    expect([t.screenSays.told, said()]).toEqual(['Ended, saved.', null]);
+    t.screenSays.end = false;
+    await t.run();
+    expect(said()).toBe('Ended, saved.');
+    // The feedback window covers the screen. The screen keeps its sentence, the notice steps aside.
+    t.app.feedbackOpen = true;
+    await t.run();
+    expect([t.screenSays.told, said()]).toEqual(['Ended, saved.', null]);
+  });
+
   it('a page that loaded after the sign-out has its own sentence', async () => {
     const t = await setup({ signedIn: false });
     t.end({ status: 'ended', savesContinue: false, atLoad: true });
@@ -410,6 +435,30 @@ describe('the question about this browser\'s progress', () => {
       said.push(...t.toasts);
     }
     expect(said).toEqual(['imported', 'pending', 'failed'].map((result) => `Your progress|Result: ${result}.`));
+  });
+
+  it('stays open while the account is asked, and then says so on the main menu', async () => {
+    let done: (result: 'imported') => void = () => {};
+    vi.spyOn(Campaign.prototype, 'importOffer').mockResolvedValue(offer({ accept: () => new Promise((r) => { done = r; }) }));
+    const t = await setup();
+    t.questions[0]('add');
+    await t.run();
+    expect([t.app.menus.current, t.toasts]).toEqual(['import', []]);
+    done('imported');
+    await t.run();
+    expect([t.app.menus.current, t.toasts]).toEqual(['main', ['Your progress|Result: imported.']]);
+  });
+
+  it('an answer that throws closes the question too: adding says that it failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const broken = async () => { throw new Error('storage'); };
+    for (const [choice, said] of [['add', ['Your progress|Result: failed.']], ['not-mine', []]] as const) {
+      vi.spyOn(Campaign.prototype, 'importOffer').mockResolvedValue(offer({ accept: broken, decline: broken }));
+      const t = await setup();
+      t.questions[0](choice);
+      await t.run();
+      expect([t.app.menus.current, t.toasts]).toEqual(['main', said]);
+    }
   });
 
   it('is not looked up without an account, nor away from the main menu', async () => {

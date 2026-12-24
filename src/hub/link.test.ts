@@ -537,6 +537,16 @@ describe('match ids off a secure origin', () => {
   });
 });
 
+it('an exchange that the SDK did not send is no success', async () => {
+  const api = fakeApi();
+  (api.exchange as ReturnType<typeof vi.fn>).mockResolvedValue({ verse: 0, ticketsLeft: 0, balance: 0, receiptId: 'noop', verseCapLeft: 0 });
+  const link = new HubLink(api);
+  link.attach(profile());
+  link.balance = 40;
+  expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Nothing was exchanged.' });
+  expect(link.balance).toBe(40);
+});
+
 describe('a hub session that has ended (SDK 0.17.0)', () => {
   const ended = (queued?: boolean) => new HubSdkError('session_closed', 'session_closed', undefined, undefined, undefined, undefined, queued === undefined ? undefined : { queued });
 
@@ -550,7 +560,8 @@ describe('a hub session that has ended (SDK 0.17.0)', () => {
     });
     const link = new HubLink(api);
     link.attach(profile());
-    expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Your hub session has ended. Nothing was exchanged. Sign in again to exchange Tickets.' });
+    // Why is the SDK's to say, on the same screen (Menus.sessionEnded).
+    expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Nothing was exchanged.' });
     queued = true;
     expect(await link.exchangeTickets(10)).toMatchObject({ message: expect.stringMatching(/^Not confirmed/) });
     // An older SDK says nothing: it keeps the exchange, as before.
@@ -558,6 +569,9 @@ describe('a hub session that has ended (SDK 0.17.0)', () => {
     expect(await link.exchangeTickets(10)).toMatchObject({ message: expect.stringMatching(/^Not confirmed/) });
     expect(ids[1]).not.toBe(ids[0]);
     expect(ids[2]).toBe(ids[1]);
+    // The first tries of this one had no answer: refused now, they may still have gone through.
+    queued = false;
+    expect(await link.exchangeTickets(10)).toEqual({ ok: false, message: 'Not confirmed. Your Tickets show whether it went through.' });
   });
 
   it('is told apart from a live one and from none, and the visit stays the account\'s', () => {
