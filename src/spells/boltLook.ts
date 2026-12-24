@@ -4,8 +4,8 @@ import { glowTexture } from '../fx/textures';
 /**
  * The look of this player's bolts when an item changes it (The Remote: TV static). Colour only, and
  * only on this screen: the size, the hitbox, the sounds, the fight's log and the online snapshots
- * stay the staff's own. The grey is as bright as the colour it replaces, so a bolt is no harder and
- * no easier to see.
+ * stay the staff's own. The grey has the brightness of the colour it replaces, so a bolt is about as
+ * easy to see (the bloom gives the static of the palest staffs, Moonward and Nobu, some more light).
  */
 export type BoltLook = 'static';
 
