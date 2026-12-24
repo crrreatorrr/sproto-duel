@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as sdk from '@metaverse/hub-sdk';
 import type { KeyValue, ProgressCloud } from '@metaverse/hub-sdk';
 import { Campaign } from './Campaign';
 import { BOSSES } from './levels';
@@ -189,6 +190,45 @@ describe('gauntlet run in two tabs', () => {
     c.resume();
     win(c, 1);
     expect(d.values.get(`${PROGRESS_KEY}-run`)).toBe('3');
+  });
+
+  // Needs the import of hub SDK 0.17.0: skipped until that is vendored.
+  it.skipIf(!('IMPORT_TEXT' in sdk))('adding this browser\'s progress in one tab moves no run and undoes nothing in the others', async () => {
+    let saved: Record<string, unknown> | null = null, writes = 0, decision: 'imported' | null = null;
+    const hub = {
+      loadSave: async () => ({ data: saved, updatedAt: writes }),
+      writeSave: async (data: Record<string, unknown>) => ({ data: (saved = data), updatedAt: ++writes }),
+      importStatus: async () => ({ decision, accountName: 'Alice' }),
+      recordImport: async (d: 'imported') => void (decision = d),
+    };
+    const d = disk();
+    const device = tab(d);
+    device.startNew();
+    win(device, 3);
+    const a = tab(d), b = tab(d);
+    await a.attach(hub, 'alice');
+    a.startNew();
+    win(a, 1);
+    await a.flush();
+    await b.attach(hub, 'alice');
+    b.resume();
+    // The question is up in one tab. The other one wins, and so does a page without an account.
+    const offer = (await a.importOffer())!;
+    expect(offer.summary).toEqual(['2 spells', '3 characters']); // the double fight is two characters
+    win(b, 1);
+    win(device, 1);
+    expect(await offer.accept()).toBe('imported');
+    win(b, 1);
+    await b.flush();
+    // The account: its own run, and what the question named. The fourth win came after it and stays here.
+    const later = tab(d);
+    await later.attach(hub, 'alice');
+    expect(later.saved.next).toBe(3);
+    expect(later.unlocked).toEqual(BOSSES.slice(0, 3).map((boss) => boss.reward));
+    expect(await later.importOffer()).toBeNull();
+    // This browser: its own run and progress, as before.
+    expect(tab(d).saved.next).toBe(4);
+    expect(tab(d).unlocked).toHaveLength(4);
   });
 
   it('plays on in memory when storage is missing or full', () => {

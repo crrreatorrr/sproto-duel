@@ -3,7 +3,7 @@ import type { OutcomeMsg } from '../net/protocol';
 
 const NO_ANSWER = 'The duel server did not answer. Try again in a moment.';
 const LOST = 'Lost the connection to the server.';
-const VISIT_OVER = 'Your hub visit has ended. Enter again from the hub.';
+const VISIT_OVER = 'Your hub session has ended. Sign in again, or enter from the hub.';
 
 /** What an online match that ended without a result says on the online menu, by server or SDK code. */
 const ONLINE_REASONS: Record<string, string> = {
