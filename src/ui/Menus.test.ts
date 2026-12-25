@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../config';
 import type { GamepadInput } from '../core/Gamepad';
 import type { ItemsView } from '../hub/sharedItems';
-import { Menus, buttonCue, loadSettings, sanitizeSettings, saveSettings, type ItemsMenu, type MenuHandlers, type ResultData } from './Menus';
+import { Menus, buttonCue, loadSettings, sanitizeSettings, saveSettings, type FoundView, type ItemsMenu, type MenuHandlers, type RematchView, type ResultData } from './Menus';
 import type { MenuCue } from '../audio/uiSounds';
 
 /**
@@ -143,7 +143,29 @@ describe('Menus escapes server and user strings', () => {
     expect(pressed).toEqual(['alone', 'ready', 'leave']);
   });
 
-  it('the room of a party: a second A or Enter after Ready does not leave it', () => {
+  it('Match Found: an answer that was given stays given when the screen is built again', () => {
+    let accepts = 0;
+    menus.showMatchFound({ names: ['Ann', 'Ben'], accepted: [false, true], seat: 1, leftS: 5, totalS: 10, rttMs: 20 }, { accept: () => accepts++, decline: noop });
+    menus.root.querySelector<HTMLButtonElement>('[data-act="accept"]')!.click();
+    expect(accepts).toBe(0);
+  });
+
+  // The answer that waits for the other player keeps the focus: it must not go on to the button that says no.
+  it.each([
+    ['Ready in the room of a party', 'ready', 'Waiting for your friend', (yes: () => void, no: () => void) => {
+      const view = { friend: 'Ben', here: true, gone: false, ready: false };
+      menus.showPartyRoom(view, { ready: () => { yes(); menus.setPartyRoom({ ...view, ready: true }); }, leave: no });
+    }],
+    ['Accept on Match Found', 'accept', 'Accept', (yes: () => void, no: () => void) => {
+      const view: FoundView = { names: ['Ann', 'Ben'], accepted: [false, false], seat: 1, leftS: 5, totalS: 10, rttMs: 20 };
+      menus.showMatchFound(view, { accept: () => { yes(); menus.setMatchFound({ ...view, accepted: [false, true] }); }, decline: no });
+    }],
+    ['Yes to a rematch', 'rematch-yes', 'Yes', (yes: () => void, no: () => void) => {
+      const view: RematchView = { leftS: 9, totalS: 10, offeredBy: null, youOffered: false };
+      menus.showResults(results({}));
+      menus.showRematch(view, { yes: () => { yes(); menus.setRematch({ ...view, offeredBy: 'you', youOffered: true }); }, no });
+    }],
+  ])('%s: a second A or Enter does not take it back', (_, act, words, show) => {
     const cues: MenuCue[] = [];
     menus = new Menus(parent, loadSettings(), { ...handlers, uiSound: (cue) => void cues.push(cue) });
     const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
@@ -158,21 +180,15 @@ describe('Menus escapes server and user strings', () => {
     try {
       for (const press of [a, enter]) {
         const pressed: string[] = [];
-        const view = { friend: 'Ben', here: true, gone: false, ready: false };
-        menus.showPartyRoom(view, {
-          ready: () => {
-            pressed.push('ready');
-            menus.setPartyRoom({ ...view, ready: true });
-          },
-          leave: () => void pressed.push('leave'),
-        });
-        menus.nav.focusDefault(menus.root.querySelector('.menu-screen')!);
+        show(() => void pressed.push('yes'), () => void pressed.push('no'));
+        const button = menus.root.querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!;
+        button.focus();
         cues.length = 0;
         for (let i = 0; i < 4; i++) press();
-        expect(pressed).toEqual(['ready']);
+        expect(pressed).toEqual(['yes']);
         expect(cues).toEqual(['click', 'click', 'click', 'click']);
-        const button = menus.root.querySelector('[data-act="ready"]')!;
-        expect([document.activeElement, button.textContent, button.getAttribute('aria-disabled')]).toEqual([button, 'Waiting for your friend', 'true']);
+        expect(button.disabled, 'a disabled button loses the focus in a browser').toBe(false);
+        expect([document.activeElement, button.textContent, button.getAttribute('aria-disabled')]).toEqual([button, words, 'true']);
       }
     } finally {
       rects.mockRestore();

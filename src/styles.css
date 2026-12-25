@@ -1174,7 +1174,7 @@ body:has(> #ui > .menus.typing) > .hub-notice { display: none; }
 .accept-seats li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); }
 .accept-seats li.yes { border-color: #7fe0a0; }
 .accept-seats small { color: var(--ink-dim); letter-spacing: 0.06em; text-transform: uppercase; font-size: 12px; }
-.menus .party-room button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
+.menus :is(.party-room, .match-found, .rematch-bar) button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 .count-ring { position: relative; width: 44px; height: 44px; display: inline-grid; place-items: center; flex: none; }
 .count-ring svg { position: absolute; inset: 0; width: 44px; height: 44px; transform: rotate(-90deg); }
 .count-ring circle { fill: none; stroke-width: 3; }
