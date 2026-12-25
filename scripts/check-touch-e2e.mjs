@@ -16,7 +16,8 @@
  *   How to play, the feedback window (a stand-in hub: nothing is sent), Restart, Rematch and Main Menu;
  * - cinematic: a tap speeds a boss's transformation up;
  * - layout: at four screen sizes, plain and with every boss spell, no two buttons overlap, none is
- *   under 44 px, and none covers the health bars, the crosshair or the lesson card.
+ *   under 44 px, and none covers the health bars, the crosshair or the lesson card; at 320x568 both names
+ *   and health bars can be read.
  *
  *   node scripts/check-touch-e2e.mjs               # all of it
  *   node scripts/check-touch-e2e.mjs duel layout   # only these
@@ -40,6 +41,7 @@ fs.mkdirSync(shots, { recursive: true });
 const PHONE = { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } };
 const UPRIGHT = { width: 390, height: 844, insets: { top: 47, right: 0, bottom: 34, left: 0 } };
 const SIZES = [PHONE, { width: 667, height: 375 }, { width: 1024, height: 768 }, UPRIGHT];
+const NARROW = { width: 320, height: 568 };
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Everything is slow under SwiftShader on a busy machine: wait for things, never for a time. */
 const PATIENCE = 120_000;
@@ -579,11 +581,25 @@ const scenarios = {
         }
       }
       await page.evaluate(() => window.__duel.app.menus.updateSettings({ touchLeftHanded: false }));
+      if (mode === 'quick') {
+        await resize(NARROW);
+        await shot('layout-quick-320x568');
+        await step('quick-320x568', plates);
+      }
       await resize(PHONE);
       await leave();
     }
   },
 };
+
+/** The narrowest phone: both names are whole and both health bars long enough to read. */
+async function plates() {
+  const seen = await page.evaluate(() => ['.plate-left', '.plate-right:not(.plate-partner)'].map((sel) => {
+    const name = document.querySelector(`${sel} .plate-name`), bar = document.querySelector(`${sel} .bar.hp`);
+    return { name: name.textContent, cut: name.scrollWidth - name.clientWidth, bar: bar.offsetWidth };
+  }));
+  for (const p of seen) check(p.cut <= 0 && p.bar >= 60, `${p.name}: the name is cut by ${p.cut} px, the health bar is ${p.bar} px`);
+}
 
 /** Every button a finger can press now, as the game measures them. */
 const buttons = () => page.evaluate(() => window.__duel.app.touchControls.measure().buttons.map((b) => ({ id: b.id, x: b.x - b.halfW, y: b.y - b.halfH, w: b.halfW * 2, h: b.halfH * 2, round: b.round })));
