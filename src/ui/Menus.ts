@@ -2257,11 +2257,7 @@ export class Menus {
     this.setText(root, '[data-seat="friend"] small', view.here ? 'In the room' : view.gone ? 'Left, may come back' : 'On the way');
     this.setText(root, '[data-seat="friend"] b', view.friend);
     const btn = root.querySelector<HTMLButtonElement>('[data-act="ready"]')!;
-    // Not `disabled`: the focus would go on to Leave, and a second A or Enter would press that.
-    for (const waits of ['aria-disabled', 'aria-busy']) {
-      if (view.ready) btn.setAttribute(waits, 'true');
-      else btn.removeAttribute(waits);
-    }
+    setWaiting(btn, view.ready);
     btn.textContent = view.ready ? 'Waiting for your friend' : 'Ready';
   }
 
@@ -2310,10 +2306,11 @@ export class Menus {
         <button class="ghost" data-act="decline" data-back>Decline</button>
       </div>`, 'match-found');
     this.sysBar(s, { main: true, hub: true, reopen: () => this.showMatchFound(view, h) });
-    this.on(s, '[data-act="accept"]', () => {
+    const accept = s.querySelector<HTMLButtonElement>('[data-act="accept"]')!;
+    accept.addEventListener('click', () => {
+      if (isWaiting(accept)) return;
+      setWaiting(accept, true);
       h.accept();
-      const btn = s.querySelector<HTMLButtonElement>('[data-act="accept"]');
-      if (btn) btn.disabled = true;
     });
     this.on(s, '[data-act="decline"]', () => {
       h.decline();
@@ -2335,6 +2332,8 @@ export class Menus {
       this.setText(li, 'b', who);
       this.setText(li, 'small', view.accepted[seat] ? 'Accepted' : 'Waiting');
     }
+    // Also when the screen was built again after a look at Controls.
+    if (view.accepted[view.seat]) setWaiting(root.querySelector<HTMLButtonElement>('[data-act="accept"]')!, true);
     this.setText(root, '[data-ping]', pingLine(view.rttMs));
   }
 
@@ -2355,7 +2354,10 @@ export class Menus {
       bar.innerHTML = `${ringHtml()}<div class="rematch-copy"><b>Rematch?</b><p class="note" data-rematch-note></p></div>
         <div class="row"><button class="primary" data-act="rematch-yes">Yes</button><button class="ghost" data-act="rematch-no" data-back>No</button></div>`;
       panel.appendChild(bar);
-      this.on(bar, '[data-act="rematch-yes"]', () => h.yes());
+      const yes = bar.querySelector<HTMLButtonElement>('[data-act="rematch-yes"]')!;
+      yes.addEventListener('click', () => {
+        if (!isWaiting(yes)) h.yes();
+      });
       this.on(bar, '[data-act="rematch-no"]', () => h.no());
     }
     this.setRematch(view);
@@ -2369,7 +2371,7 @@ export class Menus {
     const note = view.offeredBy === 'you' ? 'You offered. Waiting.' : view.offeredBy === 'them' ? 'Opponent wants a rematch.' : '0 Tickets. No wager.';
     this.setText(bar, '[data-rematch-note]', note);
     const yes = bar.querySelector<HTMLButtonElement>('[data-act="rematch-yes"]');
-    if (yes) yes.disabled = view.youOffered;
+    if (yes) setWaiting(yes, view.youOffered);
   }
 
   /** Who's online, on the online menu. No-op on other screens. */
@@ -2465,6 +2467,18 @@ const RING_C = 2 * Math.PI * RING_R;
 function ringHtml(): string {
   return `<span class="count-ring"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="track" cx="20" cy="20" r="${RING_R}"/><circle class="arc" cx="20" cy="20" r="${RING_R}"/></svg><b>0</b></span>`;
 }
+
+/**
+ * An answer that waits for the other player. Not `disabled`: the focus would go on to the button that says no,
+ * and a second A or Enter would press that.
+ */
+function setWaiting(button: HTMLButtonElement, waits: boolean): void {
+  for (const name of ['aria-disabled', 'aria-busy']) {
+    if (waits) button.setAttribute(name, 'true');
+    else button.removeAttribute(name);
+  }
+}
+const isWaiting = (button: HTMLButtonElement): boolean => button.getAttribute('aria-disabled') === 'true';
 
 /** Move the countdown ring. No CSS animation: the dash is the time left. */
 function paintRing(root: ParentNode, left: number, total: number): void {
