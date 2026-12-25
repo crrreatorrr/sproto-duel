@@ -7,6 +7,37 @@ import { GROUP, type Physics } from '../physics/Physics';
 const C = CONFIG.camera;
 const J = CONFIG.wizard.jump;
 
+/**
+ * A picture much taller than wide (a phone held upright) would cut your own wizard, who stands to the
+ * left of the crosshair, at its left edge. Here and not in src/config.ts on purpose: that file is
+ * compiled into the server's sim bundle, and the sim never sees the camera.
+ */
+const UPRIGHT = {
+  /** Room kept left of the wizard's middle (m): a cape, or an arm thrown out by a cast or a stun. */
+  halfWizard: 0.8,
+  /** Never closer to the wizard than this (m): the crosshair stays clear of the staff. */
+  minShoulder: 0.75,
+  /** The camera trails a wizard who runs or rolls sideways by this much at most (m), or half of them runs out of the picture. */
+  sideLag: 0.12,
+  /** Never a wider vertical field of view than this (degrees). */
+  maxFov: 78,
+};
+
+/**
+ * The vertical field of view (degrees) and the shoulder offset (m) that keep your whole wizard in a
+ * picture of this shape. Wide pictures keep `fov` and the usual shoulder. A narrow one is missing some
+ * width: half of it comes from a wider view (which makes everybody smaller), half from a camera that
+ * stands closer behind the wizard.
+ */
+export function framing(fov: number, aspect: number): { fov: number; shoulder: number } {
+  const half = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const has = (half * aspect * C.distance) / (C.shoulder + UPRIGHT.halfWizard);
+  // Also when the window has no size yet (NaN).
+  if (!(has > 0 && has < 1)) return { fov, shoulder: C.shoulder };
+  const wide = Math.max(fov, Math.min(UPRIGHT.maxFov, THREE.MathUtils.radToDeg(Math.atan(half / Math.sqrt(has))) * 2));
+  const across = Math.tan(THREE.MathUtils.degToRad(wide / 2)) * aspect * C.distance;
+  return { fov: wide, shoulder: clamp(across - UPRIGHT.halfWizard, UPRIGHT.minShoulder, C.shoulder) };
+}
 
 /**
  * Over-the-shoulder third-person camera. Mouse rotation is applied raw (no smoothing) so aim
@@ -17,7 +48,7 @@ export class CameraRig {
   pitch = -0.07;
   sensitivity = C.sensitivity;
   invertY = false;
-  /** Vertical field of view before sprint/dodge boosts (wider in split-screen: CONFIG.versus.fov). */
+  /** Vertical field of view before sprint/dodge boosts (wider in split-screen: CONFIG.versus.fov; see also `framing`). */
   baseFov: number = C.fov;
   private readonly pivot = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
@@ -101,17 +132,22 @@ export class CameraRig {
     this.pivot.y = ty > lastY ? Math.max(damp(lastY, ty, J.cameraRiseSharpness, dt), ty - J.cameraMaxLag) : ty;
     if (!Number.isFinite(this.pivot.x + this.pivot.y + this.pivot.z)) this.pivot.copy(this.tmp);
 
+    const frame = framing(this.baseFov, this.camera.aspect);
     const cp = Math.cos(this.pitch);
     this.forward.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
     this.right.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    if (frame.shoulder < C.shoulder) {
+      const lag = (target.x - this.pivot.x) * this.right.x + (target.z - this.pivot.z) * this.right.z;
+      this.pivot.addScaledVector(this.right, lag - clamp(lag, -UPRIGHT.sideLag, UPRIGHT.sideLag));
+    }
 
     // Shoulder point, then pull back along -forward. Both legs are sphere casts (not rays) so the
     // near plane can never slice into a pillar the camera only just misses.
     const wantDist = C.distance + this.pullBack;
     const r = C.collisionRadius;
-    this.desired.copy(this.right).multiplyScalar(C.shoulder);
+    this.desired.copy(this.right).multiplyScalar(frame.shoulder);
     const sideHit = physics.sphereCast(this.pivot, this.desired, r, GROUP.WORLD);
-    const allowedShoulder = sideHit ? Math.max(0, sideHit.distance - 0.02) : C.shoulder;
+    const allowedShoulder = sideHit ? Math.max(0, sideHit.distance - 0.02) : frame.shoulder;
     // Snap inward (never sit inside geometry), ease back out (no sideways jolt when it clears).
     this.shoulder = allowedShoulder < this.shoulder ? allowedShoulder : damp(this.shoulder, allowedShoulder, 8, dt);
     const shoulder = this.tmp.copy(this.pivot).addScaledVector(this.right, this.shoulder);
@@ -153,7 +189,7 @@ export class CameraRig {
 
     const boost = (sprinting ? C.sprintFovBoost : 0) + (dodging ? C.dodgeFovBoost : 0);
     this.fovBoost = damp(this.fovBoost, boost, 8, dt);
-    const fov = this.baseFov + this.fovBoost;
+    const fov = frame.fov + this.fovBoost;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

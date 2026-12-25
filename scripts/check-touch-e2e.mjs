@@ -17,7 +17,7 @@
  * - cinematic: a tap speeds a boss's transformation up;
  * - layout: at four screen sizes, plain and with every boss spell, no two buttons overlap, none is
  *   under 44 px, and none covers the health bars, the crosshair or the lesson card; at 320x568 both names
- *   and health bars can be read.
+ *   and health bars can be read; on phones held upright your own wizard is whole, clear of the buttons.
  *
  *   node scripts/check-touch-e2e.mjs               # all of it
  *   node scripts/check-touch-e2e.mjs duel layout   # only these
@@ -585,6 +585,12 @@ const scenarios = {
         await resize(NARROW);
         await shot('layout-quick-320x568');
         await step('quick-320x568', plates);
+        // Without the boss spells, as most players see it.
+        await page.evaluate(() => window.__touch.learn(false));
+        for (const s of [NARROW, { width: 360, height: 740 }, UPRIGHT]) {
+          await resize(s);
+          await step(`wizard-${s.width}x${s.height}`, ownWizard);
+        }
       }
       await resize(PHONE);
       await leave();
@@ -599,6 +605,22 @@ async function plates() {
     return { name: name.textContent, cut: name.scrollWidth - name.clientWidth, bar: bar.offsetWidth };
   }));
   for (const p of seen) check(p.cut <= 0 && p.bar >= 60, `${p.name}: the name is cut by ${p.cut} px, the health bar is ${p.bar} px`);
+}
+
+/** Your own wizard, standing still: all of them in the picture, left of the crosshair and beside the buttons. */
+async function ownWizard() {
+  await page.evaluate(() => { window.__touch.wizard = null; window.__touch.watchWizard = true; });
+  // The camera eases to its place, and the rival's hits move the wizard: wait for it, a cut one never gets there.
+  await until('Your own wizard is not whole in the picture', () => {
+    const b = window.__touch.wizard;
+    return b && b.left >= 0 && b.right < innerWidth / 2 && b.top >= 0 && b.bottom <= innerHeight;
+  }, null, 20_000).catch(async (e) => {
+    const b = await page.evaluate(() => window.__touch.wizard);
+    throw new Error(`${e.message}: ${JSON.stringify(b)}`);
+  });
+  const b = await page.evaluate(() => { window.__touch.watchWizard = false; return window.__touch.wizard; });
+  const covered = (await buttons()).filter((k) => k.x < b.right && k.x + k.w > b.left && k.y < b.bottom && k.y + k.h > b.top);
+  check(!covered.length, `${covered.map((k) => k.id).join(', ')} on top of your own wizard`);
 }
 
 /** Every button a finger can press now, as the game measures them. */
@@ -681,10 +703,30 @@ function install() {
       delete navigator.getGamepads;
     },
   });
+  /** Where the player's wizard is on the screen, staff and all. */
+  const onScreen = () => {
+    const { camera } = game.renderer, at = game.player.pos.clone();
+    const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    game.player.visual.root.updateMatrixWorld(true);
+    game.player.visual.body.traverseVisible((m) => {
+      if (!m.isMesh) return;
+      const n = m.geometry.attributes.position.count;
+      for (let i = 0; i < n; i += Math.ceil(n / 2000)) {
+        m.getVertexPosition(i, at).applyMatrix4(m.matrixWorld).project(camera);
+        const x = ((at.x + 1) / 2) * innerWidth, y = ((1 - at.y) / 2) * innerHeight;
+        b.left = Math.min(b.left, x);
+        b.right = Math.max(b.right, x);
+        b.top = Math.min(b.top, y);
+        b.bottom = Math.max(b.bottom, y);
+      }
+    });
+    return b;
+  };
   let cd = { bolt: 0, blast: 0 };
   game.onFrame(() => {
     t.frames++;
     const p = game.player;
+    if (t.watchWizard) t.wizard = onScreen();
     for (const k of ['bolt', 'blast']) {
       if (p.cd[k] > cd[k] + 0.01) t.casts[k]++;
       cd[k] = p.cd[k];
