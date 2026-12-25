@@ -1,3 +1,4 @@
+import { HubSdkError } from '@metaverse/hub-sdk';
 import * as THREE from 'three';
 import { CONFIG, type AIProfile, type TeamPalette } from './config';
 import { AudioManager } from './audio/AudioManager';
@@ -16,7 +17,7 @@ import { BOSSES, bossDisplayName, type BossDef } from './campaign/levels';
 import { DoubleTap } from './core/DoubleTap';
 import { awayNotice, stallForfeit, STALL_FORFEIT, STAY_HINT, watchAway } from './core/onlineAway';
 import { events } from './core/events';
-import { disputedText, onlineReason, onlineTitle } from './core/onlineText';
+import { disputedText, onlineReason, onlineTitle, partyReason } from './core/onlineText';
 import { bindRumble, connectedPadIndices, GamepadInput, PAD_BUTTONS, padsHolding, rewardLabels, spellLabels, unsupportedPads } from './core/Gamepad';
 import { bossModelKeys, nearestStanding, type Game } from './core/Game';
 import { Match } from './core/Match';
@@ -40,7 +41,7 @@ import { AIController } from './enemy/AIController';
 import { GraphicsNotice } from './ui/GraphicsNotice';
 import { HUD } from './ui/HUD';
 import { TitleStaffPreview } from './ui/TitleStaffPreview';
-import { Menus, loadSettings, saveSettings, type MenuAction, type ResultData, type Settings, type StageInfo, type UnsavedReason } from './ui/Menus';
+import { Menus, loadSettings, saveSettings, type MenuAction, type PartyRoomView, type ResultData, type Settings, type StageInfo, type UnsavedReason } from './ui/Menus';
 import { HubLink } from './hub/link';
 import { SharedItems } from './hub/sharedItems';
 import { ItemLooks } from './staff/itemLooks';
@@ -62,6 +63,18 @@ export interface FeedbackHold {
  * (two players, split-screen) or an online 1v1.
  */
 export type GameMode = 'quick' | 'gauntlet' | 'versus' | 'online' | 'practice';
+
+/** The room of two friends who came from the plaza together (App.joinParty). */
+export interface PartyRoom {
+  matchId: string;
+  /** The friend's name. */
+  friend: string;
+}
+
+type OpenRoom = PartyRoom & { open: boolean; here: boolean; seen: boolean };
+
+/** The waiting line shows after this long (ms): most answers are quicker, and a flash of text tells nobody anything. */
+const PARTY_WAIT_SHOW_MS = 500;
 
 const WHITE = new THREE.Color(1, 1, 1);
 /** Set once the "Turn your phone" hint was shown on this device. */
@@ -191,6 +204,17 @@ export class App {
   private feedbackRelock = false;
   /** Opens the feedback window from More, loading the feedback adapter on first use. */
   onFeedback: (() => void) | null = null;
+  /**
+   * `on`: the page came from a hub that has parties, and until the hub has said whether this player came with
+   * one, a waiting line stands in place of the title. `alone`: the player did not want to wait.
+   */
+  partyWait: 'off' | 'on' | 'alone' = 'off';
+  private partyWaitText = '';
+  private partyWaitFrom = 0;
+  /** "Play alone" on the waiting line (src/hub/party.ts gives the place in the duel up). */
+  onPlayAlone: (() => void) | null = null;
+  /** The party's room, from the way in to the start of its duel. `open`: this page is in it. `here`: so is the friend's. `seen`: it was. */
+  private partyRoom: OpenRoom | null = null;
   /** The whole Boss Gauntlet was just cleared and saved (src/hub/AccountDesk.ts asks the hub for its item). */
   onGauntletClear: (() => void) | null = null;
   /** Hub idempotency id for the fight in progress. One per start, reused if the win handler runs again. */
@@ -861,6 +885,17 @@ export class App {
       this.openOnline('Could not open Online Duel.');
       return;
     }
+    const s = this.openSession(net, lobby);
+    if (kind === 'quick') void s.quickMatch();
+    else if (kind === 'create') {
+      void s.createRoom().then((c) => {
+        if (c && s.state === 'hosting-room') this.menus.showOnlineStatus('Room Created', 'Share the code. Waiting for your opponent…', { cancel: () => this.openOnline() }, c);
+      });
+    } else void s.joinRoom(code);
+  }
+
+  /** A new session, wired to the screens. */
+  private openSession(net: NetStack, lobby: OnlineLobby): OnlineSession {
     this.endOnline();
     this.acceptDeadline = 0;
     this.rematchDeadline = 0;
@@ -887,6 +922,8 @@ export class App {
     });
     s.on('outcome', (o) => this.onOutcome(s, o));
     s.on('cancel', (reason) => {
+      // On the way into a party's room: joinParty tells whoever asked for it, and they try again.
+      if (this.partyRoom && !this.partyRoom.open) return;
       this.audio.ui('peerLeft');
       this.onOnlineEnded(s, reason);
     });
@@ -899,16 +936,89 @@ export class App {
       this.audio.ui('rematch');
       this.onRematch(s, m);
     });
-    if (kind === 'quick') void s.quickMatch();
-    else if (kind === 'create') {
-      void s.createRoom().then((c) => {
-        if (c && s.state === 'hosting-room') this.menus.showOnlineStatus('Room Created', 'Share the code. Waiting for your opponent…', { cancel }, c);
-      });
-    } else void s.joinRoom(code);
+    s.on('room', () => {
+      const room = this.partyRoom;
+      if (s !== this.onlineSession || !room?.open) return;
+      if (s.peerHere && !room.here) this.audio.ui('peerBack');
+      room.here = s.peerHere;
+      room.seen ||= room.here;
+      this.menus.setPartyRoom(this.partyRoomView(s));
+    });
+    return s;
+  }
+
+  /**
+   * No title yet: this player may have come with a party (src/hub/party.ts, main.ts). The line and "Play
+   * alone" show when the answer takes longer than a moment (frame()).
+   */
+  waitForParty(text = 'One moment…'): void {
+    this.partyWaitText = text;
+    if (this.partyWait === 'on') {
+      const line = this.menus.root.querySelector('.party-wait .online-sub');
+      if (line) line.textContent = text;
+      return;
+    }
+    if (this.state === 'results') this.toMenu();
+    this.partyWait = 'on';
+    this.partyWaitFrom = performance.now();
+    this.menus.showPartyWait();
+  }
+
+  private tickPartyWait(): void {
+    if (this.partyWait !== 'on' || performance.now() - this.partyWaitFrom < PARTY_WAIT_SHOW_MS) return;
+    this.partyWaitFrom = Infinity;
+    this.menus.showPartyWait(this.partyWaitText, {
+      alone: () => {
+        this.partyWait = 'alone';
+        // Leaves the room too, if this page is on its way into it.
+        this.toMenu();
+        this.onPlayAlone?.();
+      },
+    });
+  }
+
+  /** The hub has answered: the title, unless the party's room or its duel is up. */
+  endPartyWait(): void {
+    if (this.partyWait === 'on') this.partyWait = 'off';
+    // Still on the way in: too late now.
+    if (this.partyRoom && !this.partyRoom.open) this.endOnline();
+    if (this.menus.current === 'party-wait') this.menus.showMain();
+  }
+
+  /**
+   * Into the room of two friends who came from the plaza together. Resolves in the room (or in its duel,
+   * when that ran already). Rejects with a code; what is on screen stays then.
+   */
+  async joinParty(room: PartyRoom): Promise<void> {
+    const net = (this.net ??= await import('./net/onlineStack'));
+    if (this.partyWait === 'alone') throw new HubSdkError('left', 'left');
+    const lobby = this.onlineLobby();
+    if (!lobby) throw new HubSdkError('no_session', 'no_session');
+    const s = this.openSession(net, lobby);
+    const mine: OpenRoom = (this.partyRoom = { ...room, open: false, here: false, seen: false });
+    try {
+      await s.joinParty(room.matchId);
+    } catch (err) {
+      if (this.partyRoom === mine) this.endOnline();
+      throw err;
+    }
+    // Left while the room answered, or in the duel already.
+    if (this.partyRoom !== mine) {
+      if (s === this.onlineSession) return;
+      throw new HubSdkError('left', 'left');
+    }
+    mine.open = true;
+    mine.here = mine.seen = s.peerHere;
+    this.partyWait = 'off';
+    this.menus.showPartyRoom(this.partyRoomView(s), { ready: () => s.ready(), leave: () => this.toMenu() });
+  }
+
+  private partyRoomView(s: OnlineSession): PartyRoomView {
+    return { friend: this.partyRoom?.friend ?? '', here: s.peerHere, gone: !s.peerHere && !!this.partyRoom?.seen, ready: s.saidReady };
   }
 
   private onlineState(s: OnlineSession, st: SessionState, cancel: () => void): void {
-    if (s !== this.onlineSession || this.state === 'playing' || this.state === 'paused') return;
+    if (s !== this.onlineSession || this.state === 'playing' || this.state === 'paused' || this.partyRoom) return;
     // A rematch joins straight out of the results screen.
     if (st === 'starting' && this.state === 'results') return;
     if (st === 'accepting') return;
@@ -1064,6 +1174,8 @@ export class App {
   /** START: both sides set up their game (the host runs the sim, the guest a replica). */
   private beginOnline(s: OnlineSession, start: StartMsg): void {
     if (s !== this.onlineSession) return;
+    this.partyRoom = null;
+    this.partyWait = 'off';
     this.leaveVersus();
     this.mode = 'online';
     this.dressEnemy(null);
@@ -1119,7 +1231,7 @@ export class App {
       this.menus.setResultNote(this.outcomeText());
       return;
     }
-    this.openOnline(onlineReason(reason));
+    this.openOnline(this.partyRoom ? partyReason(reason) : onlineReason(reason));
   }
 
   /** The top of the online results as things stand: the verdict, or this side's own score until it comes. */
@@ -1158,6 +1270,7 @@ export class App {
     const ctl = this.onlineCtl;
     this.onlineCtl = null;
     this.onlineSession = null;
+    this.partyRoom = null;
     if (s?.active) s.leave();
     if (!ctl) return;
     // Only what an online match changed is put back (the AI rival, the local role).
@@ -1729,9 +1842,16 @@ export class App {
     this.menus.showMain();
   }
 
-  /** A fight, or an online search or match: nothing about the account may come up now. */
+  /** A fight, an online search or match, or the wait for a party: nothing about the account may come up now. */
   get busy(): boolean {
-    return this.state === 'playing' || this.state === 'paused' || !!this.onlineSession;
+    return this.state === 'playing' || this.state === 'paused' || !!this.onlineSession || this.partyWait === 'on';
+  }
+
+  /** A menu is up, and no duel runs or is on its way: the party's card may show (src/hub/party.ts). */
+  get cardFree(): boolean {
+    if (this.partyWait === 'on' || this.feedbackOpen || !this.menus.visible || this.state === 'playing') return false;
+    if (this.state === 'results') return this.onlineSession?.state !== 'starting';
+    return this.state === 'paused' ? this.mode !== 'online' : !this.onlineSession;
   }
 
   /**
@@ -2161,8 +2281,9 @@ export class App {
     this.audio.frame(dt, g.renderer.camera);
   }
 
-  /** Countdown rings and the search clock. Text only; the ring dash is the time left. */
+  /** Countdown rings and the search clock (text only; the ring dash is the time left), and the waiting line. */
   private tickOnlineScreens(): void {
+    this.tickPartyWait();
     const s = this.onlineSession;
     if (!s) return;
     if (s.state === 'searching' && this.menus.current === 'online-status') this.menus.setSearching(this.searchView());

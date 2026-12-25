@@ -254,7 +254,7 @@ input, textarea { user-select: text; -webkit-user-select: text; -webkit-touch-ca
   padding: calc(var(--pt) + var(--safe-t)) calc(var(--pr) + var(--safe-r)) calc(var(--pb) + var(--safe-b)) calc(var(--pl) + var(--safe-l));
 }
 .menu-screen.main { place-items: center start; --pl: clamp(16px, 7cqw, 120px); background: linear-gradient(90deg, rgba(7, 5, 16, 0.88) 0%, rgba(7, 5, 16, 0.55) 45%, transparent 75%); }
-.menu-screen.pause, .menu-screen.exit-confirm, .menu-screen.howto, .menu-screen.settings, .menu-screen.results, .menu-screen.reveal, .menu-screen.exchange { background: rgba(7, 5, 16, 0.62); backdrop-filter: blur(6px); }
+.menu-screen.pause, .menu-screen.exit-confirm, .menu-screen.howto, .menu-screen.settings, .menu-screen.results, .menu-screen.reveal, .menu-screen.exchange, .menu-screen.party-room { background: rgba(7, 5, 16, 0.62); backdrop-filter: blur(6px); }
 .menu-screen.click { background: rgba(7, 5, 16, 0.4); cursor: pointer; }
 @keyframes fade-in { from { opacity: 0; } }
 .menu-panel { display: grid; gap: 12px; width: min(440px, calc(100cqw - 32px)); }
@@ -1174,6 +1174,7 @@ body:has(> #ui > .menus.typing) > .hub-notice { display: none; }
 .accept-seats li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); }
 .accept-seats li.yes { border-color: #7fe0a0; }
 .accept-seats small { color: var(--ink-dim); letter-spacing: 0.06em; text-transform: uppercase; font-size: 12px; }
+.menus .party-room button[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 .count-ring { position: relative; width: 44px; height: 44px; display: inline-grid; place-items: center; flex: none; }
 .count-ring svg { position: absolute; inset: 0; width: 44px; height: 44px; transform: rotate(-90deg); }
 .count-ring circle { fill: none; stroke-width: 3; }
@@ -1284,5 +1285,5 @@ body:has(> #ui > .menus.typing) > .hub-notice { display: none; }
 :root:is([data-graphics='low'], [data-graphics='medium']) {
   .plate { background: linear-gradient(180deg, rgba(9, 6, 20, 0.62), rgba(9, 6, 20, 0.46)); }
   .hud-center, .reward-slots { background: rgba(9, 6, 20, 0.56); }
-  .menu-screen:is(.pause, .exit-confirm, .howto, .settings, .results, .reveal, .exchange, .complete, .controller):not(.spell-screen) { background: rgba(7, 5, 16, 0.84); }
+  .menu-screen:is(.pause, .exit-confirm, .howto, .settings, .results, .reveal, .exchange, .party-room, .complete, .controller):not(.spell-screen) { background: rgba(7, 5, 16, 0.84); }
 }

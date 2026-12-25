@@ -22,7 +22,7 @@ import type { Game } from '../core/Game';
 import type { Match } from '../core/Match';
 import type { Wizard } from '../wizard/Wizard';
 import { PieceWriter } from '../check/pieces';
-import { EventPlayer, EventRecorder, NET_EVENT_NAMES, type EventWorld } from './events';
+import { batchHas, EventPlayer, EventRecorder, NET_EVENT_NAMES, type EventWorld } from './events';
 import { encodeIntent, pressCounters } from './intent';
 import type { OnlineSession } from './OnlineSession';
 import { OP, type StartMsg } from './protocol';
@@ -50,6 +50,12 @@ export const PREDICTION = {
   snapDistance: 2,
 };
 
+/**
+ * Guest, into a running duel: our first frame's number is this far above the last one the host played, so
+ * above any that the old page sent and the host has not played yet, and below what the host takes as forged.
+ */
+const JOIN_IN_TICKS = 120;
+
 export class OnlineController {
   /** Wizards by network seat. */
   seats: Wizard[] = [];
@@ -62,6 +68,8 @@ export class OnlineController {
   private readonly pose = emptyPose();
   /** Snapshots sent (host) or applied (guest). */
   snapshots = 0;
+  /** Guest: this page came into a duel that ran already (`session.resumed`), and has no snapshot of it yet. */
+  private joiningIn = false;
   /** Guest: point the camera at the replicated pose on the next frame (match and round starts). */
   private needSnap = true;
   /** Guest: our own wizard's prediction as shown (null on the host, or with PREDICTION.enabled off). */
@@ -132,6 +140,8 @@ export class OnlineController {
       g.controllers[1] = null;
       g.spells.pool.releaseAll();
       this.player = new EventPlayer(this.world(), (name, payload) => events.emit(name as keyof GameEvents, payload as never));
+      this.joiningIn = this.session.resumed;
+      if (this.joiningIn) this.player.startAnywhere();
       // Online duels are fought in the arena dressed for them (moonlit; Match.startSimMatch).
       this.view = PREDICTION.enabled ? new PredictedView(new GuestPredictor(start.seat, g.arena.theme), PREDICTION.smoothMs, PREDICTION.snapDistance) : null;
       this.offs.push(this.session.on('snapshot', (snap) => this.onSnapshot(snap)));
@@ -186,7 +196,7 @@ export class OnlineController {
 
   /** Guest, every fixed tick: sample the local intent and queue it for the host. */
   private readonly guestTick = (_dt: number, simTick: number): void => {
-    if (!this.active || this.session.state !== 'playing') return;
+    if (!this.active || this.session.state !== 'playing' || this.joiningIn) return;
     const p = this.game.player;
     const frame = encodeIntent(p.intent, p.aimPoint, this.lastPresses, simTick);
     this.session.queueInput(frame);
@@ -196,9 +206,42 @@ export class OnlineController {
   private onSnapshot(snap: Snapshot): void {
     if (!this.active) return;
     applySnapshot(this.game, this.match, snap, { seats: this.seats, skipMovement: [0, 1], projectiles: false });
+    const joinedIn = this.joiningIn;
+    if (joinedIn) this.joinIn(snap);
     if (snap.ev) this.player?.play(snap.ev);
+    // Decided just before we came: nobody tells us again, and the hub waits for our result.
+    if (joinedIn && this.match.phase === 'matchEnd' && !this.resultSent) {
+      const { wins } = this.match, { player, enemy } = this.game;
+      events.emit('matchEnd', { winner: wins[player.side] === wins[enemy.side] ? null : wins[player.side] > wins[enemy.side] ? player : enemy });
+    }
     this.snapshots++;
     this.view?.reconcile(snap);
+  }
+
+  /**
+   * Guest: the first snapshot (already applied) of a duel that ran before this page was opened. The
+   * rounds that ended without us count in our RESULT and stand on the results screen.
+   */
+  private joinIn(snap: Snapshot): void {
+    this.joiningIn = false;
+    // The host plays our frames by their number, and has played those of the page before this one.
+    this.game.simTick = snap.ack + JOIN_IN_TICKS;
+    const m = this.match;
+    const won: Record<number, number> = { ...m.wins };
+    let count = m.phase === 'roundEnd' || m.phase === 'matchEnd' ? m.round : m.round - 1;
+    if (batchHas(snap.ev, 'roundEnd')) {
+      // That one is about to be told.
+      count--;
+      if (m.lastWinner) won[m.lastWinner.side]--;
+    }
+    // Who won how many is known. Of their order only the last is, while the host still says it.
+    const list: (Wizard | null)[] = [];
+    for (const w of [this.game.player, this.game.enemy]) for (let i = 0; i < won[w.side]; i++) list.push(w);
+    while (list.length < count) list.push(null);
+    const last = list.indexOf(m.lastWinner);
+    if (last >= 0) list.push(...list.splice(last, 1));
+    m.roundWinners = list;
+    this.rounds = count;
   }
 
   /** Guest: the predictor (tests, QA). */
@@ -241,7 +284,7 @@ export class OnlineController {
       w.facing = w.prevFacing = pose.facing;
       w.placeBody();
     });
-    if (this.needSnap && this.match.phase === 'intro') {
+    if (this.needSnap && (this.match.phase === 'intro' || this.session.resumed)) {
       // Our wizard's spawn mark on the host may be the far side (seat 1): snap the camera behind it
       // once the interpolated pose (100 ms behind) has reached the newest snapshot's.
       const p = this.game.player;

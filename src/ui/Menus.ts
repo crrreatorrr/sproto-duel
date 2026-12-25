@@ -331,6 +331,17 @@ export interface FoundView {
   rttMs: number;
 }
 
+/** A party's room (showPartyRoom). */
+export interface PartyRoomView {
+  friend: string;
+  /** The friend's page is in the room. */
+  here: boolean;
+  /** It was, and is not now. The hub keeps the place until the room's time is up. */
+  gone: boolean;
+  /** This player said ready. The hub does not say so of the friend. */
+  ready: boolean;
+}
+
 /** Rematch prompt on the results screen. */
 export interface RematchView {
   leftS: number;
@@ -2195,6 +2206,63 @@ export class Menus {
     this.on(s, '[data-act="cancel"]', () => h.cancel());
     this.on(s, '[data-act="copy"]', () => { void this.copyCode(code ?? ''); });
     this.on(s, '[data-act="share"]', () => { void this.shareCode(code ?? ''); });
+  }
+
+  /**
+   * In place of the title while the hub says whether this player came with a party, and where its duel is
+   * (App.waitForParty). Without `h` it is empty, so that a quick answer is no flash of text.
+   */
+  showPartyWait(text = '', h: { alone(): void } | null = null): void {
+    const s = this.mount(h ? `
+      <div class="menu-panel online-status">
+        <p class="note online-sub" role="status">${escapeHtml(text)}</p>
+        <button class="ghost" data-act="alone" data-back data-autofocus>Play alone</button>
+      </div>` : '', 'party-wait');
+    if (h) this.on(s, '[data-act="alone"]', () => h.alone());
+  }
+
+  /** The room of two friends who came from the plaza together. Leave is also Back. */
+  showPartyRoom(view: PartyRoomView, h: { ready(): void; leave(): void }): void {
+    const s = this.mount(`
+      <div class="menu-panel match-found party-room">
+        <h2>Your Duel</h2>
+        <ul class="accept-seats">
+          <li data-seat="you"><b>You</b><small role="status"></small></li>
+          <li data-seat="friend"><b></b><small role="status"></small></li>
+        </ul>
+        <p class="note">It starts when you are both ready. You have 2 minutes.</p>
+        <p class="note">0 Tickets. No wager.</p>
+        <button class="primary" data-act="ready" data-autofocus>Ready</button>
+        <button class="ghost" data-act="leave" data-back>Leave</button>
+      </div>`, 'party-room');
+    this.partyRoom = view;
+    this.sysBar(s, { main: true, hub: true, reopen: () => this.showPartyRoom(this.partyRoom ?? view, h) });
+    this.on(s, '[data-act="ready"]', () => {
+      if (!this.partyRoom?.ready) h.ready();
+    });
+    this.on(s, '[data-act="leave"]', () => h.leave());
+    this.setPartyRoom(view);
+  }
+
+  /** What the room showed last. */
+  private partyRoom: PartyRoomView | null = null;
+
+  /** The friend came or went, or this player is ready. */
+  setPartyRoom(view: PartyRoomView): void {
+    this.partyRoom = view;
+    const root = this.screen?.querySelector('.party-room');
+    if (!root) return;
+    root.querySelector('[data-seat="you"]')!.classList.toggle('yes', view.ready);
+    this.setText(root, '[data-seat="you"] small', view.ready ? 'Ready' : 'Not ready');
+    this.setText(root, '[data-seat="friend"] small', view.here ? 'In the room' : view.gone ? 'Left, may come back' : 'On the way');
+    this.setText(root, '[data-seat="friend"] b', view.friend);
+    const btn = root.querySelector<HTMLButtonElement>('[data-act="ready"]')!;
+    // Not `disabled`: the focus would go on to Leave, and a second A or Enter would press that.
+    for (const waits of ['aria-disabled', 'aria-busy']) {
+      if (view.ready) btn.setAttribute(waits, 'true');
+      else btn.removeAttribute(waits);
+    }
+    btn.textContent = view.ready ? 'Waiting for your friend' : 'Ready';
   }
 
   /** Quick-match search: elapsed time, who's online, ping, and Cancel (removes the ticket). */

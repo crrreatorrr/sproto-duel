@@ -150,6 +150,11 @@ export function decodeEvent<W, V>(raw: unknown, world: EventWorld<W, V>): { name
   return { name: def[0], payload };
 }
 
+/** Does this batch (`EventRecorder.take`) tell of `name`? */
+export function batchHas(batch: unknown, name: NetEventName): boolean {
+  return Array.isArray(batch) && batch.some((e) => Array.isArray(e) && e[0] === INDEX.get(name));
+}
+
 /**
  * Host side: events recorded since the last snapshot, each with a sequence number (`seq` of the
  * first in `take()`'s batch travels as the batch's first element).
@@ -194,9 +199,15 @@ export class EventPlayer<W, V> {
     private readonly emit: (name: NetEventName, payload: Record<string, unknown>) => void,
   ) {}
 
+  /** The host has been at it for a while: its first batch here is the first there is, whatever its number. */
+  startAnywhere(): void {
+    this.next = -1;
+  }
+
   play(batch: unknown): void {
     if (!Array.isArray(batch) || !Number.isSafeInteger(batch[0]) || batch[0] < 0) return;
     const first: number = batch[0];
+    if (this.next < 0) this.next = first;
     if (first > this.next + MAX_GAP) return;
     if (first + batch.length - 1 <= this.next && batch.length > 1) {
       this.staleRun = first > this.staleFirst ? this.staleRun + 1 : 1;

@@ -19,6 +19,8 @@ export interface NetTransport {
   /** `sender` is null for the server (authoritative match). */
   onMessage(fn: (op: number, data: string, sender: NetPeer | null) => void): Unsubscribe;
   onPresence(fn: (e: { joins: NetPeer[]; leaves: NetPeer[] }) => void): Unsubscribe;
+  /** Everyone else in the match now. Another page of this player counts as someone else. */
+  others?(): NetPeer[];
   /** After a reconnect re-joined the match (ask for a fresh state). */
   onRejoin(fn: () => void): Unsubscribe;
   onClose(fn: (reason: string) => void): Unsubscribe;
@@ -215,6 +217,9 @@ export class HubRealtimeTransport implements NetTransport {
   }
   onPresence(fn: (e: { joins: NetPeer[]; leaves: NetPeer[] }) => void): Unsubscribe {
     return this.handle.onPresence((e) => fn({ joins: e.joins.map((p) => peerOf(p)!), leaves: e.leaves.map((p) => peerOf(p)!) }));
+  }
+  others(): NetPeer[] {
+    return this.handle.presences.map((p) => peerOf(p)!);
   }
   onRejoin(fn: () => void): Unsubscribe {
     return this.handle.onRejoin(fn);

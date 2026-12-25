@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../config';
+import type { GamepadInput } from '../core/Gamepad';
 import type { ItemsView } from '../hub/sharedItems';
 import { Menus, buttonCue, loadSettings, sanitizeSettings, saveSettings, type ItemsMenu, type MenuHandlers, type ResultData } from './Menus';
 import type { MenuCue } from '../audio/uiSounds';
@@ -119,6 +120,63 @@ describe('Menus escapes server and user strings', () => {
     menus.showPause(p, [{ index: 0, name: p, who: p }]);
     expectNoInjected(menus.root);
     expect(menus.root.querySelector('.pause-sub')!.textContent).toBe(p);
+  });
+
+  it("the room of a party: the friend's name is literal, Ready is said once, and Back is Leave", () => {
+    const p = PAYLOADS[1];
+    const pressed: string[] = [];
+    menus.showPartyWait(p, { alone: () => void pressed.push('alone') });
+    expectNoInjected(menus.root);
+    expect(menus.back()).toBe(true);
+    menus.showPartyRoom({ friend: p, here: false, gone: false, ready: false }, { ready: () => void pressed.push('ready'), leave: () => void pressed.push('leave') });
+    expectNoInjected(menus.root);
+    const seats = () => [...menus.root.querySelectorAll('.accept-seats li')].map((li) => li.textContent);
+    expect(seats()).toEqual(['YouNot ready', `${p}On the way`]);
+    const ready = menus.root.querySelector<HTMLButtonElement>('[data-act="ready"]')!;
+    ready.click();
+    menus.setPartyRoom({ friend: p, here: true, gone: false, ready: true });
+    ready.click();
+    expect(seats()).toEqual(['YouReady', `${p}In the room`]);
+    menus.setPartyRoom({ friend: p, here: false, gone: true, ready: true });
+    expect(seats()).toEqual(['YouReady', `${p}Left, may come back`]);
+    expect(menus.back()).toBe(true);
+    expect(pressed).toEqual(['alone', 'ready', 'leave']);
+  });
+
+  it('the room of a party: a second A or Enter after Ready does not leave it', () => {
+    const cues: MenuCue[] = [];
+    menus = new Menus(parent, loadSettings(), { ...handlers, uiSound: (cue) => void cues.push(cue) });
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+    Element.prototype.scrollIntoView = noop;
+    let down = '';
+    const held = (b: readonly string[]) => b.includes(down);
+    const pad = { update: noop, menuDevice: 'gamepad', justActivated: false, style: 'xbox', move: { x: 0, y: 0 }, isDown: held, wasPressed: held } as unknown as GamepadInput;
+    const a = () => {
+      for (down of ['a', '', '']) menus.nav.update(pad, 1 / 60);
+    };
+    const enter = () => menus.nav.key(new KeyboardEvent('keydown', { code: 'Enter', cancelable: true }));
+    try {
+      for (const press of [a, enter]) {
+        const pressed: string[] = [];
+        const view = { friend: 'Ben', here: true, gone: false, ready: false };
+        menus.showPartyRoom(view, {
+          ready: () => {
+            pressed.push('ready');
+            menus.setPartyRoom({ ...view, ready: true });
+          },
+          leave: () => void pressed.push('leave'),
+        });
+        menus.nav.focusDefault(menus.root.querySelector('.menu-screen')!);
+        cues.length = 0;
+        for (let i = 0; i < 4; i++) press();
+        expect(pressed).toEqual(['ready']);
+        expect(cues).toEqual(['click', 'click', 'click', 'click']);
+        const button = menus.root.querySelector('[data-act="ready"]')!;
+        expect([document.activeElement, button.textContent, button.getAttribute('aria-disabled')]).toEqual([button, 'Waiting for your friend', 'true']);
+      }
+    } finally {
+      rects.mockRestore();
+    }
   });
 });
 

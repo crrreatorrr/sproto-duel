@@ -1,6 +1,7 @@
 /**
  * One online 1v1, from the menu to the outcome: idle → connecting → searching | hosting-room |
- * joining-room → accepting (quick match) → starting → playing → rematch → ended. Owns the match transport, the seat and host role,
+ * joining-room → accepting (quick match) → starting → playing → rematch → ended. Two friends of a
+ * party go connecting → party-room → playing instead (joinParty). Owns the match transport, the seat and host role,
  * the host's RemoteInputBuffer and the guest's SnapshotBuffer, PING/RTT, the opponent's presence
  * and the RESULT → OUTCOME handshake. Pure (no DOM, no Game): App wires it to the game.
  */
@@ -17,7 +18,20 @@ import { SnapshotBuffer } from './SnapshotBuffer';
 import { decodeSnapshot, SnapshotRangeError, SnapshotVersionError, type EncodedSnapshot, type Snapshot } from './state';
 import type { NetTransport, Scheduler, Unsubscribe } from './transport';
 
-export type SessionState = 'idle' | 'connecting' | 'searching' | 'hosting-room' | 'joining-room' | 'accepting' | 'starting' | 'playing' | 'rematch' | 'ended';
+/**
+ * The longest a page waits in a party's room (ms). The hub gives both 2 minutes to come and then 2 more
+ * to be ready (metaverse-hub sproto_arena `joinS`), and says itself when that is over. A little more, so
+ * that its word comes first.
+ */
+export const PARTY_WAIT_MS = 245_000;
+/** How long joinParty waits for the room's first answer, which tells a room from a duel that runs already. */
+const PARTY_ANSWER_MS = 5_000;
+/** This many PINGs without an answer, and the page asks whether its place went to another page. */
+const PARTY_SILENT_PINGS = 8;
+/** Between its two questions (ms): the match runs 30 times a second, so by then it has answered what it got. */
+const PARTY_ASK_AGAIN_MS = 1_000;
+
+export type SessionState = 'idle' | 'connecting' | 'searching' | 'hosting-room' | 'joining-room' | 'party-room' | 'accepting' | 'starting' | 'playing' | 'rematch' | 'ended';
 
 /** Matchmaking and rooms: the hub realtime client (HubLobby) or FakeArenaServer's lobby. */
 export interface OnlineLobby {
@@ -64,6 +78,8 @@ export interface SessionEvents {
   outcome: OutcomeMsg;
   cancel: string;
   rejoin: undefined;
+  /** A party's room: the friend's page came or went (`peerHere`), or this player is ready. */
+  room: undefined;
   /** Quick-match accept window, including later updates as seats accept. */
   found: FoundMsg;
   /** Accept window closed. `next` is this seat's own step. */
@@ -91,6 +107,10 @@ export class OnlineSession {
   /** The opponent is connected (PEER), and the seconds they have left to come back. */
   peerPresent = true;
   peerGraceS = 0;
+  /** A party's room: the friend's page is in it. */
+  peerHere = false;
+  /** START came to a page that never said HELLO: the duel ran before this page was opened, and the guest plays on. */
+  resumed = false;
   readonly remoteInput: RemoteInputBuffer;
   readonly snapshots: SnapshotBuffer;
   /** Snapshots that failed to decode (another version). */
@@ -102,6 +122,14 @@ export class OnlineSession {
   private nextPing = 0;
   /** Quick match (accept window) or a direct join (room / rematch, HELLO then START). */
   private joinKind: 'quick' | 'direct' = 'direct';
+  /**
+   * Set in a party's room and its duel. There HELLO means that the player is ready, and the hub gives
+   * the place to the newest page of a player without a word to the older one. A rematch is an ordinary match.
+   * `silent`: PINGs since the match's last answer. `asking`: the question whether the place is lost (askPlace).
+   */
+  private party: { ready: boolean; silent: number; asking: object | null } | null = null;
+  /** joinParty waits for the room's first answer. */
+  private heard: (() => void) | null = null;
   /** Set while a rematch close is already being handled, so leave does not send a second No. */
   private rematchClosing = false;
   /** Match id we are already joining from REMATCH_STATE started. */
@@ -185,6 +213,69 @@ export class OnlineSession {
     await this.begin('joining-room', 'direct', async () => this.lobby.joinRoom(code));
   }
 
+  /**
+   * Go into a party's room by its match id. Resolves in the room, before anyone is ready, or in the
+   * duel when that ran already. Rejects with a `code` when this page is not in it.
+   */
+  async joinParty(matchId: string): Promise<void> {
+    if (this.active) throw coded('busy');
+    this.reset();
+    this.joinKind = 'direct';
+    const party = (this.party = { ready: false, silent: 0, asking: null });
+    this.setState('connecting');
+    try {
+      await this.lobby.connect();
+      if (this.party === party && this.state === 'connecting') {
+        const t = await this.lobby.joinMatch(matchId);
+        // Left meanwhile (`leave`): the room goes too.
+        if (this.party !== party || this.state !== 'connecting') t.close();
+        else {
+          const heard = new Promise<void>((done) => (this.heard = done));
+          this.opts.scheduler.at(this.opts.scheduler.now() + PARTY_ANSWER_MS, () => this.heard?.());
+          this.attach(t);
+          await heard;
+          this.heard = null;
+        }
+      }
+    } catch (err) {
+      const code = errorCode(err);
+      if (this.party === party && this.active) this.end(code);
+      // Refused because the match was over before this page was in it. `match_over` is for a duel that
+      // this page had to leave (START below), which is another thing to the party.
+      throw coded(code.replace(/^match_rejected:/, '') === 'match_over' ? 'match_ended' : code);
+    }
+    if (this.party === party && this.active) return;
+    const why = this.party === party ? this.endReason : 'left';
+    // The SDK's word for a lost link, which it tries again; and a room that closed on the way in.
+    if (why === 'disconnected') throw coded('rt_disconnected');
+    throw coded(why === 'left' || why === 'match_over' ? why : 'match_ended');
+  }
+
+  /** This player is ready (a party's room). Said again whenever the link comes back. */
+  ready(): void {
+    if (this.state !== 'party-room' || !this.party || this.party.ready) return;
+    this.party.ready = true;
+    this.hello();
+    this.emit('room', undefined);
+  }
+
+  /** This player said ready in the party's room. */
+  get saidReady(): boolean {
+    return !!this.party?.ready;
+  }
+
+  private hello(): void {
+    this.send(OP.HELLO, { v: this.opts.version ?? NET_VERSION, staff: this.opts.staff, sim: simVersion() });
+  }
+
+  /** Who else is in the party's room now. */
+  private lookAround(): void {
+    const here = !!this.transport?.others?.().some((p) => p.userId !== this.lobby.selfId);
+    if (here === this.peerHere) return;
+    this.peerHere = here;
+    if (this.state === 'party-room') this.emit('room', undefined);
+  }
+
   private async begin(waiting: SessionState, kind: 'quick' | 'direct', open: () => Promise<NetTransport>): Promise<void> {
     if (this.active) return;
     this.reset();
@@ -221,6 +312,8 @@ export class OnlineSession {
     this.rematchClockEnd = Infinity;
     this.peerPresent = true;
     this.peerGraceS = 0;
+    this.party = null;
+    this.peerHere = this.resumed = false;
     this.sentFrames.length = 0;
     this.unsent = 0;
     this.remoteInput.reset();
@@ -237,6 +330,8 @@ export class OnlineSession {
     this.rematchState = null;
     this.peerPresent = true;
     this.peerGraceS = 0;
+    this.party = null;
+    this.peerHere = this.resumed = false;
     this.sentFrames.length = 0;
     this.unsent = 0;
     this.inputDigest = new InputDigest();
@@ -249,6 +344,7 @@ export class OnlineSession {
   /** Joined a match. Quick matches wait for FOUND / ACCEPT. Rooms and rematches say HELLO. */
   private attach(t: NetTransport): void {
     this.transport = t;
+    if (this.party) return this.enterRoom(t);
     this.subs.push(
       t.onMessage((op, data) => this.onMessage(op, data)),
       t.onPresence(() => {}),
@@ -260,7 +356,27 @@ export class OnlineSession {
     if (this.joinKind === 'quick') this.setState('accepting');
     else if (this.state !== 'hosting-room') this.setState('starting');
     this.startDeadline = this.opts.scheduler.now() + (this.opts.startTimeoutMs ?? 30_000);
-    this.send(OP.HELLO, { v: this.opts.version ?? NET_VERSION, staff: this.opts.staff, sim: simVersion() });
+    this.hello();
+  }
+
+  /** In a party's room. No HELLO: that is the player's Ready. */
+  private enterRoom(t: NetTransport): void {
+    this.startDeadline = this.opts.scheduler.now() + PARTY_WAIT_MS;
+    this.nextPing = 0;
+    this.setState('party-room');
+    this.subs.push(
+      t.onPresence(() => this.lookAround()),
+      t.onRejoin(() => this.onRejoin()),
+      t.onClose((reason) => {
+        if (this.active) this.end(reason === 'ended' ? 'match_ended' : 'disconnected');
+      }),
+    );
+    // Last: a START that came with the join is handed over here and now, and it can end this session.
+    const off = t.onMessage((op, data) => this.onMessage(op, data));
+    if (this.transport !== t) return off();
+    this.subs.push(off);
+    this.lookAround();
+    this.update();
   }
 
   /** Times the realtime link came back within the grace window. */
@@ -279,6 +395,12 @@ export class OnlineSession {
     this.unsent = 0;
     if (this.isHost) this.remoteInput.reset(true);
     this.nextPing = 0;
+    this.partyAnswers();
+    if (this.party) {
+      // To the hub it is a new page, whose player has not said yet that they are ready.
+      if (this.state === 'party-room' && this.party.ready) this.hello();
+      this.lookAround();
+    }
     this.emit('rejoin', undefined);
   }
 
@@ -309,13 +431,19 @@ export class OnlineSession {
           this.snapshots.resync();
           return;
         }
-        if (this.state !== 'accepting' && this.state !== 'starting' && this.state !== 'hosting-room' && this.state !== 'joining-room') return;
+        if (this.state !== 'accepting' && this.state !== 'starting' && this.state !== 'hosting-room' && this.state !== 'joining-room' && this.state !== 'party-room') return;
+        if (this.party && !this.party.ready) {
+          // The duel ran before this page came. The host's sim went with its old page.
+          if (s.seat === s.hostSeat) return this.end('match_over');
+          this.resumed = true;
+        }
         const first = this.start === null;
         this.start = s;
         this.remoteInput.takeAll = !!s.record;
         this.startDeadline = Infinity;
         this.setState('playing');
         if (first) this.emit('start', s);
+        this.heard?.();
         return;
       }
       case OP.SNAPSHOT: {
@@ -348,6 +476,8 @@ export class OnlineSession {
       case OP.PING: {
         const p = asPing(parseJson(data));
         if (p) this.rttMs = Math.max(0, now - p.c);
+        this.partyAnswers();
+        this.heard?.();
         return;
       }
       case OP.OUTCOME: {
@@ -461,8 +591,8 @@ export class OnlineSession {
 
   /** Call every frame: PINGs, the START timeout, and a local fallback if the rematch clock never closes. */
   update(nowMs = this.opts.scheduler.now()): void {
-    if ((this.state === 'starting' || this.state === 'accepting') && nowMs > this.startDeadline) {
-      this.end('start_timeout');
+    if ((this.state === 'starting' || this.state === 'accepting' || this.state === 'party-room') && nowMs > this.startDeadline) {
+      this.end(this.state === 'party-room' ? 'join_timeout' : 'start_timeout');
       return;
     }
     if (this.state === 'rematch' && !this.rematchClosing) {
@@ -478,10 +608,37 @@ export class OnlineSession {
         return;
       }
     }
-    if ((this.state === 'playing' || this.state === 'starting' || this.state === 'accepting' || this.state === 'rematch') && nowMs >= this.nextPing) {
+    if ((this.state === 'playing' || this.state === 'starting' || this.state === 'accepting' || this.state === 'rematch' || this.state === 'party-room') && nowMs >= this.nextPing) {
       this.nextPing = nowMs + (this.opts.pingEveryMs ?? 1000);
       this.send(OP.PING, { c: nowMs });
+      if (this.party && this.state !== 'rematch' && ++this.party.silent > PARTY_SILENT_PINGS) void this.askPlace(this.party);
     }
+  }
+
+  /** The match has answered, or the link is a new one: this page has its place. */
+  private partyAnswers(): void {
+    if (!this.party) return;
+    this.party.silent = 0;
+    this.party.asking = null;
+  }
+
+  /**
+   * The match has not answered for seconds. That is a bad link, which the SDK looks after, or the place went
+   * to another page of this player. So the hub is asked something else on the same socket, twice. Its first
+   * answer says that our PINGs have reached it. The match answers them a moment later than the hub, and all of
+   * it comes in the order in which it was sent: a match that listens to this page is heard before the second one.
+   */
+  private async askPlace(party: { silent: number; asking: object | null }): Promise<void> {
+    if (party.asking) return;
+    const mine = (party.asking = {});
+    const { scheduler } = this.opts;
+    for (let i = 0; i < 2; i++) {
+      if (i) await new Promise<void>((done) => scheduler.at(scheduler.now() + PARTY_ASK_AGAIN_MS, done));
+      const up = await this.lobby.onlineCount().then(() => true, () => false);
+      if (this.party !== party || party.asking !== mine || (this.state !== 'party-room' && this.state !== 'playing')) return;
+      if (!up) return this.partyAnswers();
+    }
+    this.end('place_taken');
   }
 
   /**
@@ -567,6 +724,7 @@ export class OnlineSession {
     this.endReason = reason;
     this.detachTransport();
     this.setState('ended');
+    this.heard?.();
     if (acceptEnd) this.emit('acceptEnd', acceptEnd);
     else if (!this.outcome) this.emit('cancel', reason);
     if (inRematch && this.rematchState?.phase !== 'closed') {
@@ -575,6 +733,11 @@ export class OnlineSession {
       this.emit('rematch', closed);
     }
   }
+}
+
+/** An error with a code of its own, as the SDK's are (`HubSdkError`; this file does not load the SDK). */
+function coded(code: string): Error & { code: string } {
+  return Object.assign(new Error(code), { code });
 }
 
 function errorCode(err: unknown): string {
